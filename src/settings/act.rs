@@ -1,6 +1,6 @@
 use super::{refresh, rows};
 use crate::{
-    app::{change, with},
+    app::{change, text, with},
     domain::{Corner, Kind, Look, anim, grid, icons, screens::Adapt},
     i18n::{self, T},
     keep, prefs, rules,
@@ -93,14 +93,12 @@ fn perform(h: HWND, act: rows::Act) {
         }
         Labels => restyle(|l| l.labels ^= true),
         LabelSize => {
-            if let Some(s) =
-                pick(h, &icons::LabelSize::ALL, l.label_size, |s| with(|a| a.t(i18n::label_size(s)).to_string()).unwrap_or_default())
-            {
+            if let Some(s) = pick(h, &icons::LabelSize::ALL, l.label_size, |s| text(i18n::label_size(s))) {
                 restyle(|l| l.label_size = s);
             }
         }
         Spacing => {
-            if let Some(s) = pick(h, &icons::Spacing::ALL, l.spacing, |s| with(|a| a.t(i18n::spacing(s)).to_string()).unwrap_or_default()) {
+            if let Some(s) = pick(h, &icons::Spacing::ALL, l.spacing, |s| text(i18n::spacing(s))) {
                 restyle(|l| l.spacing = s);
             }
         }
@@ -121,21 +119,19 @@ fn perform(h: HWND, act: rows::Act) {
         }
         Wallpaper => restyle(|l| l.wallpaper ^= true),
         Glass => {
-            if let Some(on) = pick(h, &[false, true], l.glass, |g| with(|a| a.t(i18n::style(g)).to_string()).unwrap_or_default()) {
+            if let Some(on) = pick(h, &[false, true], l.glass, |g| text(i18n::style(g))) {
                 restyle(|l| l.glass = on);
             }
         }
         BarHover => restyle(|l| l.bar_hover ^= true),
         Borderless => restyle(|l| l.borderless ^= true),
         TitleAlign => {
-            if let Some(m) = pick(h, &grid::Align::ALL, l.title_align, |m| with(|a| a.t(i18n::align(m)).to_string()).unwrap_or_default()) {
+            if let Some(m) = pick(h, &grid::Align::ALL, l.title_align, |m| text(i18n::align(m))) {
                 restyle(|l| l.title_align = m);
             }
         }
         TitleSize => {
-            if let Some(z) =
-                pick(h, &icons::LabelSize::ALL, l.title_size, |z| with(|a| a.t(i18n::label_size(z)).to_string()).unwrap_or_default())
-            {
+            if let Some(z) = pick(h, &icons::LabelSize::ALL, l.title_size, |z| text(i18n::label_size(z))) {
                 restyle(|l| l.title_size = z);
             }
         }
@@ -145,7 +141,7 @@ fn perform(h: HWND, act: rows::Act) {
             }
         }
         Align => {
-            if let Some(m) = pick(h, &grid::Align::ALL, l.align, |m| with(|a| a.t(i18n::align(m)).to_string()).unwrap_or_default()) {
+            if let Some(m) = pick(h, &grid::Align::ALL, l.align, |m| text(i18n::align(m))) {
                 restyle(|l| l.align = m);
             }
         }
@@ -170,17 +166,13 @@ fn perform(h: HWND, act: rows::Act) {
         PrivTitles => private(|p| p.titles ^= true),
         Reveal => {
             let now = with(|a| a.cfg.privacy.reveal).unwrap_or_default();
-            if let Some(r) =
-                pick(h, &crate::domain::privacy::Reveal::ALL, now, |r| with(|a| a.t(i18n::reveal(r)).to_string()).unwrap_or_default())
-            {
+            if let Some(r) = pick(h, &crate::domain::privacy::Reveal::ALL, now, |r| text(i18n::reveal(r))) {
                 private(|p| p.reveal = r);
             }
         }
         Theme => {
             let now = with(|a| a.cfg.theme).unwrap_or_default();
-            if let Some(t) =
-                pick(h, &crate::domain::theme::Theme::ALL, now, |t| with(|a| a.t(i18n::theme(t)).to_string()).unwrap_or_default())
-            {
+            if let Some(t) = pick(h, &crate::domain::theme::Theme::ALL, now, |t| text(i18n::theme(t))) {
                 change(|c| c.theme = t);
                 crate::app::theme::apply(true);
             }
@@ -237,6 +229,9 @@ fn perform(h: HWND, act: rows::Act) {
 pub(super) fn click(h: HWND, i: usize, offset: i32) {
     let pick = |r: &rows::Row| r.reset.filter(|_| rows::on_reset(r, offset)).or(r.act);
     if let Some(act) = with(|a| rows::build(a, a.panel.as_ref().map_or(0, |p| p.page)).get(i).and_then(pick)).flatten() {
+        if !matches!(act, rows::Act::Key(_)) {
+            super::stop_capture();
+        }
         crate::undo::step(|| perform(h, act));
         refresh();
     }

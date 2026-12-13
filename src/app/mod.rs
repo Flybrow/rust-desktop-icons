@@ -126,6 +126,10 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
+pub fn text(k: crate::i18n::T) -> String {
+    with(|a| a.t(k).to_string()).unwrap_or_default()
+}
+
 pub fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
@@ -156,7 +160,7 @@ pub fn run() {
         crate::keep::cover::register_class();
         crate::visibility::register_class();
         crate::search::register_class();
-        let Some(tray) = tray::create() else { return };
+        let Some(tray) = tray::create() else { return report::log("cannot create the tray window") };
         let existed = store::root().join("config.json").exists();
         let (cfg, damaged) = store::load();
         std::thread::spawn(crate::update::clean);
@@ -189,6 +193,9 @@ pub fn run() {
         crate::visibility::privacy::sync(false);
         tray::launch(tray, ask);
         crate::whatsnew::show(existed);
+        if let Some(code) = crate::update::failed_install(&std::env::args().collect::<Vec<_>>()) {
+            tray::updates::install_failed(code);
+        }
         tray::updates::spawn(tray);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {

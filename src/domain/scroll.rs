@@ -2,9 +2,10 @@ pub fn thumb(view: i32, total: i32, scroll: i32, min: i32) -> Option<(i32, i32)>
     if total <= view || view <= 0 {
         return None;
     }
-    let len = (view * view / total).max(min).min(view);
+    let (view, total) = (view as i64, total as i64);
+    let len = (view * view / total).max(min as i64).min(view);
     let max = total - view;
-    Some((scroll.clamp(0, max) * (view - len) / max, len))
+    Some(((scroll as i64).clamp(0, max) * (view - len) / max, len)).map(|(at, len)| (at as i32, len as i32))
 }
 
 #[cfg(test)]
@@ -16,6 +17,12 @@ mod tests {
         assert_eq!(thumb(500, 500, 0, 24), None);
         assert_eq!(thumb(500, 300, 0, 24), None);
         assert_eq!(thumb(0, 300, 0, 24), None);
+    }
+
+    #[test]
+    fn huge_folders_never_overflow() {
+        assert_eq!(thumb(1000, 2_301_000, 2_300_000, 24), Some((976, 24)));
+        assert_eq!(thumb(i32::MAX - 1, i32::MAX, i32::MAX, 24), Some((1, i32::MAX - 2)));
     }
 
     #[test]

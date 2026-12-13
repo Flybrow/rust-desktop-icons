@@ -77,6 +77,18 @@ impl Config {
             .collect()
     }
 
+    pub fn loops_back(&self, src: (u64, u64), to: (u64, u64)) -> bool {
+        let mut at = to;
+        for _ in 0..=self.fences.iter().map(|f| f.tabs.len()).sum::<usize>() {
+            if at == src {
+                return true;
+            }
+            let Some(e) = self.tab(at.0, at.1).and_then(|t| t.expire) else { return false };
+            at = (e.fence, e.tab);
+        }
+        false
+    }
+
     pub(super) fn sanitize_rules(&mut self) {
         let exists = |c: &Config, f: u64, t: u64| c.tab(f, t).is_some_and(|t| t.files());
         let rules = std::mem::take(&mut self.name_rules);
@@ -84,6 +96,12 @@ impl Config {
         let valid: Vec<(u64, u64)> = self.targets().into_iter().map(|(f, t, _)| (f, t)).collect();
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {
             t.expire = t.expire.filter(|e| e.days > 0 && t.files() && valid.contains(&(e.fence, e.tab)));
+        }
+        let ages: Vec<((u64, u64), (u64, u64))> = self.expiring().into_iter().map(|(f, t, e)| ((f, t), (e.fence, e.tab))).collect();
+        for (src, to) in ages {
+            if self.loops_back(src, to) {
+                self.tab_mut(src.0, src.1).iter_mut().for_each(|t| t.expire = None);
+            }
         }
     }
 }
@@ -159,6 +177,24 @@ mod tests {
         c.sanitize_rules();
         let kept: Vec<u64> = c.fences[0].tabs.iter().filter(|t| t.expire.is_some()).map(|t| t.id).collect();
         assert_eq!(kept, vec![8]);
+    }
+
+    #[test]
+    fn age_rules_never_send_files_back_where_they_came_from() {
+        let mut a = Fence::new(1, "A", (0, 0, 100, 100), Look::default());
+        let age = |fence, tab| Some(Expire { days: 7, fence, tab });
+        a.tabs[0].expire = age(2, 2);
+        a.tabs.push(Tab { id: 5, expire: age(1, 6), ..Tab::default() });
+        a.tabs.push(Tab { id: 6, ..Tab::default() });
+        let mut b = Fence::new(2, "B", (0, 0, 100, 100), Look::default());
+        b.tabs[0].expire = age(3, 3);
+        let mut c = Fence::new(3, "C", (0, 0, 100, 100), Look::default());
+        c.tabs[0].expire = age(1, 1);
+        let mut c = Config { fences: vec![a, b, c], ..Config::default() };
+        assert!(c.loops_back((1, 1), (2, 2)) && !c.loops_back((1, 6), (1, 1)) && c.loops_back((1, 5), (1, 5)));
+        c.sanitize_rules();
+        let kept: Vec<u64> = c.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.expire.is_some()).map(|t| t.id).collect();
+        assert_eq!(kept, vec![5, 2, 3], "the A -> B -> C -> A loop loses one rule, a chain is kept");
     }
 
     #[test]

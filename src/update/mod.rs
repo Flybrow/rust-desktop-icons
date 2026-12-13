@@ -20,6 +20,11 @@ pub fn installed(code: u32) -> bool {
     matches!(code, 0 | 1641 | 3010)
 }
 
+pub fn failed_install(args: &[String]) -> Option<u32> {
+    let at = args.iter().position(|a| a == crate::shell::RELAUNCH_ARG)?;
+    args.get(at + 1)?.parse().ok().filter(|&c| !installed(c))
+}
+
 pub fn check() -> Res<Option<Release>> {
     let json = net::get(&format!("https://api.github.com/repos/{REPO}/releases/latest"), 1 << 20)?;
     let mut rel = release::from_json(&serde_json::from_slice(&json)?).ok_or("unexpected release format")?;
@@ -68,4 +73,16 @@ pub fn download(rel: &Release, progress: impl FnMut(u64, u64)) -> Res<(PathBuf, 
         return Err("checksum mismatch".into());
     }
     Ok((path, held))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_relaunch_after_a_failed_install_reports_its_code() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(super::failed_install(&args(&["rdi", "--relaunch", "1603"])), Some(1603));
+        assert_eq!(super::failed_install(&args(&["rdi", "--relaunch", "0"])), None);
+        assert_eq!(super::failed_install(&args(&["rdi", "--relaunch"])), None, "the MSI's own relaunch has no code");
+        assert_eq!(super::failed_install(&args(&["rdi", "1603"])), None);
+    }
 }

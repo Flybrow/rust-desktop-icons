@@ -14,7 +14,8 @@ type Place = (u64, u64);
 
 fn target(h: HWND, except: Option<Place>, current: Option<Place>) -> Option<Place> {
     let list: Vec<(u64, u64, String)> =
-        with(|a| a.cfg.targets()).unwrap_or_default().into_iter().filter(|(f, t, _)| Some((*f, *t)) != except).collect();
+        with(|a| a.cfg.targets().into_iter().filter(|&(f, t, _)| except.is_none_or(|src| !a.cfg.loops_back(src, (f, t)))).collect())
+            .unwrap_or_default();
     choose(h, list.iter().map(|(f, t, n)| (n.clone(), Some((*f, *t)) == current)).collect()).map(|i| (list[i].0, list[i].1))
 }
 

@@ -3,6 +3,8 @@ use std::{env, fs, path::PathBuf, process::Command};
 fn hook() {
     println!("cargo:rerun-if-changed=hook/src");
     println!("cargo:rerun-if-changed=hook/Cargo.toml");
+    println!("cargo:rerun-if-changed=Cargo.lock");
+    println!("cargo:rerun-if-changed=.cargo/config.toml");
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let target = root.join("target").join("hook");
     let status = Command::new(env::var("CARGO").unwrap())

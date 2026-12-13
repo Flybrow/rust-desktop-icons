@@ -66,6 +66,17 @@ fn main() {
     check(wait(15, || landed(&names[0], 1)), "a new desktop file matching a name rule goes to its fence, before any type rule");
     check(wait(5, || landed(&names[2], 3)), "a new image goes to the fence with the Images rule");
     check(wait(5, || landed(&names[1], 2)), "a file no rule matches goes to the \"Everything else\" fence");
+    let busy = format!("bill-{tag}-busy.rdie2e");
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = drop_on_desktop(&desk, &busy);
+        fs::OpenOptions::new().read(true).share_mode(0).open(p).unwrap()
+    };
+    thread::sleep(Duration::from_secs(15));
+    let quiet = desk.join(&busy).exists() && windows(pid, "#32770").is_empty();
+    drop(held);
+    check(quiet && wait(15, || landed(&busy, 1)), "a file still open elsewhere waits on the desktop without an error, then is sorted");
+    let _ = fs::remove_file(desk.join(&busy));
     quit(&mut child);
 
     write(false, false);

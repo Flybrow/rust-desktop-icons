@@ -70,8 +70,9 @@ fn items(tab: &Tab, listed: impl Iterator<Item = PathBuf>, (thumbs, rich): (Opti
     order::arrange(&metas, (tab.sort, tab.desc), &tab.order)
         .into_iter()
         .map(|i| {
-            let (icon, name) = Sys::of(&paths[i]).map_or_else(|| shell::info(&paths[i]), shell::system::info);
-            let info = (rich && Sys::of(&paths[i]).is_none()).then(|| Box::new(shell::details::info(&paths[i], &metas[i])));
+            let sys = Sys::of(&paths[i]);
+            let (icon, name) = sys.map_or_else(|| shell::info(&paths[i]), shell::system::info);
+            let info = (rich && sys.is_none()).then(|| Box::new(shell::details::info(&paths[i], &metas[i])));
             let thumb = thumb(&paths[i], thumbs.filter(|_| budget > 0));
             budget = budget.saturating_sub(thumb.as_ref().map_or(0, |t| t.px.len().saturating_mul(4)));
             Item { path: paths[i].clone(), name, icon, thumb, info }
@@ -135,8 +136,11 @@ pub(super) fn request(h: HWND, tabs: Vec<Tab>) {
         .collect();
     thread::spawn(move || {
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-        let loaded = std::panic::catch_unwind(|| jobs.into_iter().map(|(g, t, how)| (t.id, g, load(&t, how))).collect());
-        crate::mail::post(HWND(hwnd as _), WM_LOADED, Batch(loaded.unwrap_or_default()));
+        let (first, rest): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|(_, t, _)| t.id == active);
+        for part in [first, rest].into_iter().filter(|p| !p.is_empty()) {
+            let loaded = std::panic::catch_unwind(|| part.into_iter().map(|(g, t, how)| (t.id, g, load(&t, how))).collect());
+            crate::mail::post(HWND(hwnd as _), WM_LOADED, Batch(loaded.unwrap_or_default()));
+        }
         if com {
             unsafe { CoUninitialize() };
         }
@@ -187,7 +191,9 @@ pub(super) fn receive(h: HWND, lp: LPARAM) {
                 super::filter::show(v, items);
             } else {
                 v.cache.retain(|(t, _)| *t != id);
-                v.cache.push((id, bare(items)));
+                if !missing {
+                    v.cache.push((id, bare(items)));
+                }
             }
         }
         Some(changed)

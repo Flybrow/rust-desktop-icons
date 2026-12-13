@@ -114,6 +114,10 @@ impl Default for Fence {
 pub const TABS: usize = 64;
 
 impl Fence {
+    pub fn unrolled(&self) -> f32 {
+        if self.rolled { 0. } else { 1. }
+    }
+
     pub const MIN: (i32, i32) = (120, 80);
 
     pub fn bounded([x, y, w, h]: Rect) -> Rect {

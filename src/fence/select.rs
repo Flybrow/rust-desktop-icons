@@ -42,7 +42,7 @@ fn drag(h: HWND, paths: &[PathBuf], at: (i32, i32)) {
     if let Some(desk) = shell::desktop() {
         paths.iter().filter_map(|p| p.file_name()).for_each(|n| rules::ignore(desk.join(n)));
     }
-    let image = items::index_at(h, at).and_then(|i| ghost::image(h, i, at));
+    let image = ghost::at(h, at);
     let pinned = keep::on() && with(|a| paths.iter().any(|p| a.cfg.is_pinned(p))) == Some(true);
     if shell::drag_out(h, paths, image, false, pinned) {
         let errors = keep::release(paths, cursor_pos());

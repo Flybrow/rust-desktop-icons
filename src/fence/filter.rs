@@ -7,7 +7,7 @@ use windows::Win32::{
     Foundation::{HWND, WPARAM},
     UI::{
         Input::KeyboardAndMouse::{GetFocus, SetFocus},
-        WindowsAndMessaging::{GetCaretBlinkTime, KillTimer, SetForegroundWindow, SetTimer},
+        WindowsAndMessaging::{KillTimer, SetForegroundWindow},
     },
 };
 
@@ -43,15 +43,8 @@ fn changed(h: HWND, edit: impl FnOnce(&mut View)) {
             v.items = narrow(f);
         }
     });
-    wake(h);
+    super::wake(h);
     layout::apply(h);
-}
-
-fn wake(h: HWND) {
-    let ms = unsafe { GetCaretBlinkTime() };
-    if ms != u32::MAX {
-        unsafe { SetTimer(Some(h), CARET, ms, None) };
-    }
 }
 
 pub(super) fn blink(h: HWND) {
@@ -67,7 +60,7 @@ pub(super) fn blink(h: HWND) {
 
 pub(super) fn focus(h: HWND) {
     if view(h, |v| v.filter.as_mut().map(|f| f.caret = true)).flatten().is_some() {
-        wake(h);
+        super::wake(h);
         render(h);
     }
 }

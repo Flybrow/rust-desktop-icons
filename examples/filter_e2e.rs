@@ -2,7 +2,7 @@ mod support;
 
 use serde_json::json;
 use std::{env, fs, thread, time::Duration};
-use support::{app, chord, clip, point, press, quit, rect, type_text, wait, windows, work};
+use support::{app, chord, clip, menu, point, press, quit, rect, right_click, type_text, wait, windows, work};
 use windows::Win32::{
     Foundation::HWND,
     System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
@@ -122,6 +122,22 @@ fn main() {
     chord(&[VK_CONTROL, VK_F]);
     sleep(300);
     check(shown(f) == names(&all), "Ctrl+F again closes the filter");
+
+    let tabs = |path: &[&str]| {
+        let b = rect(other);
+        right_click((b.right - sc(30), b.bottom - sc(30)));
+        menu::open() && menu::pick(path)
+    };
+    click_at(empty_spot(other));
+    chord(&[VK_CONTROL, VK_F]);
+    type_text("zzz");
+    sleep(300);
+    let hidden = shown(other).is_empty();
+    let added = tabs(&["Tabs", "New tab"]);
+    sleep(600);
+    let removed = tabs(&["Tabs", "Delete tab"]) && support::answer(pid, &[windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN]);
+    sleep(800);
+    check(hidden && added && removed && shown(other) == names(&["other.txt"]), "adding then deleting a tab leaves no filter behind");
 
     quit(&mut app);
     let _ = fs::remove_dir_all(&root);

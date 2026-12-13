@@ -33,6 +33,11 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the display
 ## Privacy mode with two screens
 - [ ] Reveal "When the desktop is in use": clicking the desktop of either screen shows the fences' content, clicking a window masks it again.
 
+## Full-screen games (issue #7; the Sandbox only has borderless windows)
+- [ ] In a real game in exclusive full screen and in borderless full screen: Win+D shows the desktop with its fences, Win+D again (or Alt+Tab) brings the game back.
+- [ ] Windows 10 VM: the same with a full-screen window, and a click on a fence never brings it above an open window.
+- [ ] An automatic update offer that arrives during the game waits until the game is closed.
+
 ## Daily use for a day
 - [ ] After a few hours: no lag when hovering fences; Task Manager shows memory roughly stable (well under 100 MB).
 - [ ] Sleep / resume and lock / unlock: fences are still there and drawn.

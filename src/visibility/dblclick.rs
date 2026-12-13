@@ -52,7 +52,8 @@ fn watch() {
         Ok(h) => h,
         Err(e) => {
             let _ = THREAD.compare_exchange(STARTING, 0, Ordering::AcqRel, Ordering::Acquire);
-            return crate::report::log(&format!("cannot watch desktop double-clicks: {e}"));
+            let _ = tray::hwnd().map(|t| unsafe { PostMessageW(Some(t), WM_DESKDBL, WPARAM(1), LPARAM(e.code().0 as isize)) });
+            return;
         }
     };
     if THREAD.compare_exchange(STARTING, unsafe { GetCurrentThreadId() }, Ordering::AcqRel, Ordering::Acquire).is_ok() {
@@ -68,6 +69,18 @@ pub fn sync() {
     } else if !on {
         stop();
     }
+}
+
+pub fn failed(lp: LPARAM) {
+    crate::report::cannot_start(
+        crate::i18n::T::DblClickHide,
+        &windows::core::Error::from_hresult(windows::core::HRESULT(lp.0 as i32)).to_string(),
+    );
+}
+
+pub fn restart() {
+    stop();
+    sync();
 }
 
 pub fn stop() {

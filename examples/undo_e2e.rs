@@ -107,6 +107,19 @@ fn main() {
     menu::pick(&["Undo"]);
     check(big && until(&|_| fence_cfg(&data, 1)["icon"] == 48), "the tray menu's Undo reverts a look change");
 
+    fs::write(dir(1).join("a-delete.txt"), "x").unwrap();
+    thread::sleep(Duration::from_millis(1500));
+    let r = rect(one());
+    drag((r.left + 80, r.top + 12), (r.left + 120, r.top + 52));
+    let moved = until(&|c| c["fences"][0]["x"] != json!(w.left + 20));
+    let x = saved(&data)["fences"][0]["x"].clone();
+    click(item(one()));
+    chord(&[VK_DELETE]);
+    let deleted = wait(4, || !dir(1).join("a-delete.txt").exists());
+    chord(&[VK_CONTROL, VK_Z]);
+    thread::sleep(Duration::from_millis(1500));
+    check(moved && deleted && saved(&data)["fences"][0]["x"] == x, "Ctrl+Z after deleting a file does not undo an older action instead");
+
     quit(&mut child);
     let _ = fs::remove_file(desk.join(&gone));
     let _ = fs::remove_dir_all(&root);

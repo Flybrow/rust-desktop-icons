@@ -26,12 +26,7 @@ fn settled(p: &Path) -> bool {
 }
 
 fn entries(desks: &[PathBuf]) -> Option<HashSet<PathBuf>> {
-    let mut all = HashSet::new();
-    for d in desks {
-        let list = fs::read_dir(d).map_err(|e| report::log(&format!("auto-sort: cannot list {} ({e})", d.display()))).ok()?;
-        all.extend(list.flatten().map(|e| e.path()));
-    }
-    Some(all)
+    shell::listed(desks).map_err(|e| report::log(&format!("auto-sort: {e}"))).ok().map(HashSet::from_iter)
 }
 
 fn movable(p: &Path) -> bool {
@@ -39,12 +34,12 @@ fn movable(p: &Path) -> bool {
     !ignored(&store::name(p), hidden, OWN_SHORTCUT)
 }
 
-fn put(cfg: &Config, p: &Path, (f, t): (u64, u64), keep: bool) -> Result<bool, String> {
+fn put(cfg: &Config, p: &Path, (f, t): (u64, u64), keep: bool) -> Result<bool, (String, bool)> {
     if keep {
-        return keep::place(std::slice::from_ref(&p.to_path_buf()), f, t).into_iter().next().map_or(Ok(true), Err);
+        return keep::place(std::slice::from_ref(&p.to_path_buf()), f, t).into_iter().next().map_or(Ok(true), |e| Err((e, false)));
     }
     let Some(tab) = cfg.tab(f, t) else { return Ok(false) };
-    store::move_into(p, &store::tab_dir(tab)).map(|_| true).map_err(|e| format!("{} ({e})", store::name(p)))
+    store::move_into(p, &store::tab_dir(tab)).map(|_| true).map_err(|e| (format!("{} ({e})", store::name(p)), store::busy(&e)))
 }
 
 pub fn watch(tray: HWND) {
@@ -104,16 +99,17 @@ fn sort(tray: bool, all: bool) {
     let loose: Vec<PathBuf> = listed.into_iter().filter(|p| reach(p) && movable(p) && !pinned.contains(&key(p))).collect();
     let fresh: Vec<PathBuf> = seen.map_or(vec![], |seen| loose.iter().filter(|p| !seen.contains(*p)).cloned().collect());
     if all || cfg.auto_sort {
-        let known = games::Known::new();
+        let (known, renaming) = (games::Known::new(), !all && shell::hide::renaming());
         for p in if all { loose } else { fresh.clone() } {
-            if !all && !settled(&p) {
+            if !all && (renaming || !settled(&p)) {
                 pending.insert(p);
                 continue;
             }
             let kinds = games::kinds(&p, &known);
             match cfg.target_for(&store::name(&p), &kinds).map(|ft| put(&cfg, &p, ft, keep)) {
                 Some(Ok(true)) => moved += 1,
-                Some(Err(e)) => errors.push(e),
+                Some(Err((_, true))) if !all => _ = pending.insert(p),
+                Some(Err((e, _))) => errors.push(e),
                 Some(Ok(false)) => {}
                 None => games::wait(&p, &kinds),
             }

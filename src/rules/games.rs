@@ -47,7 +47,7 @@ pub fn recheck() {
     for p in waiting.into_iter().filter(|p| p.exists() && movable(p) && !pinned.contains(&key(p))) {
         let kinds = kinds(&p, &games);
         match kinds.contains(&Kind::Games).then(|| cfg.target_for(&store::name(&p), &kinds)).flatten() {
-            Some(ft) => match put(&cfg, &p, ft, keep) {
+            Some(ft) => match put(&cfg, &p, ft, keep).map_err(|(e, _)| e) {
                 Ok(m) => moved |= m,
                 Err(e) => errors.push(e),
             },

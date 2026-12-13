@@ -100,6 +100,10 @@ impl Default for Look {
 }
 
 impl Look {
+    pub fn bar(&self) -> u32 {
+        self.bar_color.unwrap_or(self.color)
+    }
+
     pub const PERCENTS: [u32; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     pub const MIN: u8 = 25;
 

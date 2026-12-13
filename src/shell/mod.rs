@@ -79,6 +79,17 @@ pub fn desktops() -> Vec<PathBuf> {
     [known(&FOLDERID_Desktop), known(&FOLDERID_PublicDesktop)].into_iter().flatten().collect()
 }
 
+pub fn listed(dirs: &[PathBuf]) -> std::result::Result<Vec<PathBuf>, String> {
+    let mut all = vec![];
+    for d in dirs {
+        let fail = |e: std::io::Error| format!("cannot list {} ({e})", d.display());
+        for e in std::fs::read_dir(d).map_err(fail)? {
+            all.push(e.map_err(fail)?.path());
+        }
+    }
+    Ok(all)
+}
+
 pub fn on_desktop(p: &Path) -> Option<usize> {
     desktops().iter().position(|d| p.parent().is_some_and(|q| same_path(q, d)))
 }

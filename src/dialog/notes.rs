@@ -51,6 +51,11 @@ impl Placed {
 }
 
 const GLYPHS: [char; 3] = [g::STAR, g::BOLT, g::REPAIR];
+const KINDS: [&[&str]; 3] = [&["NEW", "NOUVEAU"], &["IMPROVE", "AMÉLIOR"], &["FIX", "CORRECT"]];
+
+fn kind(title: &str, order: usize) -> usize {
+    KINDS.iter().position(|ks| ks.iter().any(|k| title.starts_with(k))).unwrap_or(order.min(2))
+}
 
 pub(super) fn place(blocks: &[Block], f: Fonts, width: i32, s: impl Fn(i32) -> i32) -> Placed {
     let (mut p, mut y, mut section, (px, py)) = (Placed::default(), 0, 0, (s(12), s(10)));
@@ -59,7 +64,7 @@ pub(super) fn place(blocks: &[Block], f: Fonts, width: i32, s: impl Fn(i32) -> i
             Block::Section(t) => {
                 y += if i > 0 { s(12) } else { 0 };
                 let n = blocks[i + 1..].iter().take_while(|b| matches!(b, Block::Item(..))).count();
-                p.put(Ink::Accent, f.icon, &GLYPHS[section.min(2)].to_string(), (0, s(20)), y + s(2));
+                p.put(Ink::Accent, f.icon, &GLYPHS[kind(t, section)].to_string(), (0, s(20)), y + s(2));
                 section += 1;
                 let label = s(24) + line_width(f.section, &t.encode_utf16().collect::<Vec<_>>());
                 let h = p.put(Ink::Accent, f.section, t, (s(24), width), y);
@@ -80,4 +85,16 @@ pub(super) fn place(blocks: &[Block], f: Fonts, width: i32, s: impl Fn(i32) -> i
     }
     p.height = y;
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kind;
+
+    #[test]
+    fn a_section_glyph_follows_its_title_not_its_place() {
+        assert_eq!([kind("IMPROVEMENTS", 0), kind("FIXES", 1), kind("NEW FEATURES", 2)], [1, 2, 0]);
+        assert_eq!([kind("AMÉLIORATIONS", 0), kind("CORRECTIONS", 0), kind("NOUVEAU", 2)], [1, 2, 0]);
+        assert_eq!([kind("OTHER", 0), kind("OTHER", 1), kind("OTHER", 5)], [0, 1, 2]);
+    }
 }

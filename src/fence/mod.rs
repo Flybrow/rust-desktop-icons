@@ -55,7 +55,7 @@ use windows::{
 pub use actions::evacuate;
 pub use edit::key;
 pub use items::{reload, reload_all, windows as hwnds};
-pub use note::{open_new as edit_note, save_all as save_notes};
+pub use note::{edits as note_edits, open_new as edit_note, save_all as save_notes};
 
 pub fn writing(h: HWND) -> bool {
     note::editing(h)
@@ -78,6 +78,13 @@ const RELOAD: usize = 1;
 const PEEK: usize = 2;
 const PREPARE: usize = 5;
 const CARET: usize = 6;
+
+fn wake(h: HWND) {
+    let ms = unsafe { windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime() };
+    if ms != u32::MAX {
+        unsafe { SetTimer(Some(h), CARET, ms, None) };
+    }
+}
 const MISSING: usize = 7;
 const MISSING_MS: u32 = 10_000;
 
@@ -159,7 +166,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         }
         WM_KEYDOWN if crate::undo::step(|| keys::handle(h, wp.0 as u16)) => {}
         WM_SIZE if !layout::sizing(h) => render(h),
-        WM_WINDOWPOSCHANGING if !top() && !crate::visibility::peeking() => keep_bottom(lp),
+        WM_WINDOWPOSCHANGING if !top() && !crate::visibility::peeking() => keep_bottom(h, lp),
         WM_GETMINMAXINFO => {
             let i = unsafe { &mut *(lp.0 as *mut MINMAXINFO) };
             let (len, bar) = (scale(h, Fence::MIN.0), layout::bar(h));
@@ -171,7 +178,8 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             layout::persist(h);
             wallpaper::moved(h);
         }),
-        WM_DPICHANGED => crate::layered::popup::follow_dpi(h, lp),
+        WM_DPICHANGED if view(h, |v| v.drag.is_some()) == Some(true) => crate::layered::popup::follow_dpi(h, lp),
+        WM_DPICHANGED => layout::apply(h),
         WM_MOVING => {
             if read(h, |f| f.locked) == Some(true) {
                 unsafe { *(lp.0 as *mut RECT) = window_rect(h) };

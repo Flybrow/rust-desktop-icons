@@ -21,7 +21,7 @@ const GAP: i32 = 4;
 const EDGE: i32 = 8;
 
 fn progress(h: HWND, f: &Fence) -> (f32, bool) {
-    view(h, |v| (v.unroll, v.opening)).unwrap_or((if f.rolled { 0. } else { 1. }, false))
+    view(h, |v| (v.unroll, v.opening)).unwrap_or((f.unrolled(), false))
 }
 
 pub(super) fn bar(h: HWND) -> i32 {

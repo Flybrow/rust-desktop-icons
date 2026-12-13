@@ -1,14 +1,19 @@
-## What's new in Rust Desktop Icons 1.5.0
-
-### New
-
-- **Notes on the desktop:** a fence or a tab can hold text instead of icons (tray icon → New note, or Tabs → New note tab). Click it to write, with bold, italic, underline, titles, lists, tasks to check, colors, and a font and size like in a word processor.
-- **Games sorted automatically:** shortcuts to games from Steam, Epic, EA, Ubisoft, GOG, Battle.net, Riot, Xbox, itch.io and others go to the fence that collects Games, and so do games Windows has already seen you play.
+## What's new in Rust Desktop Icons 1.5.1
 
 ### Improvements
 
-- **Starts as soon as you sign in:** Rust Desktop Icons no longer waits for every other startup program, which could take several minutes. To turn it off, use its own "Start with Windows" option.
-- **Shortcuts sorted by what they open:** a shortcut to a document, a picture or a folder goes with documents, pictures or folders instead of apps.
-- **Many more file types recognized:** camera RAW photos, Office files with macros, e-books, app packages, scripts and more.
-- **New games sort themselves:** a game shortcut Windows did not know yet is sorted once you have played it.
-- **Shortcuts for all users sorted too:** with "Keep files on the desktop", shortcuts installed on the shared desktop are sorted like yours.
+- **Update offers wait for your game:** when a new version comes out while you play or present in full screen, the offer waits until you are done.
+- **Failed updates are reported:** if an update cannot be installed, the app says so the next time it starts.
+
+### Fixes
+
+- **Win+D shows the desktop again over full-screen games** and other full-screen windows (issue #7).
+- **Files moved to another drive are safer:** an interrupted copy no longer leaves a cut-off file under the real name.
+- **Automatic sorting waits for files still in use,** such as a file being copied or a recording, instead of showing an error, and no longer moves a new folder while you name it.
+- **Undo (Ctrl+Z) undoes the right thing:** after deleting or pasting files it no longer undoes an older action, a note keeps the text you typed, and a file renamed on its way in gets its name back.
+- **Documents and folders in a Games folder** are no longer sorted as games.
+- **Age rules no longer send files back and forth** between two tabs.
+- **A new fence no longer takes the place of a deleted one** when you restore a saved layout.
+- **Offline folders stay marked as unavailable** when you switch tabs, and the tab you look at loads first.
+- **Fences keep their size** when you change the display scale.
+- **More reliable:** pasting text into a note, the filter after adding a tab, shortcut capture in Settings, language change and double-click on the desktop after sleep.

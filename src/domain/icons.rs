@@ -4,7 +4,7 @@ pub const SIZES: [i32; 8] = [24, 32, 40, 48, 64, 80, 96, 128];
 pub const DEFAULT: i32 = 48;
 
 pub fn nearest(px: i32) -> i32 {
-    *SIZES.iter().min_by_key(|s| (*s - px).abs()).unwrap_or(&DEFAULT)
+    *SIZES.iter().min_by_key(|s| s.abs_diff(px)).unwrap_or(&DEFAULT)
 }
 
 pub fn step(px: i32, up: bool) -> i32 {

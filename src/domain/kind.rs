@@ -130,6 +130,7 @@ pub fn known(exe: &str, games: &[String]) -> bool {
 }
 
 pub fn candidates(ext: Option<&str>, dir: bool, game: bool, via: Option<Kind>) -> Vec<Kind> {
+    let game = game && via.is_none_or(|v| v == Kind::Apps);
     let mut out: Vec<Kind> = [game.then_some(Kind::Games), via, Kind::of(ext, dir)].into_iter().flatten().collect();
     out.dedup();
     out
@@ -197,7 +198,13 @@ mod tests {
         assert_eq!(found, [i, i, v, m, a, x, d].map(Some));
         assert_eq!((of("ts"), of("key")), (None, None), "TypeScript sources and key files are not videos or slides");
         assert_eq!(candidates(Some("lnk"), false, false, Some(Kind::Documents)), vec![Kind::Documents, Kind::Apps]);
-        assert_eq!(candidates(Some("lnk"), false, true, Some(Kind::Folders)), vec![Kind::Games, Kind::Folders, Kind::Apps]);
+        assert_eq!(
+            candidates(Some("lnk"), false, true, Some(Kind::Folders)),
+            vec![Kind::Folders, Kind::Apps],
+            "a folder in Games is not a game"
+        );
+        assert_eq!(candidates(Some("lnk"), false, true, Some(Kind::Documents)), vec![Kind::Documents, Kind::Apps], "nor is a guide.pdf");
+        assert_eq!(candidates(Some("lnk"), false, true, Some(Kind::Apps)), vec![Kind::Games, Kind::Apps]);
         assert!(thumbable("JPG") && thumbable("mp4") && thumbable("pdf") && !thumbable("docx") && !thumbable("exe"));
         assert!(transient(Some("CRDOWNLOAD")) && !transient(Some("zip")) && !transient(None));
         let own = "Rust Desktop Icons.lnk";

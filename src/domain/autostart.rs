@@ -13,8 +13,7 @@ fn escape(s: &str) -> String {
 }
 
 pub fn name(sid: &str) -> String {
-    let clean: String = sid.chars().filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c)).collect();
-    match clean.trim() {
+    match super::names::file_safe(sid).trim() {
         "" => APP.to_string(),
         u => format!("{APP} ({u})"),
     }

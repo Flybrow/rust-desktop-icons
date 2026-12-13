@@ -82,7 +82,7 @@ pub(super) fn select(h: HWND, i: usize) {
         if !browsed {
             v.cache.push((old, loader::bare(items)));
         }
-        (v.scroll, v.floor) = (0, 0);
+        (v.scroll, v.floor, v.missing) = (0, 0, false);
         let found = v.cache.iter().position(|(id, _)| *id == new).map(|k| v.cache.remove(k).1);
         let hit = found.is_some();
         v.items = found.unwrap_or_default();
@@ -121,6 +121,7 @@ fn add(h: HWND, portal: Option<PathBuf>, note: bool) {
     };
     report::failures(T::ErrSave, &store::ensure(&dir.into_iter().collect::<Vec<_>>()));
     update(h, |_| {});
+    view(h, super::filter::clear);
     super::browse::forget(h);
     bind(h);
     if note {
@@ -169,14 +170,11 @@ pub(super) fn remove(h: HWND) {
     }) else {
         return;
     };
-    if tab.files() {
-        let errors = actions::evacuate(&store::tab_dir(&tab));
-        if !errors.is_empty() {
-            report::failures(T::ErrDelete, &errors);
-            return reload(h);
-        }
+    if !actions::empty(h, std::slice::from_ref(&tab)) {
+        return;
     }
     crate::app::change(|c| c.remove_tab(fence, tab.id));
+    view(h, super::filter::clear);
     layout::apply(h);
     keep::soon();
     super::system::released(std::slice::from_ref(&tab));

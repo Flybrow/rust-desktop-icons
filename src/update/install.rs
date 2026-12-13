@@ -7,7 +7,7 @@ use std::{
 };
 
 fn chain(first: &str) -> String {
-    format!("/v:on /c \"{first} & set rc=!errorlevel!& start \"\" /b \"!RDI_EXE!\" {} & exit !rc!\"", crate::shell::RELAUNCH_ARG)
+    format!("/v:on /c \"{first} & set rc=!errorlevel!& start \"\" /b \"!RDI_EXE!\" {} !rc! & exit !rc!\"", crate::shell::RELAUNCH_ARG)
 }
 
 fn run(first: &str, vars: &[(&str, &Path)]) -> io::Result<ExitStatus> {
@@ -23,8 +23,9 @@ pub fn install(msi: &Path) -> Res<u32> {
     let sys = env::var_os("SystemRoot").map(PathBuf::from).ok_or("no SystemRoot")?;
     let msiexec = sys.join("System32").join("msiexec.exe");
     let exe = env::current_exe()?;
-    let first = "\"!RDI_MSIEXEC!\" /i \"!RDI_MSI!\" /qn /norestart";
-    let status = run(first, &[("RDI_MSIEXEC", &msiexec), ("RDI_MSI", msi), ("RDI_EXE", &exe)])?;
+    let first = "\"!RDI_MSIEXEC!\" /i \"!RDI_MSI!\" /qn /norestart /l*v \"!RDI_LOG!\"";
+    let log = msi.with_extension("log");
+    let status = run(first, &[("RDI_MSIEXEC", &msiexec), ("RDI_MSI", msi), ("RDI_EXE", &exe), ("RDI_LOG", &log)])?;
     Ok(status.code().unwrap_or(-1) as u32)
 }
 
@@ -40,7 +41,7 @@ mod tests {
         let odd = dir.join("Gamer! with space");
         fs::create_dir_all(&odd).unwrap();
         let (bat, marker) = (odd.join("app!.bat"), dir.join("ran.txt"));
-        fs::write(&bat, format!("@echo %1> \"{}\"{r}@exit{r}", marker.display(), r = "\r\n")).unwrap();
+        fs::write(&bat, format!("@echo %*> \"{}\"{r}@exit{r}", marker.display(), r = "\r\n")).unwrap();
         let cmd = PathBuf::from(env::var_os("SystemRoot").unwrap()).join("System32").join("cmd.exe");
         let status = run("\"!RDI_CMD!\" /c exit 3010", &[("RDI_CMD", &cmd), ("RDI_EXE", &bat)]).unwrap();
         assert_eq!(status.code(), Some(3010));
@@ -48,7 +49,8 @@ mod tests {
             std::thread::sleep(Duration::from_millis(100));
             fs::read_to_string(&marker).ok().filter(|s| !s.is_empty())
         });
-        assert_eq!(ran.as_deref().map(str::trim), Some(crate::shell::RELAUNCH_ARG));
+        assert_eq!(ran.as_deref().map(str::trim), Some(format!("{} 3010", crate::shell::RELAUNCH_ARG).as_str()));
+        assert_eq!(super::super::failed_install(&["rdi".into(), crate::shell::RELAUNCH_ARG.into(), "3010".into()]), None);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -15,6 +15,10 @@ pub struct Step {
     pub ops: Vec<Op>,
 }
 
+fn note(c: &Config, tab: u64) -> Option<&String> {
+    c.fences.iter().flat_map(|f| &f.tabs).find(|t| t.id == tab)?.note.as_ref()
+}
+
 #[derive(Debug, Default)]
 pub struct History {
     steps: Vec<Step>,
@@ -39,14 +43,39 @@ impl History {
         }
     }
 
-    pub fn end(&mut self, now: impl FnOnce() -> Option<Config>) {
-        let Some((step, depth)) = self.open.take() else { return };
+    pub fn end(&mut self, now: impl FnOnce() -> Option<Config>) -> bool {
+        let Some((step, depth)) = self.open.take() else { return false };
         if depth > 1 {
             self.open = Some((step, depth - 1));
         } else if !step.ops.is_empty() || now().as_ref() != Some(&step.before) {
             self.steps.push(step);
-            let extra = self.steps.len().saturating_sub(CAP);
-            self.steps.drain(..extra);
+            self.trim();
+            return true;
+        }
+        false
+    }
+
+    fn trim(&mut self) {
+        let extra = self.steps.len().saturating_sub(CAP);
+        self.steps.drain(..extra);
+    }
+
+    pub fn open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    pub fn under_open(&mut self, before: Config, tab: u64) {
+        if self.open.as_ref().is_some_and(|(s, _)| note(&s.before, tab) != note(&before, tab)) {
+            self.steps.push(Step { before, ops: vec![] });
+            self.trim();
+        }
+    }
+
+    pub fn under_last(&mut self, before: Config, tab: u64) {
+        let Some(last) = self.steps.len().checked_sub(1) else { return };
+        if note(&self.steps[last].before, tab) != note(&before, tab) {
+            self.steps.insert(last, Step { before, ops: vec![] });
+            self.trim();
         }
     }
 
@@ -117,6 +146,27 @@ mod tests {
         h.rebase(&b);
         h.end(|| Some(b.clone()));
         assert!(!h.any());
+    }
+
+    #[test]
+    fn an_edit_in_progress_is_split_from_the_steps_made_meanwhile() {
+        let cfg = |roll_ms, text: &str| {
+            let tab = crate::domain::Tab { id: 7, note: Some(text.into()), ..Default::default() };
+            Config { roll_ms, fences: vec![crate::domain::Fence { id: 1, tabs: vec![tab], ..Default::default() }], ..Config::default() }
+        };
+        let mut h = History::default();
+        h.begin(|| Some(cfg(1, "a")));
+        assert!(h.end(|| Some(cfg(2, "a"))));
+        h.under_last(cfg(0, ""), 7);
+        h.under_last(cfg(5, "a"), 7);
+        h.begin(|| Some(cfg(2, "ab")));
+        h.under_open(cfg(3, "ab"), 7);
+        h.under_open(cfg(4, "a"), 7);
+        assert!(!h.end(|| Some(cfg(2, "ab"))));
+        h.under_open(cfg(9, ""), 7);
+        let befores: Vec<u32> = std::iter::from_fn(|| h.pop()).map(|s| s.before.roll_ms).collect();
+        assert_eq!(befores, [4, 1, 0], "only a change of the note's own text makes a step, under the step made meanwhile");
+        assert!(!h.open());
     }
 
     #[test]

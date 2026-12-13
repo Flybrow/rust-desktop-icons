@@ -1,7 +1,7 @@
 mod files;
 
 use crate::domain::{Config, Tab};
-pub use files::{candidates, copy_new, evacuate, locked, move_into, put_new, rename_new, unique, unique_by};
+pub use files::{busy, candidates, copy_new, evacuate, locked, move_into, move_named, put_new, rename_new, synced, unique, unique_by};
 #[cfg(test)]
 use files::{inside, relocate};
 use std::{
@@ -103,10 +103,7 @@ fn save_to(dir: &Path, c: &Config) -> io::Result<()> {
     }
     fs::create_dir_all(dir)?;
     let (tmp, main) = (dir.join("config.json.tmp"), dir.join("config.json"));
-    let mut f = fs::File::create(&tmp)?;
-    io::Write::write_all(&mut f, &serde_json::to_vec_pretty(c)?)?;
-    f.sync_all()?;
-    drop(f);
+    synced(&tmp, &serde_json::to_vec_pretty(c)?)?;
     if good(&main, None) {
         fs::copy(&main, dir.join("config.json.bak"))?;
     }

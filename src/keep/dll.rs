@@ -1,7 +1,6 @@
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Write,
     path::{Path, PathBuf},
 };
 use windows::{
@@ -14,10 +13,7 @@ fn intact(p: &Path, digest: &[u8]) -> Option<fs::File> {
 }
 
 fn write(tmp: &Path, path: &Path, bytes: &[u8]) -> Option<()> {
-    let mut f = fs::File::create(tmp).ok()?;
-    f.write_all(bytes).ok()?;
-    f.sync_all().ok()?;
-    drop(f);
+    crate::store::synced(tmp, bytes).ok()?;
     fs::rename(tmp, path).ok()
 }
 

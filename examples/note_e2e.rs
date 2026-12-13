@@ -176,6 +176,34 @@ Pain
     );
     check(wait(3, || shot() != plain_font), "the note is drawn in its new fonts");
 
+    let x0 = fence_cfg(&data, 3)["x"].clone();
+    click(body(tasks));
+    end();
+    type_text(" jour");
+    sleep(2500);
+    support::drag((tasks.left + scale(150), tasks.top + scale(12)), (tasks.left + scale(210), tasks.top + scale(12)));
+    sleep(500);
+    end();
+    type_text(" frais");
+    click(body(plain));
+    let typed = saves(3, "[x] Lait\nPain jour frais") && fence_cfg(&data, 3)["x"] != x0;
+    let state = || (note(3, 0).unwrap_or_default(), fence_cfg(&data, 3)["x"] == x0);
+    let undo = || {
+        click(body(plain));
+        chord(&[VK_CONTROL, VK_Z]);
+    };
+    undo();
+    let first = wait(3, || state() == ("[x] Lait\nPain jour".into(), false));
+    undo();
+    let second = wait(3, || state() == ("[x] Lait\nPain jour".into(), true));
+    undo();
+    let third = wait(3, || state() == ("[x] Lait\nPain".into(), true));
+    let last = state();
+    check(
+        typed && first && second && third,
+        &format!("undo splits a note edit around a fence move ({typed} {first} {second} {third} {last:?})"),
+    );
+
     click(body(memo));
     end();
     type_text("Z");

@@ -25,12 +25,12 @@ pub(super) fn room(len: i32, t: i32, f: &Fence, loupe: Option<bool>) -> impl Fn(
 }
 
 fn text_colors(f: &Fence) -> (u32, u32) {
-    color::text_on(f.look.bar_color.unwrap_or(f.look.color))
+    color::text_on(f.look.bar())
 }
 
 fn layers(fr: &mut Frame, f: &Fence, s: &impl Fn(i32) -> i32, rows: (i32, i32)) {
     if f.look.glass {
-        let (fg, shade) = color::glass_text(f.look.bar_color.unwrap_or(f.look.color));
+        let (fg, shade) = color::glass_text(f.look.bar());
         return fr.text_layers_with(fg, shade, s(1), rows);
     }
     let (fg, shade) = text_colors(f);
@@ -74,7 +74,7 @@ pub(super) fn strip((w, t): (i32, i32), (flipped, rest): (bool, i32), s: &impl F
 
 fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<usize>, bool), edge: (bool, i32), s: &impl Fn(i32) -> i32) {
     let (w, t, n, body) = (c.w, c.h, f.tabs.len(), f.look.alpha);
-    let base = f.look.bar_color.unwrap_or(f.look.color);
+    let base = f.look.bar();
     let (tone, ink) = (|k, a: u8| premul(color::shade(base, k), a), color::ink(base));
     let (shape, line) = (strip((w, t), edge, s), if edge.0 { 0 } else { t - 1 });
     let r = f.look.corner.px();
@@ -180,7 +180,7 @@ pub(super) fn paint(
     }
     if let Some(fl) = field {
         field::dim_hint(&mut bar, fl, t, &s);
-        field::shapes(&mut bar, color::ink(f.look.bar_color.unwrap_or(f.look.color)), t, &s);
+        field::shapes(&mut bar, color::ink(f.look.bar()), t, &s);
     }
     layers(&mut bar, f, &s, (0, t));
     if let Some(fl) = field {

@@ -65,8 +65,9 @@ fn run(defview: HWND) {
     let t = Instant::now();
     if !guard::pin() {
         map.set(STAGE, NOT_PINNED);
+    } else if !guard::watch(pid) {
+        map.set(STAGE, NOT_WATCHED);
     } else {
-        guard::watch(pid);
         let ok = HIDDEN.try_lock().ok().and_then(|mut hidden| view::pass(defview, &map, &mut hidden));
         if ok.is_none() {
             map.bump(ERRORS, 1);

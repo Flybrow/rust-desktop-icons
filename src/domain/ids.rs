@@ -20,8 +20,9 @@ impl Ids {
 
 impl Config {
     pub fn ids(&self, extra: &[u64]) -> Ids {
+        let saved = self.layouts.iter().chain(self.snapshots.iter().map(|s| &s.layout)).flat_map(|l| l.fences.iter().map(|(id, _)| *id));
         let used: HashSet<u64> =
-            self.fences.iter().flat_map(|f| f.tabs.iter().map(|t| t.id).chain([f.id])).chain(extra.iter().copied()).collect();
+            self.fences.iter().flat_map(|f| f.tabs.iter().map(|t| t.id).chain([f.id])).chain(extra.iter().copied()).chain(saved).collect();
         let next = used.iter().max().map_or(1, |m| m.checked_add(1).unwrap_or(1));
         Ids { used, next }
     }
@@ -46,11 +47,18 @@ impl Config {
     pub(super) fn sanitize_ids(&mut self) {
         let mut kept = HashSet::new();
         for f in &mut self.fences {
-            f.tabs.retain(|t| t.id > 0 && kept.insert(t.id));
+            f.tabs.retain_mut(|t| {
+                let unique = t.id > 0 && kept.insert(t.id);
+                if !unique {
+                    t.id = 0;
+                }
+                unique || !t.files()
+            });
             f.tabs.truncate(TABS);
         }
         let mut ids = self.ids(&kept.iter().copied().collect::<Vec<_>>());
         for f in &mut self.fences {
+            f.tabs.iter_mut().filter(|t| t.id == 0).for_each(|t| t.id = ids.take());
             if f.tabs.is_empty() {
                 let id = if kept.insert(f.id) { f.id } else { ids.take() };
                 f.tabs.push(Tab { id, ..Tab::default() });
@@ -86,6 +94,29 @@ mod tests {
         c.remove_tab(1, 1);
         c.remove_tab(1, 5);
         assert_eq!(c.fences[0].tabs.len(), 1);
+    }
+
+    #[test]
+    fn ids_kept_by_saved_layouts_are_never_reused() {
+        let mut c = Config { fences: vec![fence(1, &[(2, "A")])], ..Config::default() };
+        c.snapshots.push(crate::domain::layouts::Snapshot {
+            name: "Work".into(),
+            layout: crate::domain::layouts::Layout { screens: vec![], fences: vec![(9, [0, 0, 10, 10])] },
+        });
+        c.layouts.push(crate::domain::layouts::Layout { screens: vec![], fences: vec![(12, [0, 0, 10, 10])] });
+        assert_eq!(c.next_id(), 13);
+    }
+
+    #[test]
+    fn a_note_or_portal_tab_sharing_an_id_gets_a_new_one() {
+        let mut c =
+            Config { fences: vec![fence(1, &[(2, "A")]), fence(3, &[(2, "Note"), (2, "Portal"), (2, "Files")])], ..Config::default() };
+        c.fences[1].tabs[0].note = Some("milk".into());
+        c.fences[1].tabs[1].portal = Some("D:\\Photos".into());
+        c.sanitize_ids();
+        let tabs = &c.fences[1].tabs;
+        assert_eq!(tabs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Note", "Portal"]);
+        assert!(tabs.iter().all(|t| t.id > 3) && tabs[0].id != tabs[1].id && tabs[0].note.as_deref() == Some("milk"));
     }
 
     fn fence(id: u64, tabs: &[(u64, &str)]) -> Fence {

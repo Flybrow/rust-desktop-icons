@@ -1,5 +1,9 @@
+pub fn file_safe(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c)).collect()
+}
+
 pub fn renamed(file: &str, shown: &str, input: &str) -> Option<String> {
-    let input: String = input.trim().chars().filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c)).collect();
+    let input = file_safe(input.trim());
     let input = input.trim_end_matches(['.', ' ']);
     if input.is_empty() {
         return None;

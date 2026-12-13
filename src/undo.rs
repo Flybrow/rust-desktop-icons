@@ -25,14 +25,23 @@ fn now() -> Option<Config> {
 pub fn step<R>(f: impl FnOnce() -> R) -> R {
     let open = HISTORY.with(|h| h.borrow_mut().begin(now));
     let out = f();
-    if open {
-        HISTORY.with(|h| h.borrow_mut().end(now));
+    if open && HISTORY.with(|h| h.borrow_mut().end(now)) {
+        for (before, tab) in crate::fence::note_edits() {
+            HISTORY.with(|h| h.borrow_mut().under_last(before, tab));
+        }
     }
     out
 }
 
 pub fn snapshot() -> Option<Config> {
     now()
+}
+
+pub fn note_since(before: Config, tab: u64) {
+    match HISTORY.with(|h| h.borrow().open()) {
+        true => HISTORY.with(|h| h.borrow_mut().under_open(before, tab)),
+        false => since(before),
+    }
 }
 
 pub fn since(before: Config) {
@@ -68,13 +77,8 @@ pub fn available() -> bool {
 }
 
 fn back(from: &Path, to: &Path) -> io::Result<PathBuf> {
-    let dir = from.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(dir)?;
-    if from.symlink_metadata().is_err() && store::rename_new(to, from).is_ok() {
-        crate::shell::notify_moved(to, from);
-        return Ok(from.to_path_buf());
-    }
-    store::move_into(to, dir)
+    let (dir, name) = (from.parent().ok_or(io::ErrorKind::InvalidInput)?, from.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    store::move_named(to, dir, name)
 }
 
 fn revert(ops: &[Op]) -> Vec<String> {
@@ -137,6 +141,22 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(fs::read_to_string(desk.join("x.txt")).unwrap(), "x");
         assert!(!a.join("x.txt").exists() && !b.join("x.txt").exists() && !d.join("link.lnk").exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_file_renamed_on_its_way_in_gets_its_own_name_back() {
+        let d = tmp("renamed");
+        let (desk, fence) = (d.join("desk"), d.join("fence"));
+        fs::create_dir_all(&desk).unwrap();
+        fs::create_dir_all(&fence).unwrap();
+        fs::write(fence.join("report.docx"), "other").unwrap();
+        fs::write(desk.join("report.docx"), "mine").unwrap();
+        let op = moved(&desk.join("report.docx"), &fence);
+        assert_eq!(op, Op::Moved(desk.join("report.docx"), fence.join("report (2).docx")));
+        assert!(revert(&[op]).is_empty());
+        assert_eq!(fs::read_to_string(desk.join("report.docx")).unwrap(), "mine");
+        assert!(!fence.join("report (2).docx").exists() && fence.join("report.docx").exists());
         fs::remove_dir_all(d).unwrap();
     }
 

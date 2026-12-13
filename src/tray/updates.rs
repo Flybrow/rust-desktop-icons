@@ -1,5 +1,5 @@
 use crate::{
-    app::with,
+    app::{text as t, with},
     dialog::{self, Button, Spec},
     i18n::T,
     report,
@@ -65,7 +65,24 @@ fn check(h: isize, manual: bool) {
     };
     BUSY.store(false, Ordering::Release);
     if let Some(m) = msg {
+        if !manual && matches!(m, Msg::Available(_)) {
+            wait_for_user();
+        }
         post(h, m);
+    }
+}
+
+fn away(state: i32) -> bool {
+    matches!(state, 1..=4)
+}
+
+fn wait_for_user() {
+    use windows::Win32::UI::Shell::SHQueryUserNotificationState;
+    for _ in 0..6 * 60 {
+        if !unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| away(s.0)) {
+            return;
+        }
+        thread::sleep(Duration::from_secs(60));
     }
 }
 
@@ -86,10 +103,6 @@ pub fn spawn(h: HWND) {
 pub fn check_now(h: HWND) {
     let h = h.0 as isize;
     thread::spawn(move || check(h, true));
-}
-
-fn t(k: T) -> String {
-    with(|a| a.t(k).to_string()).unwrap_or_default()
 }
 
 fn ok() -> Vec<Button> {
@@ -156,6 +169,11 @@ fn offer(rel: Release) {
     dialog::show(Spec { title: t(T::UpdateAvailable), body, buttons, progress: None, dismiss: later, notes, badge });
 }
 
+pub fn install_failed(code: u32) {
+    report::log(&format!("update install failed ({code})"));
+    notice(t(T::ErrInstall).replace("{}", &code.to_string()))
+}
+
 pub fn received(lp: LPARAM) {
     let Some(m) = crate::mail::take::<Msg>(lp) else { return };
     match m {
@@ -175,7 +193,15 @@ pub fn received(lp: LPARAM) {
         Msg::Installing => dialog::progress(None, t(T::Installing)),
         Msg::InstallFailed(code) => {
             INSTALLING.store(false, Ordering::Release);
-            notice(t(T::ErrInstall).replace("{}", &code.to_string()))
+            install_failed(code)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_update_offer_waits_while_a_game_or_presentation_is_full_screen() {
+        assert!((1..=4).all(super::away) && ![0, 5, 6, 7].into_iter().any(super::away));
     }
 }

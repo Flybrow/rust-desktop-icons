@@ -15,7 +15,7 @@ pub use inject::reply;
 pub use keeper::{SOON, TICK, apply, restore, soon};
 pub use migrate::{WM_KEEP, finish, sync};
 pub use place::{paste, place, release};
-use std::{cell::RefCell, fs, path::PathBuf};
+use std::{cell::RefCell, path::PathBuf};
 
 thread_local! {
     static MISSING: RefCell<Missing> = RefCell::new(Missing::default());
@@ -41,15 +41,11 @@ pub fn toggle() {
 
 fn listing() -> Option<Listing> {
     shell::desktop()?;
-    let mut entries = vec![];
-    for d in shell::desktops() {
-        for e in fs::read_dir(d).ok()? {
-            let p = e.ok()?.path();
-            let id = shell::file_id(&p);
-            entries.push((p, id));
-        }
-    }
-    Some(Listing::new(entries))
+    let entries = shell::listed(&shell::desktops()).ok()?.into_iter().map(|p| {
+        let id = shell::file_id(&p);
+        (p, id)
+    });
+    Some(Listing::new(entries.collect()))
 }
 
 pub fn reconcile() {

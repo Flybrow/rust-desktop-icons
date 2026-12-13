@@ -8,7 +8,11 @@ use crate::{
 };
 use windows::Win32::Foundation::HWND;
 
-pub(super) fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
+pub(super) fn at(h: HWND, pt: (i32, i32)) -> Option<DragImage> {
+    super::items::index_at(h, pt).and_then(|i| image(h, i, pt))
+}
+
+fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
     let s = |v| scale(h, v);
     let icon = metrics(h).1;
     let g = layout::geo_now(h);

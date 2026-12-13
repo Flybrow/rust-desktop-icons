@@ -15,7 +15,7 @@ use windows::Win32::{
     Foundation::HWND,
     UI::{
         Input::KeyboardAndMouse::{GetFocus, SetFocus},
-        WindowsAndMessaging::{CreateCaret, DestroyCaret, GetCaretBlinkTime, KillTimer, SetCaretPos, SetForegroundWindow, SetTimer},
+        WindowsAndMessaging::{CreateCaret, DestroyCaret, KillTimer, SetCaretPos, SetForegroundWindow, SetTimer},
     },
 };
 
@@ -53,15 +53,12 @@ pub(super) fn tool_state(n: &Note, b: &Body, open: Option<pick::Kind>) -> ToolSt
     ToolState { style: n.ed.style(), block: n.ed.block(), palette: n.palette, font, size, open, hot: n.hot }
 }
 
-fn wake(h: HWND) {
-    let ms = unsafe { GetCaretBlinkTime() };
-    if ms != u32::MAX {
-        unsafe { SetTimer(Some(h), CARET, ms, None) };
-    }
+fn active_note(h: HWND) -> Option<(u64, String)> {
+    read(h, |f| f.active().note.clone().map(|n| (f.active().id, n))).flatten()
 }
 
 pub(super) fn begin(h: HWND) {
-    let Some((tab, text)) = read(h, |f| f.active().note.clone().map(|n| (f.active().id, n))).flatten() else { return };
+    let Some((tab, text)) = active_note(h) else { return };
     if view(h, |v| v.note.as_ref().is_some_and(|n| n.tab != tab)) == Some(true) {
         finish(h);
     }
@@ -111,6 +108,12 @@ pub fn save_all() {
         .for_each(save);
 }
 
+pub fn edits() -> Vec<(crate::domain::Config, u64)> {
+    let Some(now) = crate::undo::snapshot() else { return vec![] };
+    let split = |n: &mut Note| n.before.replace(now.clone()).map(|b| (b, n.tab));
+    with(|a| a.views.iter_mut().filter_map(|v| split(v.note.as_mut()?)).collect()).unwrap_or_default()
+}
+
 pub(super) fn finish(h: HWND) {
     pick::close();
     let Some(n) = view(h, |v| v.note.take()).flatten() else { return };
@@ -120,7 +123,7 @@ pub(super) fn finish(h: HWND) {
     }
     put(h, n.tab, &n.ed.doc);
     if let Some(before) = n.before {
-        crate::undo::since(before);
+        crate::undo::note_since(before, n.tab);
     }
 }
 
@@ -148,7 +151,7 @@ pub(super) fn changed(h: HWND, edited: bool) {
         unsafe { SetTimer(Some(h), SAVE, SAVE_MS, None) };
     }
     view(h, |v| v.note.iter_mut().for_each(|n| n.caret = true));
-    wake(h);
+    super::wake(h);
     layout::apply(h);
     let g = layout::geo_now(h);
     let (rows, pad) = (g.rows(), scale(h, shape::PAD));

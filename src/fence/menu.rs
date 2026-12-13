@@ -28,6 +28,11 @@ const NAMES_END: usize = NAMES + LabelSize::ALL.len() - 1;
 const SPACING: usize = 105;
 const SPACING_END: usize = SPACING + Spacing::ALL.len() - 1;
 const CORNER: usize = 240;
+const ALPHA: usize = 20;
+const ALPHA_END: usize = ALPHA + Look::PERCENTS.len() - 1;
+const ICON: usize = 40;
+const ICON_END: usize = ICON + icons::SIZES.len() - 1;
+const _: () = assert!(ALPHA_END < 30 && ICON_END < 50 && ALIGN_END < 90 && SYS_END < 100 && NAMES_END < SPACING && SPACING_END < 110);
 const EDIT_NOTE: usize = 218;
 const NEW_NOTE: usize = 219;
 const CORNER_END: usize = CORNER + Corner::ALL.len() - 1;
@@ -48,10 +53,10 @@ pub(super) fn context(h: HWND) {
         let m = menu();
         let (o, sizes, tint, look, behave, tabs, sys) = (menu(), menu(), menu(), menu(), menu(), menu(), menu());
         for (k, &pct) in Look::PERCENTS.iter().enumerate() {
-            item(o, 20 + k, &Look::label(pct), f.look.alpha == Look::alpha_for(pct));
+            item(o, ALPHA + k, &Look::label(pct), f.look.alpha == Look::alpha_for(pct));
         }
         for (k, &px) in icons::SIZES.iter().enumerate() {
-            item(sizes, 40 + k, &icons::label(px), f.look.icon == px);
+            item(sizes, ICON + k, &icons::label(px), f.look.icon == px);
         }
         item(tint, 50, a.t(T::None), f.look.tint.is_none());
         item(tint, 51, a.t(T::Color), f.look.tint.is_some());
@@ -183,8 +188,8 @@ pub(super) fn context(h: HWND) {
         k @ ALIGN..=ALIGN_END => update(h, |f| f.set(Field::Align, |l| l.align = Align::ALL[k - ALIGN])),
         19 => update(h, |f| f.locked ^= true),
         63 | 56 => update(h, |f| f.set(Field::Browse, |l| l.browse = id == 63)),
-        k @ 20..=29 => update(h, |f| f.set(Field::Alpha, |l| l.alpha = Look::alpha_for(Look::PERCENTS[k - 20]))),
-        k @ 40..=47 => items::set_icon(h, icons::SIZES[k - 40]),
+        k @ ALPHA..=ALPHA_END => update(h, |f| f.set(Field::Alpha, |l| l.alpha = Look::alpha_for(Look::PERCENTS[k - ALPHA]))),
+        k @ ICON..=ICON_END => items::set_icon(h, icons::SIZES[k - ICON]),
         50 => update(h, |f| f.set(Field::Tint, |l| l.tint = None)),
         103 => update(h, |f| f.set(Field::LabelColor, |l| l.label_color = None)),
         104 => actions::label_color(h),

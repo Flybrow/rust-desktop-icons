@@ -60,7 +60,7 @@ fn check(h: HWND, line: usize) {
     if note(h, |n| n.ed.check(line)).is_some() {
         return changed(h, true);
     }
-    let Some((tab, text)) = super::read(h, |f| f.active().note.clone().map(|n| (f.active().id, n))).flatten() else { return };
+    let Some((tab, text)) = super::active_note(h) else { return };
     let mut ed = crate::domain::note::Editor::new(Doc::parse(&text));
     if ed.check(line) {
         store(h, tab, &ed.doc);

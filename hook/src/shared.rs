@@ -26,6 +26,7 @@ pub const TRAY: usize = 16;
 
 pub const DONE: u32 = 5;
 pub const NOT_PINNED: u32 = 9;
+pub const NOT_WATCHED: u32 = 10;
 
 pub fn name(pid: u32) -> String {
     format!("Local\\RustDesktopIcons.Hide.{pid}")

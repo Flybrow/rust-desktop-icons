@@ -33,7 +33,8 @@ impl Config {
 
     pub fn group_with(&mut self, a: u64, b: u64) {
         let (ga, gb) = (self.fence(a).and_then(|f| f.group), self.fence(b).and_then(|f| f.group));
-        let g = ga.or(gb).unwrap_or_else(|| self.fences.iter().filter_map(|f| f.group).max().unwrap_or(0) + 1);
+        let used: Vec<u64> = self.fences.iter().filter_map(|f| f.group).collect();
+        let g = ga.or(gb).unwrap_or_else(|| (1..).find(|g| !used.contains(g)).unwrap_or(1));
         for f in self.fences.iter_mut().filter(|f| f.id == a || f.id == b || (f.group.is_some() && (f.group == ga || f.group == gb))) {
             f.group = Some(g);
         }

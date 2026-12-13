@@ -57,7 +57,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
             let _ = unsafe { InvalidateRect(Some(h), None, false) };
         }
-        WM_WINDOWPOSCHANGING => keep_bottom(lp),
+        WM_WINDOWPOSCHANGING => keep_bottom(h, lp),
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }
     LRESULT(0)

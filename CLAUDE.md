@@ -35,7 +35,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `borderless`: "No title area" (issue #5): an open, non-rolled fence reserves no bar (`layout::borderless`, `chrome` without the bar, `Geo.over`: the body is the whole window); touching the bar-side edge sets `View.reveal` (`peek::reveal`) and the bar is drawn over the icons until the mouse leaves it; `Geo.bar` is 0 while hidden, so tabs/caption hit tests ignore it), `theme.rs` (`Theme` Dark/Light/Auto, `Config::retheme` swaps only the default fence color),
   `history.rs` (undo steps: config before + file ops, nesting, cap 20, `rebase` so an undo is never recorded), `config.rs` (Config, recycle placement), `kind.rs` (file types + game
   shortcut detection for rules: store markers and `Games`/`Jeux` folders (`is_game`), or `known`: the exe, its folder or the folder above one
-  Windows Game Bar recorded (`shell::games` reads `HKCU\System\GameConfigStore\Children`); a shortcut's own target kind comes before Apps (`candidates`); `Kind::Other` = "Everything else", the inbox rule `Config::rule_for` falls back to),
+  Windows Game Bar recorded (`shell::games` reads `HKCU\System\GameConfigStore\Children`); a shortcut's own target kind comes before Apps (`candidates`; game evidence counts only for program or store targets, so a
+  document or folder inside `Games` is not a game); `Kind::Other` = "Everything else", the inbox rule `Config::rule_for` falls back to),
   `order.rs` (per-tab sort + custom order, `Tab.desc` reverses any sort but Custom),
   `columns.rs` (per-tab view `Mode` Icons/List/Details/Tiles/Content: `Tab.view` None follows `look.list`; Details columns:
   `Tab.columns` None = defaults, Name is implicit, first and takes the rest; `spans`/`edge`/`resize`/`toggle`, `click` sorts then reverses), `anim.rs`, `grid.rs` (`Flow`: item positions with `Align` left/center/right,
@@ -58,7 +59,7 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   override becomes the `view` of the fence's tabs and is dropped, so `look.list` is only the default view for tabs without one),
   `hotkey.rs` (`Hotkey` mods/vk + label, reserved system combos rejected, `Slot` peek/search/hide all/new fence/settings:
   all configurable, never equal; `Config::key`/`set_key`/`sanitize_keys`),
-  `matching.rs` (`glob` name patterns, `NameRule` (checked before kind rules), per-tab `Expire` age rule, `Config::targets`/`place_name`),
+  `matching.rs` (`glob` name patterns, `NameRule` (checked before kind rules), per-tab `Expire` age rule (`loops_back`: a rule chain that leads back to its source is refused), `Config::targets`/`place_name`),
   `groups.rs` (`Fence.group` + `mates`/`group_with`/`ungroup`; virtual desktops: registry GUID parsing, `Fence::shown_on`),
   `backup.rs` (`Config::import` keeps this PC's fields and prefs, `rewind` (undo) restores prefs too; both list orphan tabs to empty and system icons to restore;
   exports carry `machine` (SHA-256 of MachineGuid, never the raw GUID): an export from another PC gets fresh fence/tab ids, this PC's
@@ -81,11 +82,14 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   bar sides, screen scaling, `beside`, snapping, globs, search, random/damaged JSON configs: unique fence/tab ids,
   `sanitized` idempotent).
 - `store/` persistence (`mod.rs`, `files.rs` moves: never overwrite (`rename_new`/`put_new`), cross-volume copy never follows
-  reparse points and deletes a source only if unchanged; `tab_dirs`/`evacuate` report read errors, uninstall deletes only known
+  reparse points, is staged under `<name>.rdi.part` and renamed once complete (an interrupted copy never leaves a truncated file under the real
+  name), and deletes a source only if unchanged; `busy` (sharing/lock violation); `tab_dirs`/`evacuate` report read errors, uninstall deletes only known
   app files (`remove_app_files`); tests in `tests.rs`; `Config::parse` accepts a UTF-8 BOM; `tab_dir`: portal path or `fences/<tab id>`); `i18n/` (`mod.rs` logic, `keys.rs` the `T` enum, `table.rs` 25 languages);
   `backup.rs` export/import of the config JSON (file dialogs in `shell/pick.rs`; import confirms; `adopt` empties orphan tab folders to the desktop and rebuilds, shared with undo);
   `undo.rs` (`step(|| action)` around every user action entry point: fence/tray menus, drop, keys, moves, settings acts, prompts, rules;
-  `store::move_into`, `link_into` and item renames note file ops; `undo()` moves files back in reverse (`revert`, unit-tested: never overwrites, skips what is gone, reports locked files) then `adopt(rewind)`; Ctrl+Z via `undo::shortcut`);
+  `store::move_into`, `link_into` and item renames note file ops; `undo()` moves files back in reverse (`revert`, unit-tested: never overwrites, skips what is gone, reports locked files) then `adopt(rewind)`; Ctrl+Z via `undo::shortcut`; a file renamed on its way in gets its own name back (`store::move_named`);
+  shell operations we cannot revert (delete, paste, recycle, Public-desktop transfer) call `undo::forget`; a note being edited is split from
+  the steps recorded meanwhile (`History::under_last`/`under_open`, `fence::note_edits`), so undoing a move never rewinds its text);
   `update/` updater: `release.rs` (pure, tested: GitHub release JSON, versions, notes, checksum, progress), `net.rs` (trusted
   URLs only, streamed download with progress), `install.rs` (msiexec + relaunch chain; debug builds never install), `mod.rs` check/download (the MSI is saved as `<data>\installer\rust-desktop-icons-<version>-x64.msi` and re-checked after
   writing, then held share-read only (`store::locked`) until msiexec returns (msiexec accepts it, checked on Windows 10). Windows
@@ -94,6 +98,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   and uninstall removes the folder; `tray/updates.rs` deletes the file only after a failed install and ignores update checks while `INSTALLING`).
   `tray/updates.rs` drives it: auto (6 h) and manual checks open the themed popup (notes, Install / Later), download progress is
   coalesced (`LATEST` + `QUEUED`, never one message per chunk); a manual check asked during an automatic one gets its answer (`ASKED`), download/checksum failures say so (`UpdateDownloadFailed`). Debug `RDI_FAKE_VERSION=0.0.1` pretends to be old (E2E: `update_e2e`).
+  An automatic offer waits while the user is busy (full-screen game, presentation: `SHQueryUserNotificationState`). msiexec logs to
+  `<msi>.log`; the relaunch gets the exit code (`--relaunch <code>`) and a failed install is reported at start (`update::failed_install`).
 - `dialog/` themed popup (what's new, update available/progress, notices): `layout.rs` pure + tested, `paint.rs`, `mod.rs` window;
   a 72 px header (`HEAD`: app icon from the exe resource through `layered/logo.rs`, title, "Rust Desktop Icons" under it, `Spec.badge` version pill);
   notes go through `update::notes::parse` (sections with a glyph by order (new, improvements, fixes) and their item count, one card per bullet:
@@ -104,7 +110,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   shares the settings look through `layered/chrome.rs` (background, close button, outline, and the dark/light `Palette` chosen by
   `app/theme.rs`: Auto reads `AppsUseLightTheme`, the tray re-applies it on WM_SETTINGCHANGE "ImmersiveColorSet"). Fence lines/hover use
   `color::ink` of their own color, so light fences get dark ink.
-  `rules/` desktop watcher + auto-sort (`mod.rs`; files younger than 10 s are retried later; `put` is the shared mover; both the user and the
+  `rules/` desktop watcher + auto-sort (`mod.rs`; files younger than 10 s, files another program holds open (`store::busy`) and everything while Explorer's rename box
+  is open on the desktop (`hide::renaming`) are retried later; `put` is the shared mover; both the user and the
   Public desktop are watched, Public items are sorted only in keep mode (moving them needs admin rights); `games.rs` classifies an item and
   keeps shortcuts that were not games when sorted, rechecked on the hourly `AGE` tick so a game sorts itself once Windows has seen it run),
   `rules/age.rs` age rules (tray timer `AGE`: 1 min after start, then hourly; debug `RDI_AGE_MS` shortens it); new desktop files Explorer drops under a
@@ -117,10 +124,10 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `migrate.rs` runs the migration (`sync`) on a thread and applies it on the tray thread (`WM_KEEP` -> `finish`),
   `place.rs` drop/paste/rules place files on the Desktop and pin them to a tab, `keeper.rs` hides pinned icons (3 s timer) and restores desktop flags.
   Preferred hiding (like Fences): `inject.rs` loads `hook/` (crate `rdi-hook`, cdylib built by `build.rs` with a nested `cargo build --release`,
-  embedded in the exe and extracted by `keep/dll.rs` to `<data>/hook/rdi_hook-<sha>.dll`, SHA-256 checked before every load and kept open share-read only (`store::locked`) until the hook is gone, so it cannot be swapped, older copies deleted or deleted at reboot) into explorer.exe with `SetWindowsHookExW(WH_GETMESSAGE)` on the
+  embedded in the exe and extracted by `keep/dll.rs` to `<data>/hook/rdi_hook-<sha>.dll`, SHA-256 checked before every load and kept open share-read only (`store::locked`) until the hook is gone, so it cannot be swapped; older copies deleted, or at reboot when elevated) into explorer.exe with `SetWindowsHookExW(WH_GETMESSAGE)` on the
   desktop thread only. Commands are messages posted to `SHELLDLL_DefView` (wParam = our pid; never do the work inside a sent message: COM refuses
   outgoing calls there); the pinned paths travel through a shared-memory section `Local\RustDesktopIcons.Hide.<pid>` (`hook/src/map.rs`, seqlock,
-  stats + `STAGE`, `DONE` = success). In explorer, `view.rs` gets the desktop IShellView (WM_GETISHELLBROWSER, else IShellWindows), `filter.rs` wraps
+  stats + `STAGE`, `DONE` = success, `NOT_WATCHED` when it cannot watch our process: the filter would be off, so the stack takes over). In explorer, `view.rs` gets the desktop IShellView (WM_GETISHELLBROWSER, else IShellWindows), `filter.rs` wraps
   the desktop view callback through `IShellFolderView::SetCallback` so its `IFolderFilter::ShouldShow` refuses pinned items at insertion (F5, new
   files, renames never flash), and `RemoveObject`/`AddObject` handle pins that change. `guard.rs` pins the DLL (the wrapper stays referenced by the
   view) before anything else and watches our process (`hook/src/exit.rs`, shared with `inject.rs`, which watches explorer the same way and wakes the
@@ -323,7 +330,10 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   Bottom/right-bar fences that change size are drawn and moved in one `UpdateLayeredWindow` (`paint::render_at` from `layout::apply`): no jump.
 - The active tab is saved with the next config save (at the latest on exit), not on every switch.
 - Fences are `UpdateLayeredWindow` windows: no WM_PAINT, call `fence::render`; child controls don't show (rename edit is a popup).
-- Fence windows are owned by the desktop host (`win::desk_host`: the window holding `SHELLDLL_DefView`, Progman or a visible WorkerW) and forced to `HWND_BOTTOM`.
+- Fence windows are owned by the desktop host (`win::desk_host`: the window holding `SHELLDLL_DefView`, Progman or a visible WorkerW) and forced to `HWND_BOTTOM`
+  (`win::keep_bottom`), except when Windows moves them with their owner, relative to a non-topmost window of the desktop's thread: on Windows 11,
+  Win+D over a full-screen window raises Progman with its owned fences (issue #7). E2E: `zorder_e2e` (Win+D over full-screen and maximized
+  windows, clicks on a fence never bring it above a window).
   On Windows 10, "Show desktop" moves the view into a full-screen WorkerW raised above every window: `fence/owner.rs` re-owns the fences
   (`adopt`) on every foreground change and on Explorer's WorkerW/Progman show/hide events (`bind`, hooks rebound when Explorer's pid changes). Windows 10 is tested
   in a Hyper-V VM (see `docs/manual-tests.md`); Explorer restart → `TaskbarCreated` → tray icon re-added (`tray::add_icon` retries every 2 s while Shell_NotifyIcon fails, also at logon), desktop watch re-bound (`rules::bind`), `rebuild()`.

@@ -32,7 +32,7 @@ pub fn show(existed: bool) {
     });
     if shown {
         let blocks = notes(with(|a| LANGS[a.lang()].0).unwrap_or("en")).blocks;
-        let label = |k| with(|a| a.t(k).to_string()).unwrap_or_default();
+        let label = crate::app::text;
         let buttons = vec![Button { label: label(T::GotIt), act: dialog::close }, Button { label: label(T::ReadAll), act: read_all }];
         let (title, badge) = (label(T::WhatsNew), Some(VERSION.to_string()));
         dialog::show(Spec { title, body: String::new(), buttons, progress: None, dismiss: dialog::close, notes: blocks, badge });

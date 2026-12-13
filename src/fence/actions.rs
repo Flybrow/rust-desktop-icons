@@ -26,7 +26,7 @@ pub(super) fn tint(h: HWND) {
 }
 
 pub(super) fn bar_color(h: HWND) {
-    recolor(h, Field::BarColor, |l| l.bar_color.unwrap_or(l.color), |l, c| l.bar_color = Some(c));
+    recolor(h, Field::BarColor, |l| l.bar(), |l, c| l.bar_color = Some(c));
 }
 
 pub(super) fn label_color(h: HWND) {
@@ -47,17 +47,24 @@ fn ask(f: &crate::domain::Fence) -> Option<T> {
     }
 }
 
+pub(super) fn empty(h: HWND, tabs: &[crate::domain::Tab]) -> bool {
+    view(h, |v| v.watches.clear());
+    let errors: Vec<String> = tabs.iter().filter(|t| t.files()).flat_map(|t| evacuate(&store::tab_dir(t))).collect();
+    if !errors.is_empty() {
+        report::failures(T::ErrDelete, &errors);
+        super::bind(h);
+    }
+    errors.is_empty()
+}
+
 pub(super) fn delete(h: HWND) {
     let Some((id, ask)) = super::read(h, |f| (f.id, ask(f))) else { return };
     if ask.is_some_and(|q| !crate::report::confirm(h, q)) {
         return;
     }
     let Some((h, f)) = super::window(id).and_then(|h| Some((h, fence_of(h)?))) else { return };
-    view(h, |v| v.watches.clear());
-    let errors: Vec<String> = f.tabs.iter().filter(|t| t.files()).flat_map(|t| evacuate(&store::tab_dir(t))).collect();
-    if !errors.is_empty() {
-        report::failures(T::ErrDelete, &errors);
-        return super::bind(h);
+    if !empty(h, &f.tabs) {
+        return;
     }
     crate::app::edit(|a| {
         a.views.retain(|v| v.hwnd != h);

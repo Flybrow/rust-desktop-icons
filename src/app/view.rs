@@ -89,7 +89,7 @@ impl View {
     }
 
     pub(super) fn new(hwnd: HWND, f: &Fence) -> Self {
-        let unroll = if f.rolled { 0. } else { 1. };
+        let unroll = f.unrolled();
         let glow = if f.look.chameleon { 0. } else { 1. };
         Self {
             hwnd,

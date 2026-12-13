@@ -35,7 +35,7 @@ pub(super) fn released(tabs: &[Tab]) {
 
 pub(super) fn drag(h: HWND, at: (i32, i32), list: Vec<Sys>) {
     with(|a| a.sys_drag = list.clone());
-    let image = items::index_at(h, at).and_then(|i| ghost::image(h, i, at));
+    let image = ghost::at(h, at);
     let landed = shell::drag_out(h, &paths(&list), image, true, true);
     if with(|a| !std::mem::take(&mut a.sys_drag).is_empty()) == Some(true) && landed {
         place(&list, None, true);

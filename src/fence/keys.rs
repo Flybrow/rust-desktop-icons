@@ -25,6 +25,7 @@ fn paste(h: HWND) {
         shell::transfer(h, &files, &store::tab_dir(t), cut)
     };
     if done {
+        crate::undo::forget();
         reload_all();
     }
 }
@@ -36,6 +37,7 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_DELETE if super::filter::active(h) => {}
         VK_DELETE if !sel.is_empty() => {
             if shell::delete(h, &sel, shift) {
+                crate::undo::forget();
                 reload(h);
             }
         }
@@ -53,7 +55,7 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_ESCAPE if super::filter::escape(h) => {}
         VK_ESCAPE => select::replace(h, Default::default()),
         VK_A if ctrl => select::all(h),
-        VK_F if ctrl => super::filter::toggle(h),
+        VK_F if ctrl && !super::note::active(h) => super::filter::toggle(h),
         VK_C if ctrl && !sel.is_empty() => copy(&sel, false),
         VK_X if ctrl && !sel.is_empty() => copy(&sel, true),
         VK_V if ctrl => paste(h),

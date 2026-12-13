@@ -125,7 +125,10 @@ fn capturing() -> Option<Slot> {
     with(|a| a.panel.as_ref().and_then(|p| p.capture)).flatten()
 }
 
-fn stop_capture() {
+pub(super) fn stop_capture() {
+    if with(|a| a.panel.as_ref().is_some_and(|p| p.capture.is_some())) != Some(true) {
+        return;
+    }
     with(|a| a.panel.as_mut().map(|p| p.capture = None));
     hotkeys::register();
     refresh();
@@ -145,6 +148,7 @@ fn capture(vk: u16) {
 }
 
 fn select(h: HWND, page: usize) {
+    stop_capture();
     with(|a| a.panel.as_mut().map(|p| (p.page, p.scroll, p.hover) = (page, 0, None)));
     paint::render(h);
 }

@@ -65,17 +65,24 @@ unsafe extern "system" fn died(_: *mut core::ffi::c_void, _: bool) {
     }
 }
 
-pub fn watch(pid: u32) {
-    if PID.load(SeqCst) == pid || window().is_none() {
-        return;
+pub fn watch(pid: u32) -> bool {
+    if PID.load(SeqCst) == pid {
+        return alive();
     }
-    let Some(w) = crate::exit::watch(pid, Some(died)) else { return };
+    if window().is_none() {
+        return false;
+    }
+    let Some(w) = crate::exit::watch(pid, Some(died)) else { return false };
     let (process, wait) = (w.process.0 as isize, w.wait.0 as isize);
     std::mem::forget(w);
-    PROC.store(process, SeqCst);
+    let old = PROC.swap(process, SeqCst);
     let waited = WAIT.swap(wait, SeqCst);
     if waited != 0 {
         let _ = unsafe { UnregisterWait(HANDLE(waited as _)) };
     }
+    if old != 0 {
+        let _ = unsafe { windows::Win32::Foundation::CloseHandle(HANDLE(old as _)) };
+    }
     PID.store(pid, SeqCst);
+    alive()
 }

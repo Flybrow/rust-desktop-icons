@@ -33,6 +33,10 @@ impl Editor {
             self.pending = Some(s);
             return false;
         }
+        self.on_selection(f)
+    }
+
+    fn on_selection(&mut self, f: impl Fn(&mut Style)) -> bool {
         let parts = self.parts(self.range());
         self.apply(false, |e| parts.into_iter().for_each(|(i, r)| e.doc.lines[i].styles[r].iter_mut().for_each(&f)))
     }
@@ -69,8 +73,7 @@ impl Editor {
 
     fn everywhere(&mut self, run: impl Fn(&mut Style), whole: impl FnOnce(&mut Self)) -> bool {
         if self.selecting() {
-            let parts = self.parts(self.range());
-            return self.apply(false, |e| parts.into_iter().for_each(|(i, r)| e.doc.lines[i].styles[r].iter_mut().for_each(&run)));
+            return self.on_selection(run);
         }
         self.apply(false, |e| {
             e.doc.lines.iter_mut().flat_map(|l| l.styles.iter_mut()).for_each(&run);

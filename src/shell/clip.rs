@@ -69,8 +69,8 @@ pub fn text(h: HWND) -> Option<String> {
             let g = HGLOBAL(d.0);
             let p = GlobalLock(g) as *const u16;
             let s = (!p.is_null()).then(|| {
-                let n = (0..).take_while(|&i| *p.add(i) != 0).count();
-                String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
+                let all = std::slice::from_raw_parts(p, windows::Win32::System::Memory::GlobalSize(g) / 2);
+                String::from_utf16_lossy(crate::win::until_nul(all))
             });
             let _ = GlobalUnlock(g);
             s

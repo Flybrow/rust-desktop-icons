@@ -54,6 +54,18 @@ pub fn listview() -> Option<HWND> {
     unsafe { FindWindowExW(Some(view), None, w!("SysListView32"), None) }.ok()
 }
 
+pub fn renaming() -> bool {
+    use windows::Win32::{
+        Foundation::{LPARAM, WPARAM},
+        UI::{Controls::LVM_GETEDITCONTROL, WindowsAndMessaging::*},
+    };
+    let mut edit = 0usize;
+    listview().is_some_and(|l| {
+        let sent = unsafe { SendMessageTimeoutW(l, LVM_GETEDITCONTROL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 200, Some(&mut edit)) };
+        sent.0 != 0 && edit != 0
+    })
+}
+
 pub struct Desk(IFolderView2);
 
 impl Desk {

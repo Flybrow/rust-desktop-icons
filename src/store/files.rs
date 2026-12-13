@@ -122,16 +122,26 @@ fn unmake(made: &[PathBuf]) {
     }
 }
 
+fn staged(dst: &Path) -> io::Result<PathBuf> {
+    let (dir, name) = (dst.parent().ok_or(io::ErrorKind::InvalidInput)?, dst.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    let mut part = name.to_os_string();
+    part.push(".rdi.part");
+    Ok(unique_by(dir, &part, |p| p.symlink_metadata().is_ok()))
+}
+
 pub(super) fn relocate(src: &Path, dst: &Path) -> io::Result<()> {
     if fs::symlink_metadata(src)?.file_type().is_symlink() {
         return Err(io::ErrorKind::Unsupported.into());
     }
-    let mut c = Copied::default();
-    if let Err(e) = copy_all(src, dst, &mut c) {
+    let (tmp, mut c) = (staged(dst)?, Copied::default());
+    if let Err(e) = copy_all(src, &tmp, &mut c).and_then(|_| rename_new(&tmp, dst)) {
         unmake(&c.made);
         return Err(e);
     }
-    for (from, to, len, time) in c.files {
+    let real =
+        |p: &PathBuf| p.strip_prefix(&tmp).map_or(p.clone(), |r| if r.as_os_str().is_empty() { dst.to_path_buf() } else { dst.join(r) });
+    c.made = c.made.iter().map(real).collect();
+    for (from, to, len, time) in std::mem::take(&mut c.files).into_iter().map(|(f, t, l, m)| (f, real(&t), l, m)) {
         let same = fs::symlink_metadata(&from).is_ok_and(|m| m.len() == len && m.modified().ok() == time);
         if !same || delete(&from).is_err() {
             let _ = delete(&to);
@@ -156,8 +166,21 @@ pub(super) fn inside(dir: &Path, src: &Path) -> bool {
     canon(dir).starts_with(canon(src))
 }
 
+pub fn synced(tmp: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut f = fs::File::create(tmp)?;
+    io::Write::write_all(&mut f, bytes)?;
+    f.sync_all()
+}
+
+pub fn busy(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(32 | 33))
+}
+
 pub fn move_into(src: &Path, dir: &Path) -> io::Result<PathBuf> {
-    let name = src.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    move_named(src, dir, src.file_name().ok_or(io::ErrorKind::InvalidInput)?)
+}
+
+pub fn move_named(src: &Path, dir: &Path, name: &OsStr) -> io::Result<PathBuf> {
     if src.is_dir() && inside(dir, src) {
         return Err(io::ErrorKind::InvalidInput.into());
     }

@@ -62,7 +62,7 @@ fn expire() {
             fs::read_dir(store::tab_dir(tab)).into_iter().flatten().flatten().map(|e| e.path()).collect()
         };
         for p in items.into_iter().filter(|p| movable(p) && age(p).is_some_and(|a| expired(a, e.days))) {
-            match put(&cfg, &p, (e.fence, e.tab), keep) {
+            match put(&cfg, &p, (e.fence, e.tab), keep).map_err(|(e, _)| e) {
                 Ok(m) => moved |= m,
                 Err(x) if FAILED.with(|f| f.borrow_mut().insert(p.clone())) => errors.push(x),
                 Err(x) => report::log(&x),

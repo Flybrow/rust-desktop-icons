@@ -228,3 +228,38 @@ fn uninstall_removes_only_app_files_and_kept_installers() {
     );
     assert!(!["report.pdf", "rust-desktop-icons-notes.txt", "photo.msi"].iter().any(|n| ours(n)));
 }
+
+#[test]
+fn a_file_still_open_elsewhere_is_busy_not_failed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("busy");
+    let (src, dest) = (d.join("recording.mp4"), d.join("tab"));
+    fs::write(&src, b"frames").unwrap();
+    fs::create_dir_all(&dest).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&src).unwrap();
+    let e = move_into(&src, &dest).unwrap_err();
+    assert!(busy(&e), "{e}");
+    drop(held);
+    assert!(move_into(&src, &dest).is_ok() && !busy(&io::Error::from(io::ErrorKind::NotFound)));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_failed_copy_never_leaves_anything_under_the_final_name() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("staged");
+    let src = d.join("album");
+    fs::create_dir_all(src.join("b")).unwrap();
+    fs::write(src.join("a.jpg"), "a").unwrap();
+    fs::write(src.join("b").join("c.jpg"), "c").unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(src.join("b").join("c.jpg")).unwrap();
+    assert!(relocate(&src, &d.join("moved")).is_err());
+    drop(held);
+    let names = |d: &Path| fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    assert_eq!(names(&d), ["album"], "no partial folder, no staging leftover");
+    assert_eq!(fs::read_to_string(src.join("b").join("c.jpg")).unwrap(), "c");
+    relocate(&src, &d.join("moved")).unwrap();
+    assert_eq!(names(&d), ["moved"]);
+    assert_eq!(fs::read_to_string(d.join("moved").join("b").join("c.jpg")).unwrap(), "c");
+    let _ = fs::remove_dir_all(&d);
+}

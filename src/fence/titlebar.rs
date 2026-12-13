@@ -9,8 +9,10 @@ use crate::{
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::HMENU};
 
 const ALIGN: usize = 200;
-const SIZE: usize = 203;
+const SIZE: usize = ALIGN + Align::ALL.len();
+const SIZE_END: usize = SIZE + LabelSize::ALL.len();
 const AUTO: usize = 206;
+const _: () = assert!(SIZE_END <= AUTO);
 const COLOR: usize = 207;
 const HOVER: usize = 208;
 const BORDERLESS: usize = 216;
@@ -35,8 +37,8 @@ pub(super) fn submenu(a: &mut App, m: HMENU, f: &Fence) {
 
 pub(super) fn handle(h: HWND, id: usize) -> bool {
     match id {
-        k if (ALIGN..ALIGN + 3).contains(&k) => update(h, |f| f.set(Field::TitleAlign, |l| l.title_align = Align::ALL[k - ALIGN])),
-        k if (SIZE..SIZE + 3).contains(&k) => update(h, |f| f.set(Field::TitleSize, |l| l.title_size = LabelSize::ALL[k - SIZE])),
+        k if (ALIGN..SIZE).contains(&k) => update(h, |f| f.set(Field::TitleAlign, |l| l.title_align = Align::ALL[k - ALIGN])),
+        k if (SIZE..SIZE_END).contains(&k) => update(h, |f| f.set(Field::TitleSize, |l| l.title_size = LabelSize::ALL[k - SIZE])),
         AUTO => update(h, |f| f.set(Field::BarColor, |l| l.bar_color = None)),
         COLOR => actions::bar_color(h),
         HOVER => update(h, |f| f.set(Field::BarHover, |l| l.bar_hover ^= true)),

@@ -131,7 +131,9 @@ pub fn message(m: u32, wp: WPARAM, lp: LPARAM) -> bool {
                 end_peek();
             }
         }
+        dblclick::WM_DESKDBL if wp.0 == 1 => dblclick::failed(lp),
         dblclick::WM_DESKDBL => dblclick::received(lp),
+        WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => dblclick::restart(),
         WM_TIMER if wp.0 == dblclick::TIMER => dblclick::check(),
         WM_TIMER if wp.0 == desks::TIMER => desks::poll(),
         desks::WM_DESKS => desks::woke(wp),

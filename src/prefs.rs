@@ -28,6 +28,8 @@ pub fn set_lang(id: usize) -> bool {
     }
     change(|c| c.lang = id.checked_sub(LANG_BASE + 1).map(|i| i18n::LANGS[i].0.to_string()));
     register_verb();
+    crate::fence::restyle_all();
+    crate::settings::refresh();
     true
 }
 

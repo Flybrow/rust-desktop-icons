@@ -23,10 +23,12 @@ use windows::{
 mod dialogs;
 mod menus;
 mod token;
+mod zorder;
 
 pub use dialogs::*;
 pub use menus::*;
 pub use token::{elevated, user_sid};
+pub use zorder::keep_bottom;
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -200,12 +202,5 @@ pub fn desk_host() -> Option<HWND> {
     match desk_view() {
         Some((h, _)) if unsafe { IsWindowVisible(h) }.as_bool() => Some(h),
         _ => progman(),
-    }
-}
-
-pub fn keep_bottom(lp: LPARAM) {
-    let p = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
-    if (p.flags & SWP_NOZORDER).0 == 0 {
-        p.hwndInsertAfter = HWND_BOTTOM;
     }
 }

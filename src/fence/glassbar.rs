@@ -44,6 +44,6 @@ pub(super) fn shapes(c: &mut Canvas, f: &Fence, (active, plain): (Option<usize>,
         c.rrect(strip((c.w, t), edge, s), s(r) as f32, flat(premul(col, (f.look.alpha as u32 * 4 / 5) as u8)), (0, t), false);
     }
     let Some((x0, x1)) = active.filter(|_| plain).and_then(|i| tabs(f, c.w).get(i).copied()) else { return };
-    let fill = if color::ink(f.look.bar_color.unwrap_or(f.look.color)) == 0 { premul(0, 16) } else { premul(0xFF_FFFF, 26) };
+    let fill = if color::ink(f.look.bar()) == 0 { premul(0, 16) } else { premul(0xFF_FFFF, 26) };
     c.rrect((x0 + s(4), cy - s(13), x1 - s(4), cy + s(13)), s(r.min(8)) as f32, flat(fill), (0, t), false);
 }
