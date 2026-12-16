@@ -1,3 +1,4 @@
+mod cloud;
 pub mod cover;
 mod dll;
 mod inject;
@@ -11,6 +12,7 @@ use crate::{
     fence, rules, shell,
     win::now_ms,
 };
+pub use cloud::offer as offer_cloud;
 pub use inject::reply;
 pub use keeper::{SOON, TICK, apply, restore, soon};
 pub use migrate::{WM_KEEP, finish, sync};

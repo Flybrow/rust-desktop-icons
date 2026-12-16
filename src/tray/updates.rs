@@ -22,6 +22,7 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 static ASKED: AtomicBool = AtomicBool::new(false);
 static QUEUED: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static CANCELLED: AtomicBool = AtomicBool::new(false);
 static LATEST: AtomicU32 = AtomicU32::new(0);
 static DISMISSED: Mutex<Option<[u64; 3]>> = Mutex::new(None);
 
@@ -122,6 +123,9 @@ fn notice(body: String) {
 }
 
 fn later() {
+    if INSTALLING.load(Ordering::Acquire) {
+        CANCELLED.store(true, Ordering::Release);
+    }
     let version = PENDING.with(|p| p.borrow_mut().take().map(|r| r.version));
     *DISMISSED.lock().unwrap_or_else(|e| e.into_inner()) = version;
     dialog::close();
@@ -130,6 +134,7 @@ fn later() {
 fn install() {
     let (Some(rel), Some(tray)) = (PENDING.with(|p| p.borrow_mut().take()), super::hwnd()) else { return };
     INSTALLING.store(true, Ordering::Release);
+    CANCELLED.store(false, Ordering::Release);
     dialog::progress(Some(0.), t(T::Downloading).replace("{}", "0"));
     let h = tray.0 as isize;
     thread::spawn(move || {
@@ -146,6 +151,12 @@ fn install() {
                 return post(h, Msg::DownloadFailed);
             }
         };
+        if CANCELLED.load(Ordering::Acquire) {
+            report::log("update download cancelled");
+            drop(held);
+            let _ = std::fs::remove_file(&path);
+            return INSTALLING.store(false, Ordering::Release);
+        }
         post(h, Msg::Installing);
         let code = update::install(&path).unwrap_or_else(|e| {
             report::log(&format!("msiexec: {e}"));

@@ -24,10 +24,12 @@ pub fn run() {
             None => report::log("uninstall: cannot reach the desktop view to show hidden icons"),
         }
     }
-    let Some(desk) = shell::desktop() else { return };
-    let errors: Vec<String> = match store::tab_dirs() {
-        Ok(dirs) => dirs.iter().flat_map(|d| store::evacuate(d, &desk).1).collect(),
-        Err(e) => vec![format!("{} ({e})", store::root().join("fences").display())],
+    let fences = store::root().join("fences");
+    let errors: Vec<String> = match (store::tab_dirs(), shell::desktop()) {
+        (Err(e), _) => vec![format!("{} ({e})", fences.display())],
+        (Ok(dirs), _) if dirs.is_empty() => vec![],
+        (Ok(dirs), Some(desk)) => dirs.iter().flat_map(|d| store::evacuate(d, &desk).1).collect(),
+        (Ok(_), None) => vec![fences.display().to_string()],
     };
     if errors.is_empty() && store::tab_dirs().is_ok_and(|d| d.is_empty()) {
         return store::remove_app_files();

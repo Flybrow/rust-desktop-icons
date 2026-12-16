@@ -17,5 +17,7 @@ pub fn apply(repaint: bool) {
     }
     if repaint && was != chrome::palette().bg {
         settings::refresh();
+        crate::dialog::repaint();
+        crate::search::repaint();
     }
 }

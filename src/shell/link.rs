@@ -66,15 +66,20 @@ pub fn link_into(target: &Path, dir: &Path) -> Result<PathBuf> {
     if let Some(dst) = existing(dir, name.as_ref(), |p| shortcut(p).is_some_and(|(t, _)| super::same_path(Path::new(&t), target))) {
         return Ok(dst);
     }
-    let dst = store::unique(dir, name.as_ref());
-    unsafe {
-        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        link.SetPath(PCWSTR(wide_path(target).as_ptr()))?;
-        if let Some(parent) = target.parent() {
-            link.SetWorkingDirectory(PCWSTR(wide_path(parent).as_ptr()))?;
-        }
-        link.cast::<IPersistFile>()?.Save(PCWSTR(wide_path(&dst).as_ptr()), true)?;
-    }
+    let tmp = store::unique(dir, format!("{name}{}", store::PART).as_ref());
+    let saved = unsafe {
+        CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER).and_then(|link| {
+            link.SetPath(PCWSTR(wide_path(target).as_ptr()))?;
+            if let Some(parent) = target.parent() {
+                link.SetWorkingDirectory(PCWSTR(wide_path(parent).as_ptr()))?;
+            }
+            link.cast::<IPersistFile>()?.Save(PCWSTR(wide_path(&tmp).as_ptr()), true)
+        })
+    };
+    let dst = saved.map_err(Into::into).and_then(|_| store::put_new(dir, name.as_ref(), |d| store::rename_new(&tmp, d)));
+    let dst = dst.inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
     crate::undo::created(&dst);
     Ok(dst)
 }

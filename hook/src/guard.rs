@@ -66,8 +66,8 @@ unsafe extern "system" fn died(_: *mut core::ffi::c_void, _: bool) {
 }
 
 pub fn watch(pid: u32) -> bool {
-    if PID.load(SeqCst) == pid {
-        return alive();
+    if PID.load(SeqCst) == pid && alive() {
+        return true;
     }
     if window().is_none() {
         return false;

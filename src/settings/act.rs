@@ -113,6 +113,11 @@ fn perform(h: HWND, act: rows::Act) {
             }
         }
         Browse => restyle(|l| l.browse ^= true),
+        Click => {
+            if let Some(c) = pick(h, &crate::domain::press::Click::ALL, l.click, |c| text(i18n::click(c))) {
+                restyle(|l| l.click = c);
+            }
+        }
         Thumbs => {
             restyle(|l| l.thumbs ^= true);
             crate::fence::reload_all();

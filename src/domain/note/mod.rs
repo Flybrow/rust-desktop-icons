@@ -12,8 +12,8 @@ pub use wrap::{Layout, Metrics, Row, Shape, layout};
 pub const MAX: usize = 20_000;
 
 pub fn clean(text: &str) -> String {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).take(MAX).collect::<String>().trim_end_matches('\n').to_string()
+    let text = text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
+    text.chars().filter(|c| !c.is_control() || *c == '\n').take(MAX).collect::<String>().trim_end_matches('\n').to_string()
 }
 
 pub fn max_scroll(content: i32, view: i32) -> i32 {
@@ -48,9 +48,11 @@ mod tests {
 
     #[test]
     fn notes_keep_their_lines_and_drop_control_characters() {
-        assert_eq!(clean("a\r\nb\rc\u{7}\td  \n\n"), "a\nb\nc\td  ");
+        assert_eq!(clean("a\r\nb\rc\u{7}\td  \n\n"), "a\nb\nc    d  ");
         assert_eq!(clean("- \n"), "- ");
         assert_eq!(clean(&"x".repeat(MAX + 5)).len(), MAX);
+        let tabs = "\t".repeat(MAX / 4 - 1) + "end";
+        assert!(clean(&super::Doc::parse(&clean(&tabs)).text()).ends_with("end"), "tabs never push the end of a note past the cap");
         assert_eq!((max_scroll(500, 200), max_scroll(100, 200)), (300, 0));
     }
 

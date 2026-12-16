@@ -1,7 +1,7 @@
 use super::{Config, Fence, Kind, Sort, inherit::Field, system::Sys};
 use std::path::Path;
 
-pub(super) const FIXTURES: [(&str, &str); 9] = [
+pub(super) const FIXTURES: [(&str, &str); 10] = [
     ("0.1.0", include_str!("fixtures/v0.1.0.json")),
     ("0.7.0", include_str!("fixtures/v0.7.0.json")),
     ("0.7.14", include_str!("fixtures/v0.7.14.json")),
@@ -11,6 +11,7 @@ pub(super) const FIXTURES: [(&str, &str); 9] = [
     ("1.2.0", include_str!("fixtures/v1.2.0.json")),
     ("1.3.0", include_str!("fixtures/v1.3.0.json")),
     ("1.5.0", include_str!("fixtures/v1.5.0.json")),
+    ("1.6.0", include_str!("fixtures/v1.6.0.json")),
 ];
 
 fn load(v: &str) -> Config {
@@ -145,4 +146,14 @@ fn v1_5_notes_keep_their_text_fonts_and_sizes() {
     assert!(!memo.tabs[0].files() && mixed.tabs[0].files() && !mixed.tabs[1].files());
     assert_eq!((mixed.tab, mixed.tabs[1].note.as_deref()), (1, Some("")));
     assert_eq!(mixed.tabs[0].kinds, vec![Kind::Games]);
+}
+
+#[test]
+fn v1_6_click_modes_and_locked_icons_survive() {
+    use super::press::Click;
+    let c = load("1.6.0");
+    let (locked, plain) = (fence(&c, 1), fence(&c, 2));
+    assert_eq!((c.look.click, locked.look.click, locked.lock_items), (Click::Double, Click::Single, true));
+    assert_eq!((plain.look.click, plain.lock_items, custom(locked)), (Click::Double, false, vec![Field::Click]));
+    assert_eq!((load("1.5.0").look.click, load("1.5.0").cloud_asked, c.cloud_asked), (Click::System, false, true));
 }

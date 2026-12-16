@@ -20,9 +20,16 @@ impl Dib {
             },
             ..Default::default()
         };
+        if w <= 0 || h <= 0 {
+            return None;
+        }
         let mut bits = null_mut();
         let bmp = unsafe { CreateDIBSection(None, &bi, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
-        (!bits.is_null()).then(|| Self { bmp, ptr: bits.cast(), len: (w * h) as usize })
+        if bits.is_null() {
+            let _ = unsafe { DeleteObject(bmp.into()) };
+            return None;
+        }
+        Some(Self { bmp, ptr: bits.cast(), len: w as usize * h as usize })
     }
 
     pub fn px(&mut self) -> &mut [u32] {

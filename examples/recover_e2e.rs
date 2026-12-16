@@ -3,7 +3,7 @@ mod support;
 use serde_json::{Value, json};
 use std::{env, fs, path::Path};
 use support::{answer, app, fences, quit, saved, wait, windows, work};
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_N, VK_RETURN};
 
 fn fence(id: u64, x: i32, y: i32) -> Value {
     json!({"id": id, "x": x, "y": y, "w": 300, "h": 200, "tabs": [{"id": id, "title": format!("F{id}")}]})
@@ -89,6 +89,24 @@ fn main() {
         wait(10, || fences(pid).len() == 1) && windows(pid, "#32770").is_empty(),
         "a config saved with a BOM (Notepad) loads without warning",
     );
+    quit(&mut child);
+    let _ = fs::remove_dir_all(&root);
+
+    let root = env::temp_dir().join(format!("rdi-cloud-{tag}"));
+    let data = root.join("RustDesktopIcons");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("config.json"), config(vec![fence(1, x, y)])).unwrap();
+    let home = env::var("USERPROFILE").unwrap_or_default();
+    let cloud = [("RDI_TOP", "1"), ("RDI_CLOUD", home.as_str())];
+    let mut child = app(&root, &cloud, &[]);
+    let pid = child.id();
+    check(support::dialog_text(pid).contains("OneDrive"), "a Desktop synced by OneDrive asks to keep files on the Desktop");
+    let kept = |d: &Path| saved(d)["cloud_asked"] == true && saved(d)["keep_on_desktop"] == false;
+    check(answer(pid, &[VK_N]) && wait(5, || kept(&data)), "answering No is remembered and leaves the fences as they are");
+    quit(&mut child);
+    let mut child = app(&root, &cloud, &[]);
+    let pid = child.id();
+    check(wait(10, || fences(pid).len() == 1) && windows(pid, "#32770").is_empty(), "the next start does not ask again");
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);
 

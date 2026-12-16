@@ -35,7 +35,7 @@ fn others(h: HWND) -> Vec<snap::Rect> {
     let mates = group::mates(h);
     items::windows()
         .into_iter()
-        .filter(|w| *w != h && !mates.contains(w))
+        .filter(|w| *w != h && !mates.contains(w) && unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(*w) }.as_bool())
         .map(window_rect)
         .map(|r| [r.left, r.top, r.right, r.bottom])
         .collect()

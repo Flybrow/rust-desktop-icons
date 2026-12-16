@@ -1,6 +1,7 @@
 use super::{edit, moveto, view};
 use crate::{
     app::with,
+    domain::press::{locked_verb, may_move_files},
     i18n::T,
     shell::menu::{self, Pick},
     win::key_down,
@@ -15,9 +16,18 @@ const HERE: usize = 0xFFF;
 
 pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32)) {
     let extended = key_down(VK_SHIFT);
-    let Some(native) = menu::build(paths, extended) else { return };
+    let Some(native) = menu::build(paths, extended) else {
+        return crate::report::log(&format!(
+            "no shell menu for {}",
+            paths.iter().map(|p| crate::store::name(p)).collect::<Vec<_>>().join(", ")
+        ));
+    };
+    let locked = super::press::locked(h);
+    if locked {
+        native.drop_verbs(locked_verb);
+    }
     let (sub, mut targets) = moveto::submenu(h);
-    match with(|a| a.t(T::MoveTo)) {
+    match with(|a| a.t(T::MoveTo)).filter(|_| !locked) {
         Some(label) => native.prepend(label, sub),
         None => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyMenu(sub) },
     }
@@ -32,7 +42,12 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32)) {
         Pick::Own(HERE) => folder.iter().for_each(|p| super::browse::enter(h, p)),
         Pick::Own(k) if k < targets.len() => moveto::run(h, paths.to_vec(), targets.swap_remove(k)),
         Pick::Shell(id) if native.verb(id).eq_ignore_ascii_case("rename") => paths.first().iter().for_each(|p| edit::item(h, p)),
-        Pick::Shell(id) => native.invoke(id, h, at),
+        Pick::Shell(id) => {
+            native.invoke(id, h, at);
+            if may_move_files(&native.verb(id)) {
+                crate::undo::forget();
+            }
+        }
         _ => {}
     }
 }

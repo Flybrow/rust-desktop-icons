@@ -3,7 +3,7 @@ pub mod timers;
 pub mod updates;
 
 use crate::{
-    app::{new_fence, new_portal, rebuild, save_now, screens, with},
+    app::{new_fence, new_portal, reopen, save_now, screens, with},
     i18n::T,
     keep,
     layered::glyph as g,
@@ -115,16 +115,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_COMMAND if (wp.0 >> 16) as u32 == EN_KILLFOCUS => crate::prompt::finish(true),
         WM_QUERYENDSESSION => return LRESULT(1),
         WM_ENDSESSION if wp.0 != 0 => {
-            report::log("closed by Windows (session end or installer)");
             visibility::shutdown();
             save_now();
-            unsafe { PostQuitMessage(0) }
+            quit("closed by Windows (session end or installer)")
         }
-        WM_CLOSE => {
-            report::log("closed on request");
-            crate::perf::flush();
-            unsafe { PostQuitMessage(0) }
-        }
+        WM_CLOSE => quit("closed on request"),
         rules::WM_DESK => rules::changed(),
         WM_TIMER if wp.0 == rules::TIMER => rules::run(true, false),
         WM_TIMER if wp.0 == rules::age::TIMER => rules::age::run(),
@@ -143,7 +138,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         _ if with(|a| a.taskbar) == Some(m) => {
             add_icon(h);
             rules::bind(h);
-            rebuild();
+            reopen();
             keep::apply();
         }
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
@@ -191,7 +186,7 @@ fn menu_at(h: HWND) {
             let text = format!("Rust Desktop Icons {}\nMIT License\n{URL}", env!("CARGO_PKG_VERSION"));
             msgbox(Some(h), &text, MB_OK | MB_ICONINFORMATION, rtl);
         }
-        6 => unsafe { PostQuitMessage(0) },
+        6 => quit("closed from the tray menu"),
         7 => settings::open(),
         8 => search::open(None),
         n if layouts::handle(n) => {}
@@ -199,4 +194,11 @@ fn menu_at(h: HWND) {
             prefs::set_lang(n);
         }
     }
+    settings::refresh();
+}
+
+fn quit(reason: &str) {
+    report::log(reason);
+    crate::perf::flush();
+    unsafe { PostQuitMessage(0) }
 }

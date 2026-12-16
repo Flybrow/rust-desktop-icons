@@ -70,7 +70,9 @@ pub fn sync(rebuild_after: bool) {
         }
         return;
     }
-    let (Some(desk), Some(t)) = (shell::desktop(), tray::hwnd()) else { return };
+    let (Some(desk), Some(t)) = (shell::desktop(), tray::hwnd()) else {
+        return report::cannot_start(T::KeepOnDesktop, "Desktop folder not found");
+    };
     if BUSY.swap(true, Ordering::AcqRel) {
         return;
     }

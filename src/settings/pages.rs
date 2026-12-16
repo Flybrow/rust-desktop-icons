@@ -101,6 +101,7 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             row(a.t(T::AutoHeight), Ctl::Toggle(l.auto_height), Act::AutoHeight, g::HEIGHT).about(a.t(T::DAutoHeight)),
             row(a.t(T::Browse), Ctl::Toggle(l.browse), Act::Browse, g::FOLDER).about(a.t(T::DBrowse)),
             row(a.t(T::Home), Ctl::Toggle(l.home), Act::Home, g::UNDO).about(a.t(T::DHome)),
+            row(a.t(T::OpenItems), Ctl::Value(a.t(i18n::click(l.click)).into()), Act::Click, g::MOUSE).about(a.t(T::DOpenItems)),
             row(a.t(T::RollSpeed), Ctl::Value(speed_label(a, c.roll_ms)), Act::Speed, g::SPEED).about(a.t(T::DRollSpeed)),
             note(a.t(T::SnapHint)),
         ],

@@ -24,6 +24,7 @@ pub struct Config {
     pub fences: Vec<Fence>,
     pub version: Option<String>,
     pub keep_on_desktop: bool,
+    pub cloud_asked: bool,
     pub desk_flags: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
     pub desk_icons: Vec<(Sys, Option<u32>)>,
@@ -61,6 +62,7 @@ impl Default for Config {
             fences: vec![],
             version: None,
             keep_on_desktop: false,
+            cloud_asked: false,
             desk_flags: None,
             desk_icons: vec![],
             screen_adapt: Adapt::default(),
@@ -131,7 +133,10 @@ impl Config {
     pub fn sanitized(mut self) -> Self {
         self.sanitize_keys();
         let mut seen = HashSet::new();
-        self.fences = self.fences.into_iter().filter(|f| f.id > 0 && seen.insert(f.id)).map(Fence::sanitized).collect();
+        self.fences =
+            self.fences.into_iter().map(|f| Fence { id: if f.id > 0 && seen.insert(f.id) { f.id } else { 0 }, ..f.sanitized() }).collect();
+        let mut ids = self.ids(&[]);
+        self.fences.iter_mut().filter(|f| f.id == 0).for_each(|f| f.id = ids.take());
         self.sanitize_ids();
         self.sanitize_places();
         let mut seen = HashSet::new();
@@ -155,6 +160,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_fence_with_a_duplicate_or_zero_id_is_kept_with_its_note() {
+        let json = r#"{"fences":[{"id":1,"tabs":[{"id":1}]},{"id":1,"tabs":[{"id":9,"note":"milk"}]},{"id":0,"tabs":[{"id":7,"kinds":["Images","Apps","Images"]}]}]}"#;
+        let c = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        let ids: HashSet<u64> = c.fences.iter().map(|f| f.id).collect();
+        assert_eq!((c.fences.len(), ids.len()), (3, 3));
+        assert_eq!(c.fences[1].tabs[0].note.as_deref(), Some("milk"));
+        assert_eq!((c.fences[2].tabs[0].id, c.fences[2].tabs[0].kinds.clone()), (7, vec![Kind::Images, Kind::Apps]));
+    }
+
+    #[test]
     fn config_roundtrip_and_sanitize() {
         let look = Look { alpha: 0, color: 0xFF12_3456, ..Look::default() };
         let c = Config {
@@ -166,11 +181,11 @@ mod tests {
             ..Config::default()
         };
         let c: Config = serde_json::from_str::<Config>(&serde_json::to_string(&c).unwrap()).unwrap().sanitized();
-        assert_eq!(c.fences.len(), 1);
+        assert_eq!(c.fences.iter().map(|f| f.id).collect::<Vec<_>>(), [3, 4, 5]);
         let f = &c.fences[0];
         assert_eq!((f.w, f.look.alpha, f.look.color, f.active().title.as_str()), (Fence::MIN.0, crate::domain::Look::MIN, 0x12_3456, "ab"));
         assert_eq!((f.active().id, f.title.as_str()), (3, ""));
-        assert_eq!(c.next_id(), 4);
+        assert_eq!(c.next_id(), 6);
         assert_eq!(Config::default().next_id(), 1);
     }
 

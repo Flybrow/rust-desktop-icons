@@ -223,3 +223,28 @@ de",
 de"
     );
 }
+
+#[test]
+fn undo_keeps_the_last_two_hundred_steps() {
+    let mut e = ed("");
+    (0..205).for_each(|_| assert!(e.enter()));
+    assert_eq!((0..201).filter(|_| e.undo()).count(), 200);
+}
+
+#[test]
+fn word_moves_cross_line_ends_and_stop_at_the_note_edges() {
+    let mut e = ed("ab\ncd");
+    e.go(at(0, 2), false);
+    e.step(true, true, false);
+    assert_eq!(e.caret, at(1, 0));
+    e.step(false, true, false);
+    assert_eq!(e.caret, at(0, 2));
+    e.go(at(1, 2), false);
+    e.step(true, true, false);
+    e.step(true, false, false);
+    assert_eq!(e.caret, at(1, 2));
+    e.go(at(0, 0), false);
+    e.step(false, true, false);
+    e.step(false, false, false);
+    assert_eq!(e.caret, at(0, 0));
+}

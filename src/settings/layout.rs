@@ -17,8 +17,10 @@ pub fn height(r: &Row) -> i32 {
     base + if r.reset.is_some() { RESET_LINE } else { 0 }
 }
 
+pub const RESET_PAD: i32 = 6;
+
 pub fn on_reset(r: &Row, offset: i32) -> bool {
-    r.reset.is_some() && offset >= height(r) - RESET_LINE
+    r.reset.is_some() && offset >= height(r) - RESET_LINE - RESET_PAD
 }
 
 pub fn layout(rows: &[Row]) -> Vec<(i32, i32)> {
@@ -77,6 +79,11 @@ mod tests {
         let reset = Row { reset: Some(Act::Check), ..rows[1].clone() };
         assert_eq!(height(&reset), DESCRIBED + RESET_LINE);
         assert!(on_reset(&reset, DESCRIBED + 2) && !on_reset(&reset, SECOND_LINE + 2) && !on_reset(&rows[1], DESCRIBED + 2));
+        let h = height(&reset);
+        assert!(
+            on_reset(&reset, h - RESET_LINE - RESET_PAD) && !on_reset(&reset, h - RESET_LINE - RESET_PAD - 1),
+            "the link's whole text clicks"
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@ use super::{
     compat,
     grid::Align,
     icons::{self, LabelSize, Spacing},
+    press::Click,
 };
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +68,8 @@ pub struct Look {
     pub list: bool,
     pub glass: bool,
     pub borderless: bool,
+    #[serde(deserialize_with = "compat::or_default")]
+    pub click: Click,
 }
 
 impl Default for Look {
@@ -95,6 +98,7 @@ impl Default for Look {
             list: false,
             glass: false,
             borderless: false,
+            click: Click::System,
         }
     }
 }

@@ -1,4 +1,4 @@
-use super::{edit, rebuild, with};
+use super::{edit, reopen, with};
 use crate::{domain::screens::Screen, keep};
 use windows::{
     Win32::{
@@ -33,7 +33,9 @@ fn current() -> Vec<Screen> {
 
 pub fn adapt() -> bool {
     let now = current();
-    with(|a| a.cfg.screens != now).unwrap_or(false) && edit(|a| a.cfg.adapt(&now)).flatten() == Some(true)
+    let scaled = with(|a| a.cfg.screens != now).unwrap_or(false) && edit(|a| a.cfg.adapt(&now)).flatten() == Some(true);
+    let reached = with(|a| a.cfg.stranded(&now)) == Some(true) && edit(|a| a.cfg.reach(&now)).is_some();
+    scaled || reached
 }
 
 pub fn changed() {
@@ -43,7 +45,7 @@ pub fn changed() {
 pub fn settled() {
     crate::tray::timers::set(TIMER, None);
     if adapt() {
-        rebuild();
+        reopen();
         keep::soon();
     }
 }

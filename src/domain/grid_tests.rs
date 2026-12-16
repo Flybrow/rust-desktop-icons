@@ -120,3 +120,9 @@ fn hits_and_bands_stop_at_cell_edges() {
     assert!(flow(5).in_rect((160, 160, 300, 300)).is_empty() && flow(5).in_rect((0, 160, 250, 300)).is_empty());
     assert_eq!(step(8, 3, Some(3), Move::Down, (false, false)), Some(6));
 }
+
+#[test]
+fn a_zero_sized_cell_never_divides_by_zero() {
+    let f = Flow { w: 0, cell: 0, cw: 0, n: 3, align: Align::Left };
+    let _ = (f.index_at((5, 5)), f.in_rect((0, 0, 10, 10)));
+}

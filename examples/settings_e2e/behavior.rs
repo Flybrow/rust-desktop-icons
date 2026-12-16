@@ -5,7 +5,7 @@ use std::{thread, time::Duration};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
 pub fn behave(u: &mut Ui) {
-    let behave = [HEADER, NOTE, DESCRIBED, DESCRIBED, DESCRIBED, DESCRIBED, DESCRIBED, NOTE];
+    let behave = [HEADER, NOTE, DESCRIBED, DESCRIBED, DESCRIBED, DESCRIBED, DESCRIBED, DESCRIBED, NOTE];
     u.page(3);
     for (i, key) in [(2, "chameleon"), (3, "auto_height"), (4, "browse"), (5, "home")] {
         let before = u.cfg()["look"][key].as_bool().unwrap_or(false);
@@ -15,6 +15,12 @@ pub fn behave(u: &mut Ui) {
         u.check(changed && u.until(|c| c["look"][key] == before), &format!("Behavior → {key} toggles for every fence"));
     }
     u.row(&behave, 6);
+    u.pick(&["Single click"]);
+    let single = u.until(|c| c["look"]["click"] == "Single" && f(c, 1, "click") == "Single");
+    u.row(&behave, 6);
+    u.pick(&["Like Windows"]);
+    u.check(single && u.until(|c| c["look"]["click"] == "System"), "Behavior → Open items is saved for every fence");
+    u.row(&behave, 7);
     u.pick(&["Instant"]);
     u.check(u.until(|c| c["roll_ms"] == 0), "Behavior → Unroll speed is saved");
 }

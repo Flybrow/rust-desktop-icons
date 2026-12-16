@@ -20,9 +20,23 @@ const OWN_SHORTCUT: &str = "Rust Desktop Icons.lnk";
 const SETTLE: Duration = Duration::from_secs(10);
 const RETRY_MS: u32 = 3000;
 
+fn fresh(p: &Path, depth: u8, budget: &mut usize) -> bool {
+    let Ok(m) = fs::symlink_metadata(p) else { return true };
+    if [m.modified(), m.created()].into_iter().flatten().filter_map(|t| t.elapsed().ok()).any(|age| age < SETTLE) {
+        return true;
+    }
+    m.is_dir()
+        && depth > 0
+        && fs::read_dir(p).is_ok_and(|r| {
+            r.flatten().any(|e| {
+                *budget = budget.saturating_sub(1);
+                *budget > 0 && fresh(&e.path(), depth - 1, budget)
+            })
+        })
+}
+
 fn settled(p: &Path) -> bool {
-    let Ok(m) = fs::metadata(p) else { return false };
-    [m.modified(), m.created()].into_iter().flatten().filter_map(|t| t.elapsed().ok()).all(|age| age >= SETTLE)
+    fs::metadata(p).is_ok() && !fresh(p, 4, &mut 4000)
 }
 
 fn entries(desks: &[PathBuf]) -> Option<HashSet<PathBuf>> {
@@ -115,7 +129,8 @@ fn sort(tray: bool, all: bool) {
             }
         }
     }
-    let left: Vec<PathBuf> = fresh.into_iter().filter(|p| p.exists() && with(|a| a.cfg.is_pinned(p)) == Some(false)).collect();
+    let pins = with(|a| a.cfg.pin_keys());
+    let left: Vec<PathBuf> = fresh.into_iter().filter(|p| p.exists() && pins.as_ref().is_some_and(|k| !k.contains(&key(p)))).collect();
     if !uncover(&left) {
         pending.extend(left);
     }
@@ -154,6 +169,17 @@ mod tests {
         open(&old).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
         open(&copied).set_times(FileTimes::new().set_modified(past)).unwrap();
         assert!(!settled(&new) && settled(&old) && !settled(&copied) && !settled(&d.join("missing")));
+        let (folder, inner) = (d.join("folder"), d.join("folder").join("sub"));
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(inner.join("big.bin"), "x").unwrap();
+        for p in [&folder, &inner] {
+            open(p).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
+        }
+        assert!(!settled(&folder), "a folder still being filled deep inside waits");
+        open(&inner.join("big.bin")).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
+        open(&inner).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
+        open(&folder).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
+        assert!(settled(&folder));
         let hidden = d.join("hidden.txt");
         fs::write(&hidden, "h").unwrap();
         std::process::Command::new("attrib").arg("+h").arg(&hidden).status().unwrap();

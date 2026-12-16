@@ -9,6 +9,7 @@ These need real hardware the Sandbox does not have. Tick them on the release bui
 - [ ] Settings, search, what's new and the update popup open on the screen under the mouse, at the right size; moving them
       to the other screen re-fits them (no cut-off text).
 - [ ] Unplug the second screen: its fences come to the main screen. Plug it back: they return where they were.
+- [ ] Same with Settings → Desktop → When the screen changes = Keep: fences of the unplugged screen still come to the main screen.
 - [ ] Change the resolution or the scaling of one screen: fences follow (Settings → Desktop → When the screen changes).
 - [ ] Right-click menus and submenus of a fence on the second screen open above other windows.
 
@@ -48,6 +49,15 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the display
 - [ ] Microsoft Defender / SmartScreen does not flag the app or `%LOCALAPPDATA%\RustDesktopIcons\hook\rdi_hook-*.dll`.
 - [ ] Update to a newer version while the mode is on: icons stay hidden; after the next Explorer restart only the new DLL is left in `hook\`.
 - [ ] Windows on ARM: the mode still works through the stack fallback (no ARM64 DLL).
+
+## OneDrive (the Sandbox has no OneDrive account)
+- [ ] With the Desktop backed up by OneDrive (Known Folder Move) and the mode off: the first start asks once to keep files on
+      the desktop; **Yes** turns the mode on and fenced files go back to the Desktop folder, still shown in their fences;
+      **No** keeps things as they are and the question never comes back.
+
+## Opening items like File Explorer
+- [ ] File Explorer → Folder options → "Single-click to open an item": a fence set to "Like Windows" opens icons with one
+      click; switching the option back to double-click applies without restarting the app.
 
 ## Side bars with Chinese, Japanese or Korean titles (the Sandbox has no CJK font)
 - [ ] A vertical fence titled e.g. "文件夹" shows upright characters, top to bottom, none overlapping; "Tools" stays rotated.

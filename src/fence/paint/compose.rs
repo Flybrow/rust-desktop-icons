@@ -28,7 +28,13 @@ fn labels_key(cells: &[(usize, i32, i32)], v: &crate::app::View, frame: Shape, e
 pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open: bool, frost: Option<&Glass>) -> Option<(Frame, u8)> {
     let s = |v| scale(h, v);
     let (cell, icon) = metrics(h);
-    let (mut frame, mut icons) = (Frame::new(w, ht)?, Dib::new(w, ht)?);
+    let Some((mut frame, mut icons)) = Frame::new(w, ht).zip(Dib::new(w, ht)) else {
+        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            crate::report::log(&format!("cannot allocate a {w}x{ht} fence frame (out of GDI memory?)"));
+        }
+        return None;
+    };
     let g = layout::geo(h, (w, ht));
     let opened = layout::geo(h, opened);
     let (bx0, by0, bx1, by1) = g.body();
@@ -44,7 +50,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let (ft, fi, glyphs, empty) = (title_font(a, h), label_font(a, h), a.icon_font(s(13)), a.t(crate::i18n::T::FilterHint));
         let fq = bar_font(a, h, FW_NORMAL.0);
         let (unavailable, hint) = (a.t(crate::i18n::T::FolderUnavailable).to_owned(), a.t(crate::i18n::T::NoteHint).to_owned());
-        let peeking = crate::visibility::peeking();
+        let (peeking, lang) = (crate::visibility::peeking(), a.lang());
         let mask =
             a.view(h).map(|v| v.inside).map(|inside| a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), peeking));
         let mask = mask.unwrap_or_default();
@@ -72,7 +78,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let blank = note.as_ref().is_some_and(|b| b.doc.is_empty() && !b.editing);
         let gone = (v.missing && v.items.is_empty() && !rolled).then(|| unavailable.encode_utf16().collect::<Vec<u16>>());
         let gone = gone.or_else(|| blank.then(|| hint.encode_utf16().collect()));
-        let extra = (mask.names, shape.mode, &spans, sort, gone.is_some(), rows, note.as_ref().map(|b| (&b.doc, v.scroll)));
+        let extra = (mask.names, shape.mode, &spans, sort, (&gone, lang), rows, note.as_ref().map(|b| (&b.doc, v.scroll)));
         let key = (named && (!mask.names || g.head > 0) || gone.is_some() || note.is_some())
             .then(|| labels_key(&cells, v, ((w, ht, cell, icon, s(100), fi.0 as isize), (bx0, by0, bx1, by1)), extra));
         let cached = key.and_then(|k| v.labels.take().filter(|l| l.key == k));

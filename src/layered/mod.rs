@@ -33,6 +33,9 @@ impl Frame {
         let (canvas, mask) = (Dib::new(w, h)?, Dib::new(w, h)?);
         unsafe {
             let dc = CreateCompatibleDC(None);
+            if dc.is_invalid() {
+                return None;
+            }
             let old = SelectObject(dc, mask.bmp.into());
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, COLORREF(WHITE));
@@ -191,6 +194,12 @@ mod tests {
         f.text(font, "Rapport annuel", RECT { left: 4, top: 10, right: 116, bottom: 50 }, DT_CENTER | DT_WORDBREAK);
         f.flush();
         f
+    }
+
+    #[test]
+    fn empty_or_negative_sizes_make_no_bitmap() {
+        assert!(Dib::new(0, 10).is_none() && Dib::new(10, -4).is_none() && Frame::new(-1, -1).is_none());
+        assert_eq!(Dib::new(3, 2).map(|mut d| d.px().len()), Some(6));
     }
 
     #[test]

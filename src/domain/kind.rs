@@ -122,7 +122,7 @@ fn folder(p: &str) -> Option<&str> {
 
 pub fn known(exe: &str, games: &[String]) -> bool {
     let exe = plain(exe);
-    let dir = folder(&exe).filter(|d| d.matches('\\').count() >= 2);
+    let dir = folder(&exe).filter(|d| d.matches('\\').count() >= 2 && d.split('\\').nth(1) != Some("windows"));
     games.iter().map(|g| plain(g)).any(|g| {
         let at = folder(&g);
         g == exe || dir.is_some_and(|d| at == Some(d) || at.and_then(folder) == Some(d))
@@ -182,6 +182,8 @@ mod tests {
         let rooted = [r"C:\Games\x.exe".to_string(), r"C:\Tools\Pad\bin\pad.exe".to_string()];
         assert!(known(r"C:\Games\x.exe", &rooted) && !known(r"C:\Games\y.exe", &rooted) && !known(r"C:\Tools\other.exe", &rooted));
         assert!(!known("", &games) && !known(r"C:\Games\SSS 2037\game.exe", &[]));
+        let system = [r"C:\Windows\System32\GameBarPresenceWriter.exe".to_string()];
+        assert!(!known(r"C:\Windows\System32\notepad.exe", &system) && known(r"c:\windows\system32\gamebarpresencewriter.exe", &system));
     }
 
     #[test]

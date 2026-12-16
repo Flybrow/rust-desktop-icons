@@ -31,10 +31,13 @@ fn paste(h: HWND) {
 }
 
 pub(super) fn handle(h: HWND, vk: u16) -> bool {
+    super::press::cancel(h);
     let (ctrl, shift, k) = (key_down(VK_CONTROL), key_down(VK_SHIFT), VIRTUAL_KEY(vk));
-    let sel: Vec<_> = select::selection(h).into_iter().filter(|p| crate::domain::system::Sys::of(p).is_none()).collect();
+    let all: Vec<_> = select::selection(h).into_iter().collect();
+    let sel: Vec<_> = all.iter().filter(|p| crate::domain::system::Sys::of(p).is_none()).cloned().collect();
     match k {
         VK_DELETE if super::filter::active(h) => {}
+        VK_DELETE | VK_X if super::press::locked(h) && (k == VK_DELETE || ctrl) => {}
         VK_DELETE if !sel.is_empty() => {
             if shell::delete(h, &sel, shift) {
                 crate::undo::forget();
@@ -46,8 +49,8 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_RETURN if sel.is_empty() && super::filter::first(h).is_some() => {
             super::filter::first(h).iter().for_each(|p| super::browse::open(h, p, ctrl))
         }
-        VK_RETURN if sel.len() == 1 => super::browse::open(h, &sel[0], ctrl),
-        VK_RETURN => sel.iter().for_each(|p| shell::open(p)),
+        VK_RETURN if all.len() == 1 => super::browse::open(h, &all[0], ctrl),
+        VK_RETURN => all.iter().for_each(|p| shell::open(p)),
         VK_BACK if super::filter::back(h) || super::browse::back(h) => {}
         VK_F5 => reload(h),
         VK_TAB if ctrl => super::nav::tab(h, shift),
@@ -59,8 +62,8 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_C if ctrl && !sel.is_empty() => copy(&sel, false),
         VK_X if ctrl && !sel.is_empty() => copy(&sel, true),
         VK_V if ctrl => paste(h),
-        VK_APPS | VK_F10 if (k == VK_APPS || shift) && !sel.is_empty() => {
-            peek::keep_open(h, || native::show(h, &sel, cursor_pos()));
+        VK_APPS | VK_F10 if (k == VK_APPS || shift) && !all.is_empty() => {
+            peek::keep_open(h, || native::show(h, &all, cursor_pos()));
         }
         _ => return false,
     }

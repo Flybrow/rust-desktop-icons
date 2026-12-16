@@ -1,0 +1,10 @@
+{
+  "lang": "en",
+  "version": "1.6.0",
+  "cloud_asked": true,
+  "look": { "click": "Double" },
+  "fences": [
+    { "id": 1, "x": 40, "y": 60, "w": 360, "h": 240, "lock_items": true, "click": "Single", "custom": ["Click"], "tabs": [{ "id": 1, "title": "Apps" }] },
+    { "id": 2, "x": 440, "y": 60, "w": 360, "h": 240, "click": "Triple", "custom": [], "tabs": [{ "id": 2, "title": "Docs" }] }
+  ]
+}

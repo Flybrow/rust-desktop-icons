@@ -4,6 +4,7 @@ use crate::domain::{
     grid::Align,
     hotkey::Slot,
     icons::{LabelSize, Spacing},
+    press::Click,
     privacy::Reveal,
     theme::Theme,
 };
@@ -16,7 +17,7 @@ mod table;
 
 use table::S;
 
-const N: usize = 243;
+const N: usize = 250;
 
 pub const LANGS: [(&str, &str); 25] = [
     ("en", "English"),
@@ -98,6 +99,14 @@ pub fn style(glass: bool) -> T {
     if glass { T::StyleGlass } else { T::StyleDefault }
 }
 
+pub fn click(c: Click) -> T {
+    match c {
+        Click::System => T::ClickSystem,
+        Click::Double => T::ClickDouble,
+        Click::Single => T::ClickSingle,
+    }
+}
+
 pub fn theme(t: Theme) -> T {
     match t {
         Theme::Dark => T::ThemeDark,
@@ -140,7 +149,7 @@ pub fn sort(s: Sort) -> T {
 }
 
 pub fn get(lang: usize, key: T) -> &'static str {
-    S[lang.min(S.len() - 1)][key as usize]
+    S.get(lang).unwrap_or(&S[0])[key as usize]
 }
 
 pub fn index(code: &str) -> Option<usize> {
@@ -152,7 +161,7 @@ pub fn resolve(pref: Option<&str>, system: &str) -> usize {
 }
 
 pub fn rtl(lang: usize) -> bool {
-    matches!(LANGS[lang.min(LANGS.len() - 1)].0, "ar" | "ur" | "fa")
+    matches!(LANGS.get(lang).map(|l| l.0), Some("ar" | "ur" | "fa"))
 }
 
 #[cfg(test)]
@@ -162,12 +171,12 @@ mod tests {
     #[test]
     fn complete_tables() {
         assert!(S.iter().flatten().all(|s| !s.trim().is_empty()));
-        assert_eq!(T::ConfirmDeleteNote as usize, N - 1);
+        assert_eq!(T::CloudKeep as usize, N - 1);
     }
 
     #[test]
     fn translations_keep_placeholders_and_line_breaks() {
-        let marks = |s: &str| ["{}", "\n", "\t"].map(|m| s.matches(m).count());
+        let marks = |s: &str| ["{}", "\n", "\t", "{new}", "{cur}"].map(|m| s.matches(m).count());
         for (lang, row) in S.iter().enumerate() {
             for (k, s) in row.iter().enumerate() {
                 assert_eq!(marks(s), marks(S[0][k]), "{} key {k}: {s:?}", LANGS[lang].0);
@@ -187,8 +196,9 @@ mod tests {
     }
 
     #[test]
-    fn unknown_languages_use_the_last_table_row() {
-        assert_eq!(get(999, T::Recovered), get(S.len() - 1, T::Recovered));
-        assert_ne!(get(999, T::Recovered), get(0, T::Recovered));
+    fn unknown_languages_fall_back_to_english() {
+        assert_eq!(get(999, T::Recovered), get(0, T::Recovered));
+        assert_ne!(get(999, T::Recovered), get(S.len() - 1, T::Recovered));
+        assert!(!rtl(999) && rtl(index("fa").unwrap()));
     }
 }

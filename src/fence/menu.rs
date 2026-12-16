@@ -9,6 +9,7 @@ use crate::{
         Corner, Look,
         grid::Align,
         icons::{self, LabelSize, Spacing},
+        press::Click,
         system::Sys,
     },
     i18n::{self, T},
@@ -36,6 +37,10 @@ const _: () = assert!(ALPHA_END < 30 && ICON_END < 50 && ALIGN_END < 90 && SYS_E
 const EDIT_NOTE: usize = 218;
 const NEW_NOTE: usize = 219;
 const CORNER_END: usize = CORNER + Corner::ALL.len() - 1;
+const CLICK: usize = 220;
+const CLICK_END: usize = CLICK + Click::ALL.len() - 1;
+const LOCK_ITEMS: usize = 230;
+const _: () = assert!(NEW_NOTE < CLICK && CLICK_END < LOCK_ITEMS && LOCK_ITEMS < CORNER);
 
 pub(super) fn context(h: HWND) {
     let p = cursor(h);
@@ -70,6 +75,7 @@ pub(super) fn context(h: HWND) {
         let note = f.active().note.is_some();
         if note {
             a.entry(m, EDIT_NOTE, T::EditNote, false, g::NOTE);
+            let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyMenu(sys) };
         }
         a.entry(m, 10, T::Rename, false, g::RENAME);
         if !note {
@@ -129,6 +135,12 @@ pub(super) fn context(h: HWND) {
         a.entry(behave, 18, T::AutoHeight, f.look.auto_height, g::HEIGHT);
         a.entry(behave, 64, T::Vertical, f.vertical, g::TAB);
         a.entry(behave, 19, T::Lock, f.locked, g::LOCK);
+        a.entry(behave, LOCK_ITEMS, T::LockItems, f.lock_items, g::LOCK);
+        let clicks = menu();
+        for (k, c) in Click::ALL.iter().enumerate() {
+            item(clicks, CLICK + k, a.t(i18n::click(*c)), f.look.click == *c);
+        }
+        a.sub(behave, T::OpenItems, clicks, g::MOUSE);
         separator(behave);
         group::submenu(a, behave, f.id);
         desks::submenu(a, behave, f.desktop.as_deref());
@@ -187,6 +199,8 @@ pub(super) fn context(h: HWND) {
         66 => actions::reset_look(h),
         k @ ALIGN..=ALIGN_END => update(h, |f| f.set(Field::Align, |l| l.align = Align::ALL[k - ALIGN])),
         19 => update(h, |f| f.locked ^= true),
+        LOCK_ITEMS => update(h, |f| f.lock_items ^= true),
+        k @ CLICK..=CLICK_END => update(h, |f| f.set(Field::Click, |l| l.click = Click::ALL[k - CLICK])),
         63 | 56 => update(h, |f| f.set(Field::Browse, |l| l.browse = id == 63)),
         k @ ALPHA..=ALPHA_END => update(h, |f| f.set(Field::Alpha, |l| l.alpha = Look::alpha_for(Look::PERCENTS[k - ALPHA]))),
         k @ ICON..=ICON_END => items::set_icon(h, icons::SIZES[k - ICON]),

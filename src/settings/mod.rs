@@ -53,6 +53,12 @@ pub fn refresh() {
     let (r, ht) = (window_rect(h), height(h));
     let area = work_area(&r);
     popup::resize(h, (r.right - r.left, ht), Some(r.top.min(area.bottom - ht).max(area.top)));
+    scroll_by(h, 0);
+}
+
+fn scroll_by(h: HWND, step: i32) {
+    let max = (content(h) - client_rect(h).bottom).max(0);
+    with(|a| a.panel.as_mut().map(|p| p.scroll = (p.scroll - step).clamp(0, max)));
     paint::render(h);
 }
 
@@ -172,12 +178,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 act::click(h, i, offset);
             }
         }
-        WM_MOUSEWHEEL => {
-            let step = wheel(wp) * scale(h, 60) / 120;
-            let max = (content(h) - client_rect(h).bottom).max(0);
-            with(|a| a.panel.as_mut().map(|p| p.scroll = (p.scroll - step).clamp(0, max)));
-            paint::render(h);
-        }
+        WM_MOUSEWHEEL => scroll_by(h, wheel(wp) * scale(h, 60) / 120),
         WM_KEYDOWN | WM_SYSKEYDOWN if capturing().is_some() => capture(wp.0 as u16),
         WM_CHAR | WM_SYSCHAR if capturing().is_some() => {}
         WM_KEYDOWN if wp.0 as u16 == VK_ESCAPE.0 => close(),

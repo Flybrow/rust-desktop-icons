@@ -115,6 +115,13 @@ fn main() {
     check(shown(f) == names(&["notes.txt"]), "a click on the portal's magnifier opens the filter");
     click_at(loupe());
     check(shown(f) == names(&all), "a second click on the magnifier closes it");
+    let tall = rect(f).bottom - rect(f).top;
+    support::double_click(loupe());
+    sleep(900);
+    check(rect(f).bottom - rect(f).top == tall, "a double click on the magnifier never rolls the fence up");
+    chord(&[VK_ESCAPE]);
+    sleep(300);
+    check(shown(f) == names(&all), "Escape closes the filter opened by that double click");
     chord(&[VK_CONTROL, VK_F]);
     type_text("zzz");
     sleep(300);

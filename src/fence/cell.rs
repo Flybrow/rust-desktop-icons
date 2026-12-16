@@ -81,6 +81,12 @@ pub(super) fn tile((x, y): (i32, i32), c: Cell, icon: i32, label: i32, s: impl F
     (x + s(SIDE), y + s(3), x + c.w - s(SIDE), y + bottom)
 }
 
+pub(super) fn name_rect(r: RECT, mode: Mode, (tw, th): (i32, i32)) -> RECT {
+    let w = tw.clamp(0, r.right - r.left);
+    let left = if mode == Mode::Icons { r.left + (r.right - r.left - w) / 2 } else { r.left };
+    RECT { left, top: r.top, right: left + w, bottom: (r.top + th).min(r.bottom) }
+}
+
 pub(super) fn label_width(c: Cell, s: impl Fn(i32) -> i32) -> i32 {
     c.w - s(2 * SIDE)
 }
@@ -100,6 +106,16 @@ mod tests {
         assert_eq!(tile((100, 50), c, 96, 32, s), (110, 56, 298, 50 + 160 + 14));
         assert_eq!(tile((100, 50), c, 96, 500, s), (110, 56, 298, 50 + 206));
         assert_eq!(tile((0, 0), c, 96, 0, s).3, 20 + 96 + 14);
+    }
+
+    #[test]
+    fn the_rename_spot_is_the_drawn_name_only() {
+        let r = RECT { left: 10, top: 100, right: 110, bottom: 160 };
+        let n = name_rect(r, Mode::Icons, (40, 16));
+        assert_eq!((n.left, n.top, n.right, n.bottom), (40, 100, 80, 116));
+        let n = name_rect(r, Mode::List, (400, 99));
+        assert_eq!((n.left, n.top, n.right, n.bottom), (10, 100, 110, 160));
+        assert_eq!(name_rect(r, Mode::Details, (0, 16)).right, 10);
     }
 
     #[test]

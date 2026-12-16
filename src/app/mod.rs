@@ -14,7 +14,7 @@ use crate::{
     report, rules, settings, shell, store, tray,
     win::*,
 };
-pub use fences::{duplicate, new_fence, new_note, new_portal, rebuild, recover, register_verb};
+pub use fences::{duplicate, new_fence, new_note, new_portal, rebuild, recover, register_verb, reopen};
 use std::{cell::RefCell, collections::HashSet, path::PathBuf};
 pub use view::{Filter, Item, Note, Rename, View};
 use windows::{
@@ -169,6 +169,9 @@ pub fn run() {
         let taskbar = RegisterWindowMessageW(w!("TaskbarCreated"));
         crate::win::allow(tray, &[taskbar]);
         APP.with(|a| *a.borrow_mut() = Some(App::new(cfg, taskbar)));
+        if matches!(damaged, Some(store::Damage::Held(_))) {
+            with(|a| a.save_reported = true);
+        }
         if stopped {
             change(|c| c.autostart = false);
         }
@@ -184,6 +187,7 @@ pub fn run() {
             None => {}
         }
         desk_icons::hide_placed();
+        crate::keep::offer_cloud();
         rules::watch(tray);
         register_verb();
         crate::visibility::recover();

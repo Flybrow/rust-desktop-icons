@@ -59,26 +59,27 @@ pub(super) fn title(h: HWND) {
     open(h, RECT { left, top: y0 + pad, right, bottom: y0 + g.bar - pad }, &text, font, Rename::Title(tab), Field::Center);
 }
 
-pub(super) fn item(h: HWND, path: &PathBuf) {
-    if crate::domain::system::Sys::of(path).is_some() {
-        return;
-    }
-    let s = |v| scale(h, v);
+pub(super) fn label(h: HWND, path: &PathBuf) -> Option<(RECT, String)> {
     let icon = metrics(h).1;
     let g = layout::geo_now(h);
     let shape = super::shape(h, g.grid_w());
-    let Some((text, font, origin)) = with(|a| {
-        let font = label_font(a, h);
+    let (text, origin) = with(|a| {
         let flow = layout::flow(a, h, g.grid_w(), shape)?;
         let v = a.view(h)?;
         let i = v.items.iter().position(|it| &it.path == path)?;
         let (x, y) = flow.origin(i);
-        Some((String::from_utf16_lossy(&v.items[i].name), font, g.cell((x, y - v.scroll), (shape.w, shape.h))))
+        Some((String::from_utf16_lossy(&v.items[i].name), g.cell((x, y - v.scroll), (shape.w, shape.h))))
     })
-    .flatten() else {
+    .flatten()?;
+    Some((cell::label_at(origin, shape, icon, |v| scale(h, v)), text))
+}
+
+pub(super) fn item(h: HWND, path: &PathBuf) {
+    if crate::domain::system::Sys::of(path).is_some() || super::press::locked(h) {
         return;
-    };
-    let r = cell::label_at(origin, shape, icon, s);
+    }
+    let s = |v| scale(h, v);
+    let (Some((r, text)), Some(font)) = (label(h, path), with(|a| label_font(a, h))) else { return };
     open(
         h,
         RECT { top: r.top - s(2), bottom: r.top + s(22), left: r.left - s(10), right: r.right + s(10) },
@@ -110,7 +111,9 @@ fn commit_edit(h: HWND, commit: bool) {
             let file = store::name(&path);
             if let Some(name) = names::renamed(&file, shown.as_deref().unwrap_or(&file), &text) {
                 let dest = path.with_file_name(&name);
-                let result = if dest.exists() && !shell::same_path(&dest, &path) {
+                let result = if names::reserved(&name) {
+                    Err(std::io::Error::from(std::io::ErrorKind::InvalidFilename))
+                } else if dest.exists() && !shell::same_path(&dest, &path) {
                     Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists))
                 } else {
                     store::rename_new(&path, &dest)
@@ -118,6 +121,9 @@ fn commit_edit(h: HWND, commit: bool) {
                 match result {
                     Ok(()) => {
                         crate::undo::moved(&path, &dest);
+                        if crate::app::edit(|a| a.cfg.repin(&path, &dest)) == Some(true) {
+                            crate::keep::soon();
+                        }
                         reload(h)
                     }
                     Err(err) => report::alert(T::ErrRename, &format!("{file} → {name} ({err})")),

@@ -52,8 +52,8 @@ pub fn from_json(rel: &Value) -> Option<Release> {
     Some(Release {
         version: parse(tag)?,
         notes: notes(rel["body"].as_str().unwrap_or_default()),
-        msi: asset(".msi")?,
-        sum: asset(".msi.sha256")?,
+        msi: asset("-x64.msi")?,
+        sum: asset("-x64.msi.sha256")?,
         sources: TRANSLATED.iter().map(|l| (l.to_string(), note(l))).collect(),
         translations: vec![],
     })
@@ -127,6 +127,8 @@ mod tests {
             "tag_name": "v0.9.4",
             "body": "## What's new\n- **Fast** `thing`",
             "assets": [
+                {"name": "rust-desktop-icons-0.9.4-arm64.msi", "browser_download_url": format!("{base}arm.msi")},
+                {"name": "rust-desktop-icons-0.9.4-arm64.msi.sha256", "browser_download_url": format!("{base}arm.msi.sha256")},
                 {"name": "rust-desktop-icons-0.9.4-x64.msi.sha256", "browser_download_url": format!("{base}a.msi.sha256")},
                 {"name": "rust-desktop-icons-0.9.4-x64.msi", "browser_download_url": format!("{base}a.msi")}
             ]

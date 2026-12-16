@@ -27,7 +27,9 @@ and **Appearance → Reset to default** makes it follow Settings again.
 | Action | How |
 | --- | --- |
 | Add | Drag them onto a fence from the desktop, the Start menu or File Explorer |
-| Open | Double-click; a folder opens inside the fence (title-bar arrow or **Backspace** to go back, **Ctrl+double-click** for File Explorer) |
+| Open | Double-click, or a single click if File Explorer is set to open items with one click (Settings → Behavior → **Open items**: Like Windows, Double click or Single click; per fence: right-click → **Behavior** → **Open items**); **Ctrl** or **Shift** + click only selects; a folder opens inside the fence (title-bar arrow or **Backspace** to go back, **Ctrl+double-click** for File Explorer) |
+| Rename | Click the name of a selected icon once more (like File Explorer), or press **F2** |
+| Lock icons | Right-click → **Behavior** → **Lock icons**: the icons already there cannot be dragged out, reordered, renamed, cut, deleted or aged out; new files can still come in |
 | Move elsewhere | Drag it out, or right-click → **Move to** → a fence, a tab or the desktop |
 | Delete | Select it and press **Delete** (Recycle Bin) |
 | Keyboard | Arrow keys, Home/End, Page Up/Down, Shift to extend the selection |
@@ -56,7 +58,7 @@ and **Appearance → Reset to default** makes it follow Settings again.
 | Search every fence | Type while peeking, **Ctrl+Alt+F**, or tray icon → **Search…**; **Enter** opens the item |
 | Filter one fence | **Ctrl+F** in it; **Esc** closes the filter |
 | Hide everything | Settings → Desktop → **Hide all on desktop double-click**, then double-click an empty spot of the desktop |
-| Privacy mode | Tray icon → **Privacy mode**: names, icons and titles are masked until you hover a fence |
+| Privacy mode | Tray icon → **Privacy mode**: names, icons and titles are masked; Settings → **Privacy** chooses what is masked and when it shows (hovering a fence, using the desktop, or never) |
 | Shortcuts | Settings → **Keyboard shortcuts** |
 
 ## Organize automatically
@@ -81,5 +83,8 @@ By default, files from your desktop are **moved** into `%LOCALAPPDATA%\RustDeskt
 anything else gets a **shortcut**. Deleting a fence or uninstalling moves its items back to the desktop. If the
 configuration is ever damaged, the files left in `fences\<id>` come back at the next start in a **Recovered files** fence.
 
-With **Settings → Keep files on the desktop**, fenced files stay in your Desktop folder (visible in File Explorer) and
-only their desktop icons are hidden. Turning it on or off moves the existing files accordingly.
+With **Settings → Desktop → Keep files on the desktop**, fenced files stay in your Desktop folder (visible in File Explorer)
+and only their desktop icons are hidden. Turning it on or off moves the existing files accordingly.
+
+If your Desktop is backed up by OneDrive, files moved into fences would leave that backup and disappear from the Desktop
+of your other PCs: the app notices it at start and asks once whether to keep files on the desktop instead.

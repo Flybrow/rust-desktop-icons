@@ -2,7 +2,7 @@ use super::*;
 use crate::domain::{Fence, Look};
 use std::ffi::OsStr;
 
-fn tmp(tag: &str) -> PathBuf {
+pub(super) fn tmp(tag: &str) -> PathBuf {
     let d = env::temp_dir().join(format!("rdi-test-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
@@ -196,7 +196,7 @@ fn relocation_never_follows_junctions() {
     fs::create_dir_all(src.join("sub")).unwrap();
     fs::write(src.join("sub").join("f.txt"), "x").unwrap();
     let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(src.join("loop")).arg(&src).output().unwrap();
-    assert!(made.status.success() && src.join("loop").join("sub").exists());
+    assert!(made.status.success() && fs::symlink_metadata(src.join("loop")).is_ok_and(|m| m.file_type().is_symlink()));
     let err = relocate(&src, &d.join("copy")).unwrap_err();
     assert!(err.to_string().contains("loop"), "{err}");
     assert_eq!(fs::read_to_string(d.join("copy").join("sub").join("f.txt")).unwrap(), "x");

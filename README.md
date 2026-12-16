@@ -38,6 +38,8 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
   <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Roll up</b></td><td align="left">Only the title shows, opens on hover</td></tr>
   <tr><td align="center"><img src="docs/icons/vertical.svg" width="22" height="22" alt=""></td><td align="left"><b>Vertical fences</b></td><td align="left">Title on the side, parked on an edge</td></tr>
   <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Tabs and portals</b></td><td align="left">Many tabs, any folder, opened inside</td></tr>
+  <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Rich text right in a fence: lists, tasks, colors, fonts</td></tr>
+  <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>One click or two</b></td><td align="left">Open like File Explorer, rename with a slow click, lock icons in place</td></tr>
   <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groups and virtual desktops</b></td><td align="left">Move together, show up where you want</td></tr>
   <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Sorting rules</b></td><td align="left">New files sorted by kind, name or age</td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Drag &amp; drop anything</b></td><td align="left">In, out and between fences</td></tr>
@@ -82,7 +84,10 @@ Everything else is in the [user guide](docs/guide.md).
 ## FAQ
 
 **Where do my files go?** Desktop files you drop on a fence are moved to `%LOCALAPPDATA%\RustDesktopIcons\fences`, never
-deleted; anything else gets a shortcut. Prefer them in your Desktop folder? Turn on **Settings → Keep files on the desktop**.
+deleted; anything else gets a shortcut. Prefer them in your Desktop folder? Turn on **Settings → Desktop → Keep files on the desktop**.
+
+**My Desktop is backed up by OneDrive?** Files moved into fences would leave that backup, so the app notices it and offers
+to keep them on the desktop instead: they still show in their fences and OneDrive keeps backing them up.
 
 **What happens if I uninstall?** Every file in your fences goes back to the desktop.
 

@@ -49,6 +49,8 @@ pub fn import(h: HWND) {
 }
 
 pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
+    let prefs = |a: &mut app::App| (a.cfg.autostart, a.cfg.auto_update);
+    let before = with(prefs);
     let Some(Imported { orphans, gone, foreign, .. }) = edit(|a| {
         let mut i = make(&a.cfg);
         a.cfg = std::mem::take(&mut i.cfg);
@@ -56,10 +58,16 @@ pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
     }) else {
         return;
     };
-    if let Some((auto, updates)) = with(|a| (a.cfg.autostart, a.cfg.auto_update)) {
-        crate::prefs::autostart(auto);
-        crate::tray::updates::enable(updates);
+    if let (Some((auto0, updates0)), Some((auto, updates))) = (before, with(prefs)) {
+        if auto != auto0 {
+            crate::prefs::autostart(auto);
+        }
+        if updates != updates0 {
+            crate::tray::updates::enable(updates);
+        }
     }
+    app::theme::apply(true);
+    app::screens::adapt();
     let errors: Vec<String> = orphans.iter().flat_map(|t| crate::fence::evacuate(&store::tab_dir(t))).collect();
     if foreign {
         app::recover();
@@ -69,6 +77,7 @@ pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
     desk_icons::hide_placed();
     visibility::hotkeys::register();
     visibility::sync_dblclick();
+    visibility::privacy::sync(true);
     app::register_verb();
     report::failures(T::ErrMove, &errors);
 }

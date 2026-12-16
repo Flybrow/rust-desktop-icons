@@ -53,8 +53,8 @@ pub(super) fn reg_dword(key: &str, name: &str) -> Option<u32> {
     reg_bytes(key, name, RRF_RT_REG_DWORD)?.try_into().ok().map(u32::from_le_bytes)
 }
 
-pub fn games() -> Vec<String> {
-    let (mut k, key) = (HKEY::default(), wide(GAMES));
+fn subkeys(path: &str) -> Vec<String> {
+    let (mut k, key) = (HKEY::default(), wide(path));
     if !unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), None, KEY_READ, &mut k) }.is_ok() {
         return vec![];
     }
@@ -67,8 +67,24 @@ pub fn games() -> Vec<String> {
         names.push(String::from_utf16_lossy(&buf[..len as usize]));
     }
     let _ = unsafe { RegCloseKey(k) };
-    let exe = |n: &String| reg_bytes(&format!(r"{GAMES}\{n}"), "MatchedExeFullPath", RRF_RT_REG_SZ);
-    names.iter().filter_map(exe).filter_map(|b| crate::domain::groups::utf16z(&b)).collect()
+    names
+}
+
+fn sub_values(path: &str, name: &str) -> Vec<String> {
+    let read = |n: String| reg_bytes(&format!(r"{path}\{n}"), name, RRF_RT_REG_SZ);
+    subkeys(path).into_iter().filter_map(read).filter_map(|b| crate::domain::groups::utf16z(&b)).collect()
+}
+
+pub fn games() -> Vec<String> {
+    sub_values(GAMES, "MatchedExeFullPath")
+}
+
+pub fn cloud_roots() -> Vec<std::path::PathBuf> {
+    if cfg!(debug_assertions) {
+        return env::var_os("RDI_CLOUD").map(std::path::PathBuf::from).into_iter().collect();
+    }
+    let vars = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"].into_iter().filter_map(env::var_os).map(std::path::PathBuf::from);
+    vars.chain(sub_values(r"Software\Microsoft\OneDrive\Accounts", "UserFolder").into_iter().map(Into::into)).collect()
 }
 
 pub fn light_theme() -> bool {

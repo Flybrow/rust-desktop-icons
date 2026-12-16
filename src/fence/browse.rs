@@ -19,6 +19,7 @@ pub(super) fn tab(h: HWND, tab: Tab) -> Tab {
 }
 
 pub(super) fn open(h: HWND, p: &Path, ctrl: bool) {
+    super::press::cancel(h);
     match folder(p).filter(|_| !ctrl && read(h, |f| f.look.browse) == Some(true)) {
         Some(dir) => enter(h, &dir),
         None => shell::open(p),
@@ -79,7 +80,7 @@ pub(super) fn watch(h: HWND, active: usize) -> Option<shell::Watch> {
 pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
     let g = layout::geo_now(h);
     let along = g.along_bar(to_client(h, screen));
-    let backed = current(h).is_some() && along.is_some_and(|a| a < g.length() / 3) && back(h);
+    let backed = current(h).is_some() && along.is_some_and(|a| a < g.length() / 3) && !super::tabs::dragged(h, screen) && back(h);
     view(h, |v| v.backed = backed);
     backed
 }

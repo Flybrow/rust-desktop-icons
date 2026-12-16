@@ -1,6 +1,6 @@
 use super::{arrange, fence_of, items, reload_all, tabs};
 use crate::{
-    domain::{Tab, system::Sys},
+    domain::{Tab, pins::key, system::Sys},
     i18n::T,
     keep, report, shell, store,
 };
@@ -27,8 +27,9 @@ pub(super) fn files(h: HWND, paths: Vec<PathBuf>, pt: (i32, i32)) {
     let header = tabs::at(h, pt);
     let Some(tab) = target_tab(h, pt) else { return };
     let dir = store::tab_dir(&tab);
-    if header.is_none() && !paths.is_empty() && paths.iter().all(|p| within(p, &dir) || tab.pinned(p)) {
-        if super::browse::current(h).is_some() {
+    let pins = tab.pin_keys();
+    if header.is_none() && !paths.is_empty() && paths.iter().all(|p| within(p, &dir) || pins.contains(&key(p))) {
+        if super::browse::current(h).is_some() || super::press::locked(h) {
             return;
         }
         return arrange::move_within(h, &paths, items::item_at(h, pt));
@@ -50,7 +51,8 @@ pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bo
             }
             _ => Some(p),
         };
-        let moving: Vec<PathBuf> = paths.into_iter().filter(|p| !tab.pinned(p)).filter_map(&mut to_desk).collect();
+        let pins = tab.pin_keys();
+        let moving: Vec<PathBuf> = paths.into_iter().filter(|p| !pins.contains(&key(p))).filter_map(&mut to_desk).collect();
         errors.extend(keep::place(&moving, fence, tab.id));
         reload_all();
         return report::failures(T::ErrMove, &errors);

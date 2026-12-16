@@ -1,6 +1,7 @@
 pub mod anim;
 pub mod autostart;
 pub mod backup;
+pub mod cloud;
 pub mod color;
 pub mod columns;
 mod compat;
@@ -23,6 +24,7 @@ pub mod note;
 pub mod order;
 pub mod pick;
 pub mod pins;
+pub mod press;
 pub mod privacy;
 #[cfg(test)]
 mod props;

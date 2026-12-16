@@ -143,7 +143,8 @@ pub(super) fn render(h: HWND) {
                 frame.text(normal, &r.label, RECT { left: x_label, top: ly0, right: x_end, bottom: ly1 }, left);
             }
             if r.reset.is_some() {
-                let at = RECT { left: x_label, top: y + hh - s(rows::RESET_LINE + 6), right: x_end, bottom: y + hh - s(6) };
+                let pad = crate::settings::layout::RESET_PAD;
+                let at = RECT { left: x_label, top: y + hh - s(rows::RESET_LINE + pad), right: x_end, bottom: y + hh - s(pad) };
                 frame.text(small, &format!("↺  {}", a.t(T::ResetDefault)), at, left);
             }
         }

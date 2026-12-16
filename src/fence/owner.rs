@@ -51,5 +51,10 @@ pub fn bind() {
         let _ = unsafe { UnhookWinEvent(HWINEVENTHOOK(h as _)) };
     }
     let hook = |from, to, pid| unsafe { SetWinEventHook(from, to, None, Some(event), pid, 0, WINEVENT_OUTOFCONTEXT).0 as isize };
-    HOOKS.set([hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0), hook(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, pid)]);
+    let hooks = [hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0), hook(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, pid)];
+    if hooks.contains(&0) {
+        SHELL.set(0);
+        crate::report::log("cannot watch Explorer's desktop windows, retried at the next change");
+    }
+    HOOKS.set(hooks);
 }

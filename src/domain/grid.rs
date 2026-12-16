@@ -55,7 +55,7 @@ impl Flow {
     }
 
     pub fn index_at(&self, (x, y): (i32, i32)) -> Option<usize> {
-        let row = (y >= 0).then_some(y / self.cell)?;
+        let row = (y >= 0).then_some(y / self.cell.max(1))?;
         let x = x - self.start(row);
         let col = (x >= 0).then_some(x / self.cw.max(1)).filter(|&c| c < self.row_len(row))?;
         Some((row * cols(self.w, self.cw) + col) as usize)

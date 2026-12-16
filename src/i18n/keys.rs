@@ -243,4 +243,11 @@ pub enum T {
     NoteHint,
     Note,
     ConfirmDeleteNote,
+    OpenItems,
+    DOpenItems,
+    ClickSystem,
+    ClickDouble,
+    ClickSingle,
+    LockItems,
+    CloudKeep,
 }

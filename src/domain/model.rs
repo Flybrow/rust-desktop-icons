@@ -75,6 +75,7 @@ pub struct Fence {
     pub h: i32,
     pub rolled: bool,
     pub locked: bool,
+    pub lock_items: bool,
     pub vertical: bool,
     #[serde(flatten)]
     pub look: Look,
@@ -100,6 +101,7 @@ impl Default for Fence {
             h: 240,
             rolled: false,
             locked: false,
+            lock_items: false,
             vertical: false,
             look: Look::default(),
             tabs: vec![],
@@ -164,7 +166,13 @@ impl Fence {
         self.title.clear();
         for t in &mut self.tabs {
             t.title = clean(&t.title);
-            t.kinds.dedup();
+            let mut seen = Vec::new();
+            t.kinds.retain(|k| {
+                !seen.contains(k) && {
+                    seen.push(*k);
+                    true
+                }
+            });
             t.columns = t.columns.take().map(columns::sanitized);
         }
         self.tab = self.tab.min(self.tabs.len() - 1);

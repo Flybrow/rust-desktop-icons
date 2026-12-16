@@ -16,13 +16,16 @@ pub fn bind(h: HWND) {
         v.cache.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
         v.gens.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
     });
-    let mut watches = vec![];
+    let (mut watches, mut blind) = (vec![], false);
     for (i, t) in tabs.iter().enumerate().take(TABS).filter(|(_, t)| t.note.is_none()) {
         let msg = WM_CHANGED + i as u32;
         let dir = store::tab_dir(t);
         match shell::Watch::new(h, &dir, msg) {
             Some(w) => watches.push(w),
-            None if !keep => report::log(&format!("cannot watch {}", dir.display())),
+            None if !keep && dir.is_dir() => {
+                report::log(&format!("cannot watch {}, polled every {} s", dir.display(), super::POLL_MS / 1000));
+                blind = true;
+            }
             None => {}
         }
         let desks = if (keep && t.files()) || !t.pins.is_empty() { shell::desktops() } else { vec![] };
@@ -32,6 +35,10 @@ pub fn bind(h: HWND) {
     let active = with(|a| a.fence_of(h).map(|f| f.tab)).flatten().unwrap_or(0);
     watches.extend(super::browse::watch(h, active));
     view(h, |v| (v.watches, v.scroll) = (watches, 0));
+    match blind {
+        true => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(h), super::POLL, super::POLL_MS, None) },
+        false => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(h), super::POLL) },
+    }
     reload(h);
 }
 
@@ -43,9 +50,13 @@ pub(super) fn at(h: HWND, p: (i32, i32)) -> Option<usize> {
     g.along_bar(p).filter(|_| n > 1).and_then(|a| grid::split(g.length(), n, a))
 }
 
+pub(super) fn dragged(h: HWND, screen: (i32, i32)) -> bool {
+    unsafe { DragDetect(h, POINT { x: screen.0, y: screen.1 }) }.as_bool()
+}
+
 pub(super) fn click(h: HWND, screen: (i32, i32)) -> bool {
     let Some(i) = at(h, to_client(h, screen)) else { return false };
-    if unsafe { DragDetect(h, POINT { x: screen.0, y: screen.1 }) }.as_bool() {
+    if dragged(h, screen) {
         return false;
     }
     select(h, i);
@@ -65,6 +76,9 @@ pub(super) fn off_bar(h: HWND) {
 }
 
 pub(super) fn select(h: HWND, i: usize) {
+    if read(h, |f| f.tab == i || i >= f.tabs.len()) != Some(false) {
+        return;
+    }
     super::note::finish(h);
     let from = fence_of(h).and_then(|f| super::anim::extent(h, &f));
     let hit = with(|a| {
@@ -82,7 +96,7 @@ pub(super) fn select(h: HWND, i: usize) {
         if !browsed {
             v.cache.push((old, loader::bare(items)));
         }
-        (v.scroll, v.floor, v.missing) = (0, 0, false);
+        (v.scroll, v.floor, v.missing, v.hover) = (0, 0, false, None);
         let found = v.cache.iter().position(|(id, _)| *id == new).map(|k| v.cache.remove(k).1);
         let hit = found.is_some();
         v.items = found.unwrap_or_default();

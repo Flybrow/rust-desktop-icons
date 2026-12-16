@@ -150,6 +150,12 @@ pub fn hidden() -> bool {
     HIDDEN.load(SeqCst)
 }
 
+pub fn rehide() {
+    if hidden() {
+        show_all(false);
+    }
+}
+
 pub fn rescue() {
     show_list();
 }

@@ -38,6 +38,8 @@ Rangez les icônes de votre bureau dans des zones translucides ou en verre dépo
   <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Repli</b></td><td align="left">Seul le titre reste, la zone s'ouvre au survol</td></tr>
   <tr><td align="center"><img src="docs/icons/vertical.svg" width="22" height="22" alt=""></td><td align="left"><b>Zones verticales</b></td><td align="left">Titre sur le côté, rangée contre un bord</td></tr>
   <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Onglets et portails</b></td><td align="left">Plusieurs onglets, n'importe quel dossier, ouvert sur place</td></tr>
+  <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Texte mis en forme dans une zone : listes, tâches, couleurs, polices</td></tr>
+  <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>Un clic ou deux</b></td><td align="left">Ouverture comme dans l'Explorateur, renommage par clic lent, icônes verrouillables</td></tr>
   <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groupes et bureaux virtuels</b></td><td align="left">Se déplacent ensemble, s'affichent où vous voulez</td></tr>
   <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Règles de tri</b></td><td align="left">Nouveaux fichiers rangés par type, nom ou âge</td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Glisser-déposer</b></td><td align="left">Vers, depuis et entre les zones</td></tr>
@@ -69,7 +71,7 @@ Rangez les icônes de votre bureau dans des zones translucides ou en verre dépo
 
 <div align="center">
 <table>
-  <tr><td align="center"><img src="docs/icons/new.svg" width="22" height="22" alt=""></td><td align="left"><b>Créer une zone</b></td><td align="left">Clic droit sur le bureau → <b>Créer une fenêtre RDI</b>, ou icône de la barre des tâches → <b>Nouvelle zone</b></td></tr>
+  <tr><td align="center"><img src="docs/icons/new.svg" width="22" height="22" alt=""></td><td align="left"><b>Créer une zone</b></td><td align="left">Clic droit sur le bureau → <b>Créer une zone RDI</b>, ou icône de la barre des tâches → <b>Nouvelle zone</b></td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>La remplir</b></td><td align="left">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
   <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Changer son apparence</b></td><td align="left">Clic droit dessus → <b>Apparence</b> ; pour toutes les zones : icône de la barre des tâches → <b>Paramètres</b></td></tr>
   <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>La replier</b></td><td align="left">Double-clic sur sa barre de titre</td></tr>
@@ -82,7 +84,10 @@ Tout le reste est dans le [guide d'utilisation](docs/guide.md) (en anglais).
 ## Questions fréquentes
 
 **Où vont mes fichiers ?** Les fichiers du bureau déposés dans une zone sont déplacés dans `%LOCALAPPDATA%\RustDesktopIcons\fences`,
-jamais supprimés ; le reste devient un raccourci. Vous les préférez dans votre dossier Bureau ? Activez **Paramètres → Garder les fichiers sur le Bureau**.
+jamais supprimés ; le reste devient un raccourci. Vous les préférez dans votre dossier Bureau ? Activez **Paramètres → Bureau → Garder les fichiers sur le Bureau**.
+
+**Mon Bureau est sauvegardé par OneDrive ?** Les fichiers rangés dans les zones sortiraient de cette sauvegarde : l'app le
+détecte et propose de les garder sur le Bureau. Ils restent affichés dans leurs zones et OneDrive continue de les sauvegarder.
 
 **Que se passe-t-il si je désinstalle ?** Tous les fichiers de vos zones reviennent sur le bureau.
 

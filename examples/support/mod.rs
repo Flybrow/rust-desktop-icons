@@ -46,6 +46,7 @@ pub fn scale(v: i32) -> i32 {
 pub fn app(root: &Path, env: &[(&str, &str)], args: &[&str]) -> Child {
     aware();
     let exe = std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("rust-desktop-icons.exe");
+    ROOT.with(|r| *r.borrow_mut() = Some(root.to_path_buf()));
     let mut c = Command::new(exe);
     c.args(args).env("LOCALAPPDATA", root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     for (k, v) in env {
@@ -176,6 +177,14 @@ pub fn tray(pid: u32, event: u32) {
     thread::sleep(Duration::from_millis(400));
 }
 
+pub fn explorer_restarted(pid: u32) {
+    let msg = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
+    for h in trays(pid) {
+        let _ = unsafe { PostMessageW(Some(h), msg, WPARAM(0), LPARAM(0)) };
+    }
+    thread::sleep(Duration::from_millis(1500));
+}
+
 pub fn title(h: HWND) -> String {
     let mut b = [0u16; 512];
     let n = unsafe { GetWindowTextW(h, &mut b) } as usize;
@@ -228,12 +237,20 @@ pub fn dialog_text(pid: u32) -> String {
 
 thread_local! {
     static SHOT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static ROOT: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 pub fn verdict(ok: bool, what: &str, fails: &mut Vec<String>) {
     println!("[{}] {what}", if ok { "PASS" } else { "FAIL" });
     if !ok {
         fails.push(what.to_string());
+        let logs = ROOT.with(|r| r.borrow().clone()).map(|r| r.join("RustDesktopIcons"));
+        for f in ["errors.log", "crash.log"] {
+            let text = logs.as_ref().and_then(|d| fs::read_to_string(d.join(f)).ok()).unwrap_or_default();
+            for line in text.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev() {
+                println!("      {f}: {line}");
+            }
+        }
     }
     SHOT.with(|n| n.set(n.get() + 1));
     if let Ok(dir) = std::env::var("SHOTS") {

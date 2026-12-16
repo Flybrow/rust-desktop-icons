@@ -36,19 +36,27 @@ fn fold(c: char) -> char {
 }
 
 pub fn normalize(s: &str) -> String {
-    s.chars().flat_map(char::to_lowercase).map(fold).collect()
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars().flat_map(char::to_lowercase) {
+        match c {
+            '\u{300}'..='\u{36f}' => {}
+            'œ' => out.push_str("oe"),
+            'æ' => out.push_str("ae"),
+            'ß' => out.push_str("ss"),
+            c => out.push(fold(c)),
+        }
+    }
+    out
 }
 
 fn score(query: &str, name: &str) -> Option<u8> {
-    let at = name.find(query)?;
-    let word = at == 0 || name[..at].ends_with(|c: char| !c.is_alphanumeric());
-    Some(if at == 0 {
-        0
-    } else if word {
-        1
-    } else {
-        2
-    })
+    name.match_indices(query)
+        .map(|(at, _)| match at {
+            0 => 0,
+            _ if name[..at].ends_with(|c: char| !c.is_alphanumeric()) => 1,
+            _ => 2,
+        })
+        .min()
 }
 
 pub fn rank(query: &str, names: &[String]) -> Vec<usize> {
@@ -93,6 +101,13 @@ mod tests {
         assert_eq!(keep("  ", &names), vec![0, 1, 2, 3]);
         assert_eq!(keep("pho", &names), vec![1]);
         assert!(keep("xyz", &names).is_empty());
+    }
+
+    #[test]
+    fn decomposed_accents_ligatures_and_later_word_matches_count() {
+        let names: Vec<String> = ["e\u{301}te\u{301}.txt", "Œuvre", "Straße", "adoc doc"].map(String::from).into();
+        assert_eq!((keep("ete", &names), keep("oeuvre", &names), keep("strasse", &names)), (vec![0], vec![1], vec![2]));
+        assert_eq!((score("doc", "adoc doc"), score("doc", "adoc"), score("doc", "doc")), (Some(1), Some(2), Some(0)));
     }
 
     #[test]

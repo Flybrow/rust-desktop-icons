@@ -1,4 +1,3 @@
-use crate::win::wide;
 use std::{
     ffi::OsStr,
     fs, io,
@@ -11,6 +10,7 @@ use windows::{
 };
 
 const TRIES: usize = 100;
+pub const PART: &str = ".rdi.part";
 
 pub fn locked(p: &Path) -> io::Result<(fs::File, Vec<u8>)> {
     use std::{io::Read, os::windows::fs::OpenOptionsExt};
@@ -47,15 +47,18 @@ pub fn put_new(dir: &Path, name: &OsStr, mut put: impl FnMut(&Path) -> io::Resul
 }
 
 fn long(p: &Path) -> io::Result<Vec<u16>> {
-    let abs = std::path::absolute(p)?.display().to_string();
-    let verbatim = if abs.starts_with(r"\\?\") {
+    use std::os::windows::ffi::OsStrExt;
+    let abs: Vec<u16> = std::path::absolute(p)?.as_os_str().encode_wide().collect();
+    let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+    let mut out = if abs.starts_with(&w(r"\\?\")) {
         abs
-    } else if let Some(unc) = abs.strip_prefix(r"\\") {
-        format!(r"\\?\UNC\{unc}")
+    } else if let Some(unc) = abs.strip_prefix(&w(r"\\")[..]) {
+        [w(r"\\?\UNC\"), unc.to_vec()].concat()
     } else {
-        format!(r"\\?\{abs}")
+        [w(r"\\?\"), abs].concat()
     };
-    Ok(wide(&verbatim))
+    out.push(0);
+    Ok(out)
 }
 
 fn os(e: windows::core::Error) -> io::Error {
@@ -125,7 +128,7 @@ fn unmake(made: &[PathBuf]) {
 fn staged(dst: &Path) -> io::Result<PathBuf> {
     let (dir, name) = (dst.parent().ok_or(io::ErrorKind::InvalidInput)?, dst.file_name().ok_or(io::ErrorKind::InvalidInput)?);
     let mut part = name.to_os_string();
-    part.push(".rdi.part");
+    part.push(PART);
     Ok(unique_by(dir, &part, |p| p.symlink_metadata().is_ok()))
 }
 
@@ -150,6 +153,9 @@ pub(super) fn relocate(src: &Path, dst: &Path) -> io::Result<()> {
     }
     for d in c.dirs.iter().rev() {
         let _ = fs::remove_dir(d);
+    }
+    if c.kept.is_empty() && fs::read_dir(src).is_ok_and(|mut r| r.next().is_some()) {
+        c.kept.push(src.to_path_buf());
     }
     if c.kept.is_empty() {
         return Ok(());

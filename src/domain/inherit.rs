@@ -27,10 +27,11 @@ pub enum Field {
     List,
     Glass,
     Borderless,
+    Click,
 }
 
 impl Field {
-    pub const ALL: [Field; 23] = [
+    pub const ALL: [Field; 24] = [
         Field::Color,
         Field::Alpha,
         Field::Icon,
@@ -54,6 +55,7 @@ impl Field {
         Field::List,
         Field::Glass,
         Field::Borderless,
+        Field::Click,
     ];
 
     fn copy(self, from: &Look, to: &mut Look) {
@@ -81,6 +83,7 @@ impl Field {
             Field::List => to.list = from.list,
             Field::Glass => to.glass = from.glass,
             Field::Borderless => to.borderless = from.borderless,
+            Field::Click => to.click = from.click,
         }
     }
 
@@ -193,6 +196,7 @@ mod tests {
             list: true,
             glass: true,
             borderless: true,
+            click: crate::domain::press::Click::Single,
         };
         let base = Look::default();
         assert!(Field::ALL.iter().all(|f| f.differs(&other, &base)), "a field is not copied by Field::copy");

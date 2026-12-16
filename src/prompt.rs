@@ -26,10 +26,11 @@ pub fn ask_any(initial: &str, done: impl FnOnce(String) + 'static) {
 fn open(initial: &str, empty: bool, done: impl FnOnce(String) + 'static) {
     finish(false);
     let Some(owner) = tray::hwnd() else { return };
-    let area = work_area_at(cursor_pos());
-    let (w, ht) = (sys_scale(360), sys_scale(30));
+    let at = cursor_pos();
+    let area = work_area_at(at);
+    let (w, ht) = (scale_at(at, 360), scale_at(at, 30));
     let (x, y) = (area.left + (area.right - area.left - w) / 2, area.top + (area.bottom - area.top) / 3);
-    let font = with(|a| a.font(sys_scale(15), FW_NORMAL.0)).unwrap_or_default();
+    let font = with(|a| a.font(scale_at(at, 15), FW_NORMAL.0)).unwrap_or_default();
     if let Some(e) = edit_popup(owner, RECT { left: x, top: y, right: x + w, bottom: y + ht }, initial, font, Field::Line) {
         ACTIVE.with(|a| *a.borrow_mut() = Some((e, Box::new(done), empty)));
     }

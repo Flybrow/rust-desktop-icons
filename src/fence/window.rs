@@ -1,11 +1,7 @@
 use super::{CLASS, items, layout, owner::owner, target};
 use crate::{domain::Fence, win::*};
 use windows::{
-    Win32::{
-        Foundation::*,
-        Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect},
-        UI::WindowsAndMessaging::*,
-    },
+    Win32::{Foundation::*, UI::WindowsAndMessaging::*},
     core::*,
 };
 
@@ -28,8 +24,7 @@ pub fn raise(h: HWND, up: bool) {
 
 pub fn create(f: &Fence) -> Option<HWND> {
     unsafe {
-        let r = RECT { left: f.x, top: f.y, right: f.x + f.w, bottom: f.y + f.h };
-        let (x, y) = if MonitorFromRect(&r, MONITOR_DEFAULTTONULL).is_invalid() { (100, 100) } else { (f.x, f.y) };
+        let (x, y) = (f.x, f.y);
         let ex = WS_EX_TOOLWINDOW | WS_EX_LAYERED;
         let h = CreateWindowExW(ex, CLASS, PCWSTR::null(), WS_POPUP, x, y, f.w, f.h, owner(false), None, Some(inst()), None).ok()?;
         if f.rolled {

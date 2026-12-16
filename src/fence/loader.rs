@@ -24,7 +24,7 @@ pub(super) const WM_LOADED: u32 = WM_CHANGED + TABS as u32;
 const STUCK_MS: u64 = 30_000;
 const THUMB_BUDGET: usize = 48 << 20;
 
-struct Batch(Vec<(u64, u64, (Vec<Item>, bool))>);
+struct Batch(Vec<(u64, u64, (Vec<Item>, bool))>, bool);
 
 fn meta(p: &Path) -> Meta {
     let md = fs::metadata(p).ok();
@@ -106,6 +106,9 @@ pub(super) fn thumbs(h: HWND) {
 }
 
 pub(super) fn request(h: HWND, tabs: Vec<Tab>) {
+    if tabs.is_empty() {
+        return;
+    }
     let tabs: Vec<Tab> = tabs.into_iter().map(|t| super::browse::tab(h, t)).collect();
     let Some((look, active)) = read(h, |f| (f.look.clone(), f.active().id)) else { return };
     let Some(jobs) = with(|a| {
@@ -137,9 +140,11 @@ pub(super) fn request(h: HWND, tabs: Vec<Tab>) {
     thread::spawn(move || {
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let (first, rest): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|(_, t, _)| t.id == active);
-        for part in [first, rest].into_iter().filter(|p| !p.is_empty()) {
+        let parts: Vec<_> = [first, rest].into_iter().filter(|p| !p.is_empty()).collect();
+        let n = parts.len();
+        for (i, part) in parts.into_iter().enumerate() {
             let loaded = std::panic::catch_unwind(|| part.into_iter().map(|(g, t, how)| (t.id, g, load(&t, how))).collect());
-            crate::mail::post(HWND(hwnd as _), WM_LOADED, Batch(loaded.unwrap_or_default()));
+            crate::mail::post(HWND(hwnd as _), WM_LOADED, Batch(loaded.unwrap_or_default(), i + 1 == n));
         }
         if com {
             unsafe { CoUninitialize() };
@@ -163,8 +168,11 @@ pub(super) fn discard(h: HWND) {
 }
 
 pub(super) fn receive(h: HWND, lp: LPARAM) {
-    let Some(Batch(results)) = crate::mail::take::<Batch>(lp) else { return };
+    let Some(Batch(results, last)) = crate::mail::take::<Batch>(lp) else { return };
     let next = view(h, |v| {
+        if !last {
+            return vec![];
+        }
         v.loading = None;
         std::mem::take(&mut v.queued)
     })
@@ -186,7 +194,11 @@ pub(super) fn receive(h: HWND, lp: LPARAM) {
                 let present: std::collections::HashSet<&PathBuf> = items.iter().map(|i| &i.path).collect();
                 v.selected.retain(|p| present.contains(p));
                 let key = Some((id, v.browse.last().cloned()));
-                changed |= v.items != items || v.shown != key;
+                let before = v.filter.as_ref().map_or(&v.items, |f| &f.all);
+                if *before != items {
+                    (changed, v.hover) = (true, None);
+                }
+                changed |= v.shown != key;
                 v.shown = key;
                 super::filter::show(v, items);
             } else {

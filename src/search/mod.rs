@@ -75,6 +75,12 @@ pub fn close() {
     }
 }
 
+pub fn repaint() {
+    if let Some(h) = state(|s| s.hwnd) {
+        paint::render(h);
+    }
+}
+
 fn launch(i: usize) {
     let Some(path) = state(|s| s.shown.get(i).map(|&k| s.all[k].path.clone())).flatten() else { return };
     close();

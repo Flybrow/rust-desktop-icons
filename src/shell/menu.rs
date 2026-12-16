@@ -65,6 +65,24 @@ impl Native {
         pick(unsafe { TrackPopupMenuEx(self.menu, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, x, y, h, None) }.0 as u32)
     }
 
+    pub fn drop_verbs(&self, drop: impl Fn(&str) -> bool) {
+        for pos in (0..unsafe { GetMenuItemCount(Some(self.menu)) }).rev() {
+            let id = unsafe { GetMenuItemID(self.menu, pos) };
+            if id != u32::MAX && (FIRST..OWN).contains(&id) && drop(&self.verb(id - FIRST)) {
+                let _ = unsafe { DeleteMenu(self.menu, pos as u32, MF_BYPOSITION) };
+            }
+        }
+        let separator = |pos: i32| {
+            let mut i = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_FTYPE, ..Default::default() };
+            pos < 0 || (unsafe { GetMenuItemInfoW(self.menu, pos as u32, true, &mut i) }.is_ok() && i.fType.contains(MFT_SEPARATOR))
+        };
+        for pos in (0..unsafe { GetMenuItemCount(Some(self.menu)) }).rev() {
+            if separator(pos) && separator(pos - 1) {
+                let _ = unsafe { DeleteMenu(self.menu, pos as u32, MF_BYPOSITION) };
+            }
+        }
+    }
+
     pub fn verb(&self, id: u32) -> String {
         let mut b = [0u16; 64];
         let ok = unsafe { self.cm.GetCommandString(id as usize, GCS_VERBW, None, PSTR(b.as_mut_ptr().cast()), b.len() as u32) };
@@ -72,9 +90,11 @@ impl Native {
     }
 
     pub fn invoke(&self, id: u32, h: HWND, (x, y): (i32, i32)) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_SHIFT};
+        let held = |k, m| if crate::win::key_down(k) { m } else { 0 };
         let info = CMINVOKECOMMANDINFOEX {
             cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
-            fMask: CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE,
+            fMask: CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE | held(VK_SHIFT, CMIC_MASK_SHIFT_DOWN) | held(VK_CONTROL, CMIC_MASK_CONTROL_DOWN),
             hwnd: h,
             lpVerb: PCSTR(id as usize as *const u8),
             lpVerbW: windows::core::PCWSTR(id as usize as *const u16),

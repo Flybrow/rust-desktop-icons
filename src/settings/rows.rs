@@ -26,6 +26,7 @@ pub enum Act {
     Corners,
     Align,
     Browse,
+    Click,
     Home,
     Thumbs,
     List,

@@ -34,8 +34,13 @@ pub(super) fn check(h: HWND) {
         return;
     }
     let _ = unsafe { KillTimer(Some(h), PEEK) };
+    super::press::cancel(h);
+    let revealed = crate::app::with(|a| a.cfg.privacy.hover_paints()) == Some(true);
     let (shown, reach) = view(h, |v| {
         (v.inside, v.hold, v.bar_tab, v.labels) = (false, false, None, None);
+        if revealed {
+            v.frame = None;
+        }
         (std::mem::take(&mut v.reveal), std::mem::take(&mut v.reach))
     })
     .unwrap_or_default();

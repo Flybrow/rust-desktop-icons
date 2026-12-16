@@ -1,4 +1,4 @@
-use super::{arrange, bind, drop, fence_of, ghost, items, tabs};
+use super::{arrange, drop, fence_of, ghost, items, tabs};
 use crate::{
     app::{change, desk_icons, with},
     domain::{Tab, system::Sys},
@@ -16,7 +16,7 @@ fn place(list: &[Sys], tab: Option<u64>, shown: bool) {
             (None, false) => desk_icons::restore(s),
         }
     }
-    items::windows().into_iter().for_each(bind);
+    items::reload_all();
 }
 
 fn paths(list: &[Sys]) -> Vec<PathBuf> {

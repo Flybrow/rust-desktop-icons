@@ -1,7 +1,9 @@
 mod files;
 
 use crate::domain::{Config, Tab};
-pub use files::{busy, candidates, copy_new, evacuate, locked, move_into, move_named, put_new, rename_new, synced, unique, unique_by};
+pub use files::{
+    PART, busy, candidates, copy_new, evacuate, locked, move_into, move_named, put_new, rename_new, synced, unique, unique_by,
+};
 #[cfg(test)]
 use files::{inside, relocate};
 use std::{
@@ -146,6 +148,12 @@ pub fn filled_dirs() -> Vec<u64> {
     ids(true)
 }
 
+pub fn drop_parts(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let parts = dirs.iter().flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path());
+    let parts: Vec<PathBuf> = parts.filter(|p| name(p).ends_with(PART)).collect();
+    parts.into_iter().filter(|p| if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }.is_ok()).collect()
+}
+
 pub fn name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -177,3 +185,5 @@ pub fn remove_app_files() {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_paths;

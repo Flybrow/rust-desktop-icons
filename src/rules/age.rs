@@ -54,7 +54,7 @@ fn expire() {
     let Some(cfg) = with(|a| a.cfg.clone()) else { return };
     let keep = cfg.keep_on_desktop && keep::live();
     let (mut moved, mut errors) = (false, vec![]);
-    for (f, t, e) in cfg.expiring() {
+    for (f, t, e) in cfg.due() {
         let Some(tab) = cfg.tab(f, t) else { continue };
         let items: Vec<PathBuf> = if keep {
             tab.pins.iter().map(|p| p.path.clone()).collect()

@@ -9,7 +9,7 @@ use windows::{
         },
         UI::{
             Controls::{Dialogs::*, EM_LIMITTEXT, EM_SETSEL},
-            HiDpi::{GetDpiForSystem, GetDpiForWindow},
+            HiDpi::{GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow, MDT_EFFECTIVE_DPI},
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, GetKeyState, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent,
                 VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
@@ -160,6 +160,13 @@ pub fn stamp(seconds: bool) -> String {
 
 pub fn sys_scale(v: i32) -> i32 {
     v * unsafe { GetDpiForSystem() }.max(96) as i32 / 96
+}
+
+pub fn scale_at((x, y): (i32, i32), v: i32) -> i32 {
+    let m = unsafe { MonitorFromRect(&RECT { left: x, top: y, right: x + 1, bottom: y + 1 }, MONITOR_DEFAULTTONEAREST) };
+    let (mut dx, mut dy) = (0, 0);
+    let dpi = if unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) }.is_ok() { dx } else { unsafe { GetDpiForSystem() } };
+    v * dpi.max(96) as i32 / 96
 }
 
 pub fn register(class: PCWSTR, proc: WNDPROC) {

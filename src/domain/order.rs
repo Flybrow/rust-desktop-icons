@@ -59,9 +59,10 @@ pub fn arrange(items: &[Meta], (sort, desc): (Sort, bool), custom: &[String]) ->
 }
 
 pub fn reorder(current: &[String], moved: &[String], before: Option<&str>) -> Vec<String> {
-    let has = |list: &[String], n: &str| list.iter().any(|m| m.eq_ignore_ascii_case(n));
-    let mut rest: Vec<String> = current.iter().filter(|n| !has(moved, n)).cloned().collect();
-    let at = before.filter(|b| !has(moved, b)).and_then(|b| rest.iter().position(|n| n.eq_ignore_ascii_case(b))).unwrap_or(rest.len());
+    let gone: std::collections::HashSet<String> = moved.iter().map(|m| m.to_ascii_lowercase()).collect();
+    let has = |n: &str| gone.contains(&n.to_ascii_lowercase());
+    let mut rest: Vec<String> = current.iter().filter(|n| !has(n)).cloned().collect();
+    let at = before.filter(|b| !has(b)).and_then(|b| rest.iter().position(|n| n.eq_ignore_ascii_case(b))).unwrap_or(rest.len());
     rest.splice(at..at, moved.iter().cloned());
     rest
 }

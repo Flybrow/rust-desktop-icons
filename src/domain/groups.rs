@@ -31,6 +31,10 @@ impl Config {
         self.fences.iter().filter(|f| f.id != id && f.group == Some(g)).map(|f| f.id).collect()
     }
 
+    pub fn immovable(&self, id: u64) -> bool {
+        std::iter::once(id).chain(self.mates(id)).any(|m| self.fence(m).is_some_and(|f| f.locked))
+    }
+
     pub fn group_with(&mut self, a: u64, b: u64) {
         let (ga, gb) = (self.fence(a).and_then(|f| f.group), self.fence(b).and_then(|f| f.group));
         let used: Vec<u64> = self.fences.iter().filter_map(|f| f.group).collect();
@@ -86,5 +90,15 @@ mod tests {
         assert_eq!((c.mates(2), c.mates(1)), (vec![3], vec![]));
         c.ungroup(2);
         assert!(c.fences.iter().all(|f| f.group.is_none()));
+    }
+
+    #[test]
+    fn a_locked_fence_holds_its_whole_group_in_place() {
+        let fence = |id| Fence::new(id, "F", (0, 0, 100, 100), Look::default());
+        let mut c = Config { fences: (1..=3).map(fence).collect(), ..Config::default() };
+        c.fences[1].locked = true;
+        assert!(!c.immovable(1) && c.immovable(2));
+        c.group_with(1, 2);
+        assert!(c.immovable(1) && c.immovable(2) && !c.immovable(3));
     }
 }

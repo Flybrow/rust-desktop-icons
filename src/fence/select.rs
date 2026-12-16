@@ -1,5 +1,5 @@
 use super::{ghost, items, layout, render, system, view};
-use crate::{app::with, domain::system::Sys, i18n::T, keep, report, rules, shell, win::cursor_pos};
+use crate::{app::with, domain::pins::key, domain::system::Sys, i18n::T, keep, report, rules, shell, win::cursor_pos};
 use std::{collections::HashSet, path::PathBuf};
 use windows::Win32::{
     Foundation::*,
@@ -43,7 +43,7 @@ fn drag(h: HWND, paths: &[PathBuf], at: (i32, i32)) {
         paths.iter().filter_map(|p| p.file_name()).for_each(|n| rules::ignore(desk.join(n)));
     }
     let image = ghost::at(h, at);
-    let pinned = keep::on() && with(|a| paths.iter().any(|p| a.cfg.is_pinned(p))) == Some(true);
+    let pinned = keep::on() && with(|a| a.cfg.pin_keys()).is_some_and(|k| paths.iter().any(|p| k.contains(&key(p))));
     if shell::drag_out(h, paths, image, false, pinned) {
         let errors = keep::release(paths, cursor_pos());
         items::reload_all();
@@ -51,7 +51,8 @@ fn drag(h: HWND, paths: &[PathBuf], at: (i32, i32)) {
     }
 }
 
-pub(super) fn down(h: HWND, p: (i32, i32), ctrl: bool) {
+pub(super) fn down(h: HWND, p: (i32, i32), ctrl: bool, shift: bool) {
+    let fresh = super::press::begin(h);
     let Some(path) = items::item_at(h, p) else {
         let c = content(h, p);
         with(|a| {
@@ -69,13 +70,17 @@ pub(super) fn down(h: HWND, p: (i32, i32), ctrl: bool) {
         view(h, |v| v.selected.insert(path.clone()) || v.selected.remove(&path));
         return render(h);
     }
+    let press = super::press::of(h, &path, p, shift, fresh);
     let paths = focus(h, &path);
     let mut pt = POINT { x: p.0, y: p.1 };
     let _ = unsafe { ClientToScreen(h, &mut pt) };
-    if unsafe { DragDetect(h, pt) }.as_bool() {
-        drag(h, &paths, p);
-    } else {
-        replace(h, HashSet::from([path]));
+    match unsafe { DragDetect(h, pt) }.as_bool() {
+        true if press.locked => {}
+        true => drag(h, &paths, p),
+        false => {
+            replace(h, HashSet::from([path.clone()]));
+            super::press::released(h, path, press);
+        }
     }
 }
 

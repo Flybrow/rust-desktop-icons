@@ -52,6 +52,7 @@ pub const STAR: char = '\u{E735}';
 pub const BOLT: char = '\u{E945}';
 pub const REPAIR: char = '\u{E90F}';
 pub const FULL: char = '\u{E740}';
+pub const MOUSE: char = '\u{E962}';
 
 pub fn bitmap(font: HFONT, ch: char, px: i32, color: u32) -> Option<HBITMAP> {
     let mut f = Frame::new(px, px)?;

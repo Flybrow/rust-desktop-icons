@@ -6,6 +6,9 @@ use windows::Win32::{
 };
 
 pub fn recover() {
+    for p in store::drop_parts(&store::tab_dirs().unwrap_or_default()) {
+        report::log(&format!("interrupted copy removed: {}", p.display()));
+    }
     let dirs = store::filled_dirs();
     let w = work_area_at((0, 0));
     let at = (w.left + sys_scale(40), w.top + sys_scale(40));
@@ -43,7 +46,7 @@ fn create(portal: Option<std::path::PathBuf>, note: bool) {
     crate::visibility::end_peek();
     crate::visibility::reveal();
     let (px, py) = cursor_pos();
-    let (s, w) = (sys_scale, work_area_at((px, py)));
+    let (s, w) = (|v| scale_at((px, py), v), work_area_at((px, py)));
     let (fw, fh) = (s(360), s(240));
     let x = (px - fw / 2).clamp(w.left, (w.right - fw).max(w.left));
     let y = (py - fh / 2).clamp(w.top, (w.bottom - fh).max(w.top));
@@ -93,8 +96,12 @@ fn open(f: &Fence) -> Vec<String> {
 }
 
 pub fn rebuild() {
-    crate::visibility::end_peek();
     crate::visibility::reveal();
+    reopen();
+}
+
+pub fn reopen() {
+    crate::visibility::end_peek();
     crate::fence::save_notes();
     let Some((old, fences)) = with(|a| (std::mem::take(&mut a.views), a.cfg.fences.clone())) else {
         return;
@@ -105,5 +112,6 @@ pub fn rebuild() {
     let errors: Vec<String> = fences.iter().flat_map(open).collect();
     crate::fence::bind_owner();
     crate::visibility::desks::sync();
+    crate::visibility::rehide();
     report::failures(T::ErrSave, &errors);
 }

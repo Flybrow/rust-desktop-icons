@@ -24,7 +24,7 @@ pub use dnd::{DragImage, drag_out, drop_target};
 pub use icons::draw_icon;
 pub use link::{folder_target, link_info, link_into};
 pub use ops::{delete, transfer, transfer_to};
-pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, games, light_theme, machine, set_desktop_verbs};
+pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine, set_desktop_verbs};
 use std::path::{Path, PathBuf};
 pub use watch::{Watch, notify_moved};
 use windows::{
@@ -40,6 +40,13 @@ use windows::{
     },
     core::*,
 };
+
+pub fn single_click() -> bool {
+    let mut s = SHELLFLAGSTATE::default();
+    unsafe { SHGetSettings(&mut s, SSF_DOUBLECLICKINWEBVIEW.0) };
+    let bits = s._bitfield;
+    bits & 0x20 == 0
+}
 
 pub fn locale() -> &'static str {
     static LOCALE: std::sync::OnceLock<String> = std::sync::OnceLock::new();

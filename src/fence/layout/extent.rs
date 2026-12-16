@@ -41,13 +41,13 @@ pub(super) fn fit(h: HWND, f: &Fence, max: i32) -> i32 {
         (false, false) => f.h,
         (false, true) => {
             let chrome = chrome(h, false) + super::super::modes::head(h);
-            rows_fit(h, f.w, chrome, (scale(h, Fence::MIN.1), max))
+            rows_fit(h, (f.w, f.w), chrome, (scale(h, Fence::MIN.1), max))
         }
     }
 }
 
-fn rows_fit(h: HWND, w: i32, chrome: i32, range: (i32, i32)) -> i32 {
-    if let Some(n) = super::super::note::height(h, w) {
+fn rows_fit(h: HWND, (window, w): (i32, i32), chrome: i32, range: (i32, i32)) -> i32 {
+    if let Some(n) = super::super::note::height(h, window) {
         return (n + chrome).min(range.1).max(range.0);
     }
     let (n, m) = (view(h, |v| v.items.len()).unwrap_or(0), metrics(h));
@@ -61,7 +61,7 @@ pub(super) fn length(h: HWND, f: &Fence) -> i32 {
     }
     let open = Geo { side: Side::Left, size: (f.w, f.h), bar: bar(h), gap: scale(h, GAP), head: 0, over: borderless(h) };
     let work = work_area(&RECT { left: f.x, top: f.y, right: f.x + bar(h), bottom: f.y + f.h });
-    let fit = rows_fit(h, open.grid_w(), 0, (scale(h, Fence::MIN.0), work.bottom - f.y - scale(h, MARGIN)));
+    let fit = rows_fit(h, (f.w, open.grid_w()), 0, (scale(h, Fence::MIN.0), work.bottom - f.y - scale(h, MARGIN)));
     floored(h, f, fit, |v| v.inside, |v| &mut v.reach)
 }
 

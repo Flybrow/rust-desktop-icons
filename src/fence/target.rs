@@ -116,7 +116,8 @@ impl IDropTarget_Impl for Target_Impl {
         self.usable.set(false);
         *self.data.borrow_mut() = data.as_ref().map(|d| {
             let files = shell::files(d);
-            let ours = |p: &PathBuf| store::in_fences(p) || with(|a| a.cfg.is_pinned(p)) == Some(true);
+            let pins = with(|a| a.cfg.pin_keys()).unwrap_or_default();
+            let ours = |p: &PathBuf| store::in_fences(p) || pins.contains(&crate::domain::pins::key(p));
             let internal = !files.is_empty() && files.iter().all(ours);
             let sys = with(|a| !a.sys_drag.is_empty()) == Some(true) || !shell::system::in_data(d).is_empty();
             self.usable.set(!files.is_empty() || sys);

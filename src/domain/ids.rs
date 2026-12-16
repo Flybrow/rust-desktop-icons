@@ -33,9 +33,11 @@ impl Config {
     }
 
     pub fn remove_tab(&mut self, fence: u64, tab: u64) {
-        if let Some(f) = self.fences.iter_mut().find(|f| f.id == fence && f.tabs.len() > 1) {
-            f.tabs.retain(|t| t.id != tab);
-            f.tab = f.tab.min(f.tabs.len() - 1);
+        if let Some(f) = self.fences.iter_mut().find(|f| f.id == fence && f.tabs.len() > 1)
+            && let Some(i) = f.tabs.iter().position(|t| t.id == tab)
+        {
+            f.tabs.remove(i);
+            f.tab = if i < f.tab { f.tab - 1 } else { f.tab }.min(f.tabs.len() - 1);
         }
         self.sanitize_rules();
     }
@@ -46,16 +48,21 @@ impl Config {
 
     pub(super) fn sanitize_ids(&mut self) {
         let mut kept = HashSet::new();
-        for f in &mut self.fences {
-            f.tabs.retain_mut(|t| {
-                let unique = t.id > 0 && kept.insert(t.id);
-                if !unique {
-                    t.id = 0;
-                }
-                unique || !t.files()
-            });
-            f.tabs.truncate(TABS);
+        for files in [true, false] {
+            for f in &mut self.fences {
+                f.tabs.retain_mut(|t| {
+                    if t.files() != files {
+                        return true;
+                    }
+                    let unique = t.id > 0 && kept.insert(t.id);
+                    if !unique {
+                        t.id = 0;
+                    }
+                    unique || !files
+                });
+            }
         }
+        self.fences.iter_mut().for_each(|f| f.tabs.truncate(TABS));
         let mut ids = self.ids(&kept.iter().copied().collect::<Vec<_>>());
         for f in &mut self.fences {
             f.tabs.iter_mut().filter(|t| t.id == 0).for_each(|t| t.id = ids.take());
@@ -117,6 +124,35 @@ mod tests {
         let tabs = &c.fences[1].tabs;
         assert_eq!(tabs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Note", "Portal"]);
         assert!(tabs.iter().all(|t| t.id > 3) && tabs[0].id != tabs[1].id && tabs[0].note.as_deref() == Some("milk"));
+    }
+
+    #[test]
+    fn a_files_tab_keeps_its_id_over_an_earlier_note_and_its_folder_is_never_orphaned() {
+        let mut c = Config { fences: vec![fence(1, &[(2, "Note")]), fence(3, &[(2, "Files")])], ..Config::default() };
+        c.fences[0].tabs[0].note = Some("milk".into());
+        c.sanitize_ids();
+        assert_eq!((c.fences[1].tabs[0].title.as_str(), c.fences[1].tabs[0].id), ("Files", 2));
+        assert!(c.fences[0].tabs[0].id != 2 && c.fences[0].tabs[0].note.as_deref() == Some("milk"));
+        let mut n = Config { fences: vec![fence(1, &[(2, "Note")])], ..Config::default() };
+        n.fences[0].tabs[0].note = Some("x".into());
+        assert_eq!(n.orphans(&[2]), [2]);
+        n.recover(&[2], "R", (0, 0));
+        let ids: Vec<u64> = n.fences.iter().flat_map(|f| &f.tabs).map(|t| t.id).collect();
+        assert_eq!((ids.len(), ids.iter().collect::<HashSet<_>>().len(), n.fences[1].tabs[0].id), (2, 2, 2));
+    }
+
+    #[test]
+    fn removing_a_tab_before_the_active_one_keeps_the_same_tab_active() {
+        let mut c = Config { fences: vec![fence(1, &[(1, "A"), (2, "B"), (3, "C")])], ..Config::default() };
+        c.fences[0].tab = 1;
+        c.remove_tab(1, 1);
+        assert_eq!(c.fences[0].active().id, 2);
+        c.remove_tab(1, 3);
+        assert_eq!(c.fences[0].active().id, 2);
+        c.fences[0].tabs.push(Tab { id: 4, ..Tab::default() });
+        c.fences[0].tab = 0;
+        c.remove_tab(1, 4);
+        assert_eq!((c.fences[0].tab, c.fences[0].active().id), (0, 2));
     }
 
     fn fence(id: u64, tabs: &[(u64, &str)]) -> Fence {

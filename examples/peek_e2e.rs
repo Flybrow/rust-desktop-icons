@@ -101,6 +101,8 @@ fn main() {
             double_click(p);
             check(wait(3, || fences(pid).is_empty()), "double-click on the empty desktop hides the fences");
             check(!unsafe { IsWindowVisible(lv) }.as_bool(), "double-click on the empty desktop hides the icons");
+            support::explorer_restarted(pid);
+            check(fences(pid).is_empty() && !unsafe { IsWindowVisible(lv) }.as_bool(), "an Explorer restart keeps everything hidden");
             thread::sleep(Duration::from_millis(600));
             double_click(p);
             check(wait(3, || fences(pid).len() == 2), "a second double-click shows the fences again");
