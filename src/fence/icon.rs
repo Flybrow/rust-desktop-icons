@@ -8,7 +8,7 @@ use windows::Win32::Foundation::HWND;
 
 fn start(p: &Path) -> Option<(PathBuf, i32)> {
     let own = with(|a| a.cfg.face(p).map(|f| (f.file.clone(), f.index))).flatten();
-    own.or_else(|| shell::link_info(p).and_then(|(target, _)| Some((PathBuf::from(target), 0)).filter(|(t, _)| t.is_file())))
+    own.or_else(|| Some((shell::located(p), 0)).filter(|(t, _)| t.is_file() && t != p))
 }
 
 pub(super) fn change_to(p: &Path, icon: Option<(PathBuf, i32)>) {

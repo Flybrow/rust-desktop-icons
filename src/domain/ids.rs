@@ -42,8 +42,8 @@ impl Config {
         self.sanitize_rules();
     }
 
-    pub fn next_id(&self) -> u64 {
-        self.ids(&[]).take()
+    pub fn next_id(&self, taken: &[u64]) -> u64 {
+        self.ids(taken).take()
     }
 
     pub(super) fn sanitize_ids(&mut self) {
@@ -97,7 +97,7 @@ mod tests {
         c.remove_tab(1, 6);
         assert_eq!((c.fences[0].tabs.len(), c.name_rules.len()), (2, 1));
         c.remove_fence(2);
-        assert_eq!((c.name_rules.len(), c.fences[0].tabs[1].expire, c.next_id()), (0, None, 6));
+        assert_eq!((c.name_rules.len(), c.fences[0].tabs[1].expire, c.next_id(&[])), (0, None, 6));
         c.remove_tab(1, 1);
         c.remove_tab(1, 5);
         assert_eq!(c.fences[0].tabs.len(), 1);
@@ -111,7 +111,7 @@ mod tests {
             layout: crate::domain::layouts::Layout { screens: vec![], fences: vec![(9, [0, 0, 10, 10])] },
         });
         c.layouts.push(crate::domain::layouts::Layout { screens: vec![], fences: vec![(12, [0, 0, 10, 10])] });
-        assert_eq!(c.next_id(), 13);
+        assert_eq!(c.next_id(&[]), 13);
     }
 
     #[test]
@@ -178,13 +178,13 @@ mod tests {
     #[test]
     fn huge_ids_never_wrap_to_zero() {
         let c = Config { fences: vec![fence(u64::MAX, &[(u64::MAX - 1, "")]), fence(1, &[(1, "")])], ..Config::default() };
-        assert_eq!(c.next_id(), 2);
+        assert_eq!(c.next_id(&[]), 2);
         let mut ids = c.ids(&[2, 3]);
         assert_eq!((ids.take(), ids.take()), (4, 5));
         let c = Config { fences: vec![fence(u64::MAX, &[(u64::MAX, ""), (u64::MAX, "")]), fence(9, &[(u64::MAX, "")])], ..c };
         let c = c.sanitized();
         assert_eq!(tabs(&c), vec![(u64::MAX, vec![u64::MAX]), (9, vec![9])]);
-        assert_eq!(Config::default().next_id(), 1);
+        assert_eq!(Config::default().next_id(&[]), 1);
     }
 
     #[test]
@@ -193,7 +193,7 @@ mod tests {
         let c = Config { fences: vec![fence(1, &many), Fence::new(100, "B", (0, 0, 300, 200), Look::default())], ..Config::default() };
         let c = c.sanitized();
         assert_eq!((c.fences[0].tabs.len(), c.fences[1].tabs.len()), (TABS, 1));
-        assert_eq!(c.next_id(), 101);
+        assert_eq!(c.next_id(&[]), 101);
     }
 
     #[test]
@@ -202,5 +202,13 @@ mod tests {
         c.fences[0].tab = 2;
         c.remove_tab(1, 3);
         assert_eq!(c.fences[0].tab, 1);
+    }
+
+    #[test]
+    fn a_folder_left_on_disk_is_never_reused() {
+        let mut c = Config { fences: vec![fence(1, &[(1, "A")])], ..Config::default() };
+        assert_eq!((c.next_id(&[]), c.next_id(&[2, 3])), (2, 4), "fences/2 and fences/3 still hold files");
+        let d = c.duplicate(1, [0, 0, 1000, 800], 10, &[2, 3]).unwrap();
+        assert!(d.id > 3 && d.tabs.iter().all(|t| t.id > 3));
     }
 }

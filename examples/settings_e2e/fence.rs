@@ -50,6 +50,17 @@ pub fn fence(u: &mut Ui) {
     let moved = u.until(|c| f(c, 1, "locked") == true);
     u.row("Lock position");
     u.check(moved && u.until(|c| f(c, 1, "locked") == false), "Lock position toggles for this fence only");
+    let global = u.cfg()["look"]["corner"].clone();
+    u.entry(1);
+    u.row("Corners");
+    let listed = poll(6, || windows(u.pid, "RustDesktopIcons.Drop").first().copied()).is_some();
+    chord(&SETTINGS);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    u.pick(&["Square"]);
+    u.check(
+        listed && u.until(|c| f(c, 1, "corner") == "Square") && u.cfg()["look"]["corner"] == global,
+        "the Settings shortcut pressed while a list is open does not move the choice to every fence",
+    );
     chord(&SETTINGS);
     std::thread::sleep(std::time::Duration::from_millis(800));
     u.page(1);

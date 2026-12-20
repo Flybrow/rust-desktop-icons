@@ -53,7 +53,7 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
         };
         add(a, Entry::Open, g::OPEN);
         add(a, Entry::OpenWith, g::OPEN_WITH);
-        for (i, c) in s.pins.iter().enumerate() {
+        for (i, c) in s.pins.iter().enumerate().filter(|(_, c)| c.usable(locked)) {
             item(m, PIN + i, c.label(), false);
         }
         add(a, Entry::Location, g::FOLDER);
@@ -64,7 +64,7 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
         add(a, Entry::Delete, g::DELETE);
         let moving = fits(Entry::MoveTo);
         if moving {
-            a.sub(m, T::MoveTo, sub, g::FOLDER);
+            a.sub(m, T::MoveTo, sub.get(), g::FOLDER);
         }
         separator(m);
         add(a, Entry::Icon, g::IMAGE);
@@ -82,11 +82,11 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
     .flatten() else {
         return;
     };
-    if !moving {
-        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyMenu(sub) };
+    if moving {
+        sub.keep();
     }
     tidy(m);
-    let id = popup(host::for_menu(h), m, rtl);
+    let id = crate::layered::menu::track(host::for_menu(h), m, cursor_pos(), rtl);
     let first = || paths.first().cloned();
     match id {
         0 => {}

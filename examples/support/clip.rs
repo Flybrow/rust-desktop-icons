@@ -4,7 +4,7 @@ use windows::Win32::{
     System::{
         DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData},
         Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
-        Ole::CF_HDROP,
+        Ole::{CF_HDROP, CF_UNICODETEXT},
     },
     UI::Shell::{DROPFILES, DragQueryFileW, HDROP},
 };
@@ -48,6 +48,25 @@ pub fn clear() {
             let _ = CloseClipboard();
         }
     }
+}
+
+pub fn text() -> String {
+    if !open() {
+        return String::new();
+    }
+    let mut out = String::new();
+    unsafe {
+        if let Ok(h) = GetClipboardData(CF_UNICODETEXT.0 as u32) {
+            let p = GlobalLock(HGLOBAL(h.0)) as *const u16;
+            if !p.is_null() {
+                let n = (0..).take_while(|&i| *p.add(i) != 0).count();
+                out = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+                let _ = GlobalUnlock(HGLOBAL(h.0));
+            }
+        }
+        let _ = CloseClipboard();
+    }
+    out
 }
 
 pub fn names() -> Vec<String> {

@@ -9,6 +9,7 @@ mod i18n;
 mod keep;
 mod layered;
 mod mail;
+mod message;
 mod perf;
 mod prefs;
 mod prompt;

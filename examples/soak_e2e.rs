@@ -68,7 +68,18 @@ fn main() {
         pause(400);
         tray(pid, WM_LBUTTONDBLCLK);
         if wait(3, || !windows(pid, "RustDesktopIcons.Settings").is_empty()) {
+            let h = windows(pid, "RustDesktopIcons.Settings")[0];
+            pause(500);
+            if support::settings::row(h, &data, "Language", false) && wait(3, || !windows(pid, "RustDesktopIcons.Drop").is_empty()) {
+                chord(&[VK_ESCAPE]);
+            }
             windows(pid, "RustDesktopIcons.Settings").into_iter().for_each(support::close);
+        }
+        pause(400);
+        right_click((x0 + 300, y0 + 12));
+        if menu::open() && menu::pick(&["Layout"]) {
+            pause(300);
+            menu::close();
         }
         pause(500);
         let n = fences(pid).len();

@@ -27,7 +27,7 @@ mod zorder;
 
 pub use dialogs::*;
 pub use menus::*;
-pub use token::{elevated, user_sid};
+pub use token::{elevated, elevated_pid, user_sid};
 pub use zorder::keep_bottom;
 
 pub fn wide(s: &str) -> Vec<u16> {

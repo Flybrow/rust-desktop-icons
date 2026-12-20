@@ -71,6 +71,7 @@ pub fn reveal() {
 
 fn hide() {
     end_peek();
+    crate::fence::commit_edits();
     HIDDEN.store(true, SeqCst);
     show_all(false);
 }

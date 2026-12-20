@@ -196,7 +196,10 @@ fn perform(h: HWND, act: rows::Act) {
                 change(|c| c.screen_adapt = m);
             }
         }
-        AutoSort => change(|c| c.auto_sort ^= true),
+        AutoSort => {
+            change(|c| c.auto_sort ^= true);
+            rules::warn_blind();
+        }
         Rule(fence, tab) => rule(h, fence, tab),
         SortNow => rules::run(false, true),
         NameRule(i) => super::rules::name(h, i),

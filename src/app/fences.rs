@@ -59,7 +59,7 @@ fn create(portal: Option<std::path::PathBuf>, note: bool) {
     let Some(f) = super::edit(|a| {
         let name = a.t(if note { T::Note } else { T::Fence }).to_string();
         let title = portal.as_ref().and_then(|p| p.file_name()).map_or(name, |n| n.to_string_lossy().into_owned());
-        let mut f = Fence::new(a.cfg.next_id(), &title, (x, y, fw, fh), a.cfg.look.clone());
+        let mut f = Fence::new(a.cfg.next_id(&crate::store::dir_ids()), &title, (x, y, fw, fh), a.cfg.look.clone());
         f.tabs[0].portal = portal.clone();
         if note {
             f.tabs[0] = crate::domain::Tab::note(f.tabs[0].id, &title);
@@ -76,10 +76,11 @@ fn create(portal: Option<std::path::PathBuf>, note: bool) {
 }
 
 pub fn duplicate(id: u64) {
+    crate::visibility::end_peek();
     let Some(f) = super::edit(|a| {
         let src = a.cfg.fence(id)?;
         let r = work_area(&RECT { left: src.x, top: src.y, right: src.x + src.w, bottom: src.y + src.h });
-        a.cfg.duplicate(id, [r.left, r.top, r.right - r.left, r.bottom - r.top], sys_scale(16))
+        a.cfg.duplicate(id, [r.left, r.top, r.right - r.left, r.bottom - r.top], sys_scale(16), &crate::store::dir_ids())
     })
     .flatten() else {
         return;

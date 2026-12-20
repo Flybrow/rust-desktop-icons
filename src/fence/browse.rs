@@ -23,7 +23,7 @@ pub(super) fn open(h: HWND, p: &Path, ctrl: bool) {
     if super::loader::gap(p) {
         return;
     }
-    match folder(p).filter(|_| !ctrl && read(h, |f| f.look.browse) == Some(true)) {
+    match (!ctrl && read(h, |f| f.look.browse) == Some(true)).then(|| folder(p)).flatten() {
         Some(dir) => enter(h, &dir),
         None => {
             shell::open(p);

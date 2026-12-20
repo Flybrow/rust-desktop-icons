@@ -39,9 +39,8 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), more: bool) {
         native.drop_verbs(locked_verb);
     }
     let (sub, mut targets) = moveto::submenu(h);
-    match with(|a| a.t(T::MoveTo)).filter(|_| !locked) {
-        Some(label) => native.prepend(label, sub),
-        None => _ = unsafe { DestroyMenu(sub) },
+    if let Some(label) = with(|a| a.t(T::MoveTo)).filter(|_| !locked) {
+        native.prepend(label, sub.keep());
     }
     let folder = paths.first().filter(|_| paths.len() == 1).and_then(|p| super::browse::folder(p));
     if let Some(label) = with(|a| a.t(T::OpenInFence)).filter(|_| folder.is_some()) {

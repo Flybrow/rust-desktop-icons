@@ -86,7 +86,7 @@ fn look(t: &mut Run, main: HWND) {
         "Customize… changes the icon size of this fence only",
     );
     t.check(saved(&t.data)["fences"][1]["icon"] != 64, "another fence is not changed");
-    let reset = set(t, ("Fences#2", "Reset to default"), None);
+    let reset = set(t, ("Fences", "Reset to default"), None);
     t.check(
         reset && t.until(|_| t.fence(1)["custom"] == json!([])),
         "Customize… → Reset to default makes the fence follow the settings again",

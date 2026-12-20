@@ -15,7 +15,7 @@ use crate::{
 pub use cloud::offer as offer_cloud;
 pub use inject::reply;
 pub use keeper::{SOON, TICK, apply, restore, shutdown, soon, tick};
-pub use migrate::{WM_KEEP, drain, finish, sync};
+pub use migrate::{WM_KEEP, drain, finish, resume, sync};
 pub use place::{paste, place, release};
 use std::{cell::RefCell, path::PathBuf};
 
@@ -43,7 +43,11 @@ pub fn toggle() {
 
 fn listing() -> Option<Listing> {
     shell::desktop()?;
-    let entries = shell::listed(&shell::desktops()).ok()?.into_iter().map(|p| {
+    let (found, failed) = shell::listed(&shell::desktops()).ok()?;
+    if !failed.is_empty() {
+        return None;
+    }
+    let entries = found.into_iter().map(|p| {
         let id = shell::file_id(&p);
         (p, id)
     });

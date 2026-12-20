@@ -1,4 +1,4 @@
-use super::{Config, Tab, ids::Ids, system::Sys};
+use super::{Config, Tab, ids::Ids, pins::Pin, system::Sys};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -46,7 +46,9 @@ impl Config {
     pub fn import(&self, other: Config, foreign: bool, dirs: &[u64]) -> Imported {
         let other =
             Config { autostart: self.autostart, auto_update: self.auto_update, theme: self.theme, layouts: self.layouts.clone(), ..other };
-        let other = if foreign { other.sanitized().renumbered(self.ids(dirs)) } else { other };
+        let mut other = if foreign { other.sanitized().renumbered(self.ids(dirs)) } else { other };
+        let mine: HashMap<u64, Vec<Pin>> = self.fences.iter().flat_map(|f| &f.tabs).map(|t| (t.id, t.pins.clone())).collect();
+        other.fences.iter_mut().flat_map(|f| &mut f.tabs).for_each(|t| t.pins = mine.get(&t.id).cloned().unwrap_or_default());
         let mut i = self.replace(other);
         if foreign {
             (i.orphans, i.foreign) = (vec![], true);
@@ -82,16 +84,19 @@ impl Config {
     }
 
     fn replace(&self, other: Config) -> Imported {
-        let cfg = Config {
+        let mut cfg = Config {
             version: self.version.clone(),
             keep_on_desktop: self.keep_on_desktop,
             cloud_asked: self.cloud_asked,
             desk_flags: self.desk_flags,
             desk_icons: self.desk_icons.clone(),
-            screens: self.screens.clone(),
             ..other
         }
         .sanitized();
+        if cfg.screens.is_empty() {
+            cfg.screens = self.screens.clone();
+        }
+        cfg.adapt(&self.screens);
         let kept: HashSet<u64> = cfg.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.files()).map(|t| t.id).collect();
         let orphans = self.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.files() && !kept.contains(&t.id)).cloned().collect();
         let placed = cfg.placed();
@@ -159,6 +164,33 @@ mod tests {
         assert!(f.tabs[0].pins.is_empty() && i.cfg.faces.is_empty(), "another PC's pinned files and icons are not this PC's");
         let same = mine.import(Config::parse(&bytes).unwrap(), false, &[5, 6]);
         assert!(!same.foreign && same.cfg.fences[0].id == 1 && same.orphans.is_empty());
+    }
+
+    #[test]
+    fn an_import_keeps_this_pcs_pins() {
+        let mut mine = Config { fences: vec![Fence::new(1, "A", (0, 0, 300, 200), Look::default())], ..Config::default() };
+        let mut theirs = mine.clone();
+        theirs.pin(1, 1, vec![Pin { path: r"C:\U\Desktop\a.pdf".into(), id: 3 }]);
+        assert!(mine.import(theirs.clone(), false, &[]).cfg.pinned().is_empty(), "an old export never pins a file of this desktop");
+        mine.pin(1, 1, vec![Pin { path: r"C:\U\Desktop\b.pdf".into(), id: 4 }]);
+        let i = mine.import(Config { fences: theirs.fences.clone(), ..Config::default() }, false, &[]);
+        assert_eq!(i.cfg.pinned(), mine.pinned(), "files kept on this desktop stay in their fence");
+    }
+
+    #[test]
+    fn undo_after_a_screen_change_keeps_the_fences_on_the_screens() {
+        use crate::domain::screens::{Adapt, Screen};
+        let two = [
+            Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040] },
+            Screen { full: [1920, 0, 3840, 1080], work: [1920, 0, 3840, 1040] },
+        ];
+        let fences = vec![Fence::new(1, "Far", (2500, 100, 300, 200), Look::default())];
+        let mut c = Config { screens: two.to_vec(), screen_adapt: Adapt::Scale, fences, ..Config::default() };
+        let before = c.clone();
+        c.adapt(&two[..1]);
+        let back = c.rewind(before).cfg;
+        assert!(!back.stranded(&c.screens), "the restored fence is scaled to the screens of now");
+        assert_eq!(back.screens, c.screens);
     }
 
     #[test]

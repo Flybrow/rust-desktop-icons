@@ -7,6 +7,7 @@ use crate::{
 };
 use rdi_hook::{
     exit::{Watch, watch},
+    heard,
     map::Map,
     post,
     shared::*,
@@ -60,6 +61,7 @@ struct State {
 }
 
 thread_local! {
+    static SAID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
@@ -134,7 +136,8 @@ impl State {
 
     fn push(&mut self, view: HWND, keys: Vec<String>) -> Push {
         let now = now_ms() as u64;
-        match self.flight.next(&keys, self.map.get(PASSES), self.map.get(STAGE) == DONE, now) {
+        let passes = self.flight.before().map_or(self.map.get(ASK), |b| heard(&self.map, b));
+        match self.flight.next(&keys, passes, self.map.get(STAGE) == DONE, now) {
             Next::Wait => Push::Pending,
             Next::Done => Push::Done(self.fit),
             Next::Failed => Push::Failed,
@@ -152,11 +155,22 @@ pub fn same_view() -> bool {
     STATE.with_borrow(|s| s.as_ref().and_then(|s| s.hook.as_ref()).is_some_and(|h| h.view == view.0 as isize))
 }
 
+fn hookable(elevated: bool, explorer_elevated: bool, forced_off: bool) -> bool {
+    !forced_off && (!elevated || explorer_elevated)
+}
+
 pub fn push(paths: &[PathBuf]) -> Push {
-    if cfg!(debug_assertions) && std::env::var_os("RDI_NO_HOOK").is_some() {
+    let off = cfg!(debug_assertions) && std::env::var_os("RDI_NO_HOOK").is_some();
+    let Some(view) = defview() else { return Push::Absent };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(view, Some(&mut pid)) };
+    let explorer = !crate::win::elevated() || crate::win::elevated_pid(pid).unwrap_or(false);
+    if !hookable(crate::win::elevated(), explorer, off) {
+        if !off && !SAID.replace(true) {
+            report::log("running as administrator while Explorer is not: Explorer cannot reach the hook, pinned icons are stacked instead");
+        }
         return Push::Failed;
     }
-    let Some(view) = defview() else { return Push::Absent };
     let Some(mut s) = session(view) else { return Push::Failed };
     let r = s.push(view, paths.iter().map(|p| key(&p.to_string_lossy())).collect());
     STATE.set(Some(s));
@@ -168,7 +182,7 @@ pub fn stop() -> bool {
     let Some(view) = s.hook.as_ref().map(|h| HWND(h.view as _)).filter(|v| unsafe { IsWindow(Some(*v)) }.as_bool()) else { return true };
     let now = now_ms() as u64;
     match s.clearing {
-        Some((before, _, _)) if s.map.get(PASSES) != before => return true,
+        Some((before, _, _)) if heard(&s.map, before) != before => return true,
         Some((_, at, _)) if now < at + WAIT_MS => {}
         Some((_, _, tries)) if tries >= GIVE_UP => {
             report::log("desktop hook never answered while showing the pinned items again, unhooked");
@@ -189,4 +203,15 @@ pub fn stop() -> bool {
     }
     STATE.set(Some(s));
     false
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_elevated_app_does_not_wait_for_a_hook_explorer_cannot_reach() {
+        assert!(super::hookable(false, false, false));
+        assert!(!super::hookable(true, false, false), "an elevated section is closed to a medium-integrity Explorer");
+        assert!(super::hookable(true, true, false), "an elevated Explorer (UAC off) reaches it");
+        assert!(!super::hookable(false, false, true));
+    }
 }

@@ -147,14 +147,14 @@ impl Config {
         self.fences.iter_mut().filter(|f| f.id == 0).for_each(|f| f.id = ids.take());
         self.sanitize_ids();
         self.sanitize_places();
+        self.sanitize_notes();
         let mut seen = HashSet::new();
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {
-            if std::mem::take(&mut t.recycle) {
+            if std::mem::take(&mut t.recycle) && t.note.is_none() {
                 t.system.insert(0, Sys::RecycleBin);
             }
             t.system.retain(|s| seen.insert(*s));
         }
-        self.sanitize_notes();
         self.sanitize_rules();
         self.look = self.look.sanitized();
         self.short = std::mem::take(&mut self.short).sanitized();
@@ -195,8 +195,8 @@ mod tests {
         let f = &c.fences[0];
         assert_eq!((f.w, f.look.alpha, f.look.color, f.active().title.as_str()), (Fence::MIN.0, crate::domain::Look::MIN, 0x12_3456, "ab"));
         assert_eq!((f.active().id, f.title.as_str()), (3, ""));
-        assert_eq!(c.next_id(), 6);
-        assert_eq!(Config::default().next_id(), 1);
+        assert_eq!(c.next_id(&[]), 6);
+        assert_eq!(Config::default().next_id(&[]), 1);
     }
 
     #[test]
@@ -239,6 +239,6 @@ mod tests {
         c.auto_sort = false;
         c.toggle_rule(1, 5, Kind::Music);
         assert!(!c.auto_sort && !c.tab(1, 5).unwrap().kinds.contains(&Kind::Music));
-        assert_eq!(c.next_id(), 7);
+        assert_eq!(c.next_id(&[]), 7);
     }
 }

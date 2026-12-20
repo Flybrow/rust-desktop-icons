@@ -109,6 +109,16 @@ mod tests {
     }
 
     #[test]
+    fn an_older_hook_never_opens_a_map_of_another_layout() {
+        assert!(name(7).contains(&format!(".{HEAD}.")), "the layout size is part of the name");
+        let _a = Map::create(u32::MAX - 8).unwrap();
+        let old = windows::core::HSTRING::from(format!("Local\\RustDesktopIcons.Hide.{}", u32::MAX - 8));
+        let found =
+            unsafe { windows::Win32::System::Memory::OpenFileMappingW(windows::Win32::System::Memory::FILE_MAP_READ.0, false, &old) };
+        assert!(found.is_err(), "the name an older hook opens does not exist");
+    }
+
+    #[test]
     fn a_list_being_written_is_never_read() {
         let a = Map::create(u32::MAX - 4).unwrap();
         a.write(&["x"]);

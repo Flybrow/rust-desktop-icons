@@ -37,8 +37,7 @@ pub fn open_with(h: HWND, p: &Path) -> bool {
 }
 
 pub fn locate(p: &Path) -> bool {
-    let target = super::link::link_target(p).map(PathBuf::from).filter(|t| t.exists()).unwrap_or_else(|| p.to_path_buf());
-    let w = wide_path(&target);
+    let w = wide_path(&super::link::located(p));
     unsafe {
         let pidl = ILCreateFromPathW(PCWSTR(w.as_ptr()));
         if pidl.is_null() {

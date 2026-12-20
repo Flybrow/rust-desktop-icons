@@ -31,6 +31,15 @@ thread_local! {
     static COVER: Cell<Option<RECT>> = const { Cell::new(None) };
     static REVEAL: RefCell<Option<Reveal>> = const { RefCell::new(None) };
     static DONE: Cell<Option<u64>> = const { Cell::new(None) };
+    static STACKED: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+fn stacked_now() -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    pins()?.hash(&mut h);
+    crate::fence::footprints().iter().for_each(|r| (r.left, r.top, r.right, r.bottom).hash(&mut h));
+    Some(h.finish())
 }
 
 fn pins() -> Option<u64> {
@@ -45,6 +54,10 @@ fn pins() -> Option<u64> {
 
 pub fn tick() {
     if DONE.get().is_some() && DONE.get() == pins() && super::inject::same_view() {
+        return;
+    }
+    let watched = HOOK.get().0 != 0 && listview().is_some_and(|l| l.0 as isize == HOOK.get().1);
+    if watched && STACKED.get().is_some() && STACKED.get() == stacked_now() {
         return;
     }
     apply();
@@ -116,6 +129,7 @@ fn let_go() {
 pub fn apply() {
     crate::perf::mark("keep.apply", 0, 0.);
     DONE.set(None);
+    STACKED.set(None);
     timer(SOON, None);
     QUEUED.set(false);
     if buttons_down() {
@@ -153,6 +167,8 @@ pub fn apply() {
             super::cover::show(old.map_or(r, |o| union(o, r)));
             if old.is_some() {
                 timer(SOON, Some(RETRY_MS));
+            } else {
+                STACKED.set(stacked_now());
             }
         }
         None => {

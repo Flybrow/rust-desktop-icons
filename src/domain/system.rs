@@ -67,6 +67,10 @@ impl Config {
         self.desk_icons.iter().position(|(x, _)| *x == s).map(|i| self.desk_icons.remove(i).1)
     }
 
+    pub fn hidden(&self) -> Vec<Sys> {
+        Sys::ALL.into_iter().filter(|s| self.placed().contains(s) || self.desk_icons.iter().any(|(x, _)| x == s)).collect()
+    }
+
     pub fn original(&self, s: Sys) -> Option<u32> {
         self.desk_icons.iter().find(|(x, _)| *x == s).and_then(|(_, p)| *p)
     }
@@ -154,5 +158,16 @@ mod tests {
         let folders: std::collections::HashSet<&str> = all.iter().map(|s| s.folder()).collect();
         assert_eq!(folders.len(), all.len());
         assert!(folders.iter().all(|f| f.starts_with("shell:") && f.ends_with("Folder")));
+    }
+
+    #[test]
+    fn a_system_icon_held_only_by_a_note_stays_placed_and_is_restored_at_uninstall() {
+        let json = r#"{"fences":[{"id":1,"tabs":[{"id":1,"note":"x","system":["RecycleBin"]},{"id":2,"system":["RecycleBin"]}]}]}"#;
+        let c = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        assert_eq!(c.placed(), [Sys::RecycleBin], "the files tab keeps it once the note drops its copy");
+        let lost = Config { desk_icons: vec![(Sys::ThisPc, Some(1))], ..Config::default() };
+        assert_eq!(lost.hidden(), [Sys::ThisPc], "an icon still recorded as hidden is shown again at uninstall");
+        let legacy = r#"{"fences":[{"id":1,"tabs":[{"id":1,"note":"x","recycle":true},{"id":2}]}]}"#;
+        assert!(serde_json::from_str::<Config>(legacy).unwrap().sanitized().placed().is_empty(), "a note tab never takes the Recycle Bin");
     }
 }

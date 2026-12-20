@@ -46,7 +46,7 @@ mod tests {
         let tabs = f.tabs.iter().map(|t| (t.id, t.title.as_str())).collect::<Vec<_>>();
         assert_eq!(tabs, vec![(3, "Recovered"), (7, "Recovered 2"), (9, "Recovered 3")]);
         assert_eq!((c.fences[0].tabs[1].id, c.fences[0].tabs[1].portal.is_some()), (11, true));
-        assert!(c.orphans(&[9, 7, 3, 1]).is_empty() && c.next_id() == 12);
+        assert!(c.orphans(&[9, 7, 3, 1]).is_empty() && c.next_id(&[]) == 12);
         assert_eq!(c.clone().sanitized(), c);
     }
 

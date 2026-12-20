@@ -82,6 +82,18 @@ fn main() {
         t.elapsed() < Duration::from_secs(10) && child.try_wait().ok().flatten().is_none(),
         "scrolling and zooming the big fence stays responsive",
     );
+    let f = fences(pid)[0];
+    support::right_click((f.right - 12, f.top + 10));
+    let opened = support::menu::open() && support::menu::pick(&["Layout", "Group with"]);
+    let levels = support::menu::drawn_windows();
+    let fits = levels.len() >= 2 && levels.iter().all(|h| support::rect(*h).bottom <= w.bottom && support::rect(*h).top >= w.top);
+    check(opened && fits, "a submenu listing 40 fences stays inside the screen");
+    let first = support::menu::entries();
+    let sub = levels.iter().map(|h| support::rect(*h)).max_by_key(|r| r.left).unwrap_or_default();
+    point(((sub.left + sub.right) / 2, (sub.top + sub.bottom) / 2));
+    (0..3).for_each(|_| support::wheel(false));
+    check(support::wait(2, || support::menu::entries() != first), "the mouse wheel scrolls a long submenu");
+    support::menu::close();
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);
     if fails.is_empty() {

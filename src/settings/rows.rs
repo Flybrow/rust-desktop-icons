@@ -16,24 +16,48 @@ pub use super::layout::{
 
 pub use super::pages::{GROUPS, Nav, PAGES, breaks, build, current, name, sidebar, tallest, target};
 
+thread_local! {
+    static SIZES: std::cell::RefCell<std::collections::HashMap<(isize, i32, String), i32>> = Default::default();
+}
+
+pub(super) fn sized(font: windows::Win32::Graphics::Gdi::HFONT, width: Option<i32>, text: &str) -> i32 {
+    use windows::Win32::Graphics::Gdi::{DT_LEFT, DT_WORDBREAK};
+    let k = (font.0 as isize, width.unwrap_or(-1), text.to_string());
+    if let Some(v) = SIZES.with_borrow(|m| m.get(&k).copied()) {
+        return v;
+    }
+    crate::perf::mark("settings.measure", 0, 0.);
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    let v = match width {
+        Some(w) => crate::layered::measure(font, &wide, w, DT_LEFT | DT_WORDBREAK),
+        None => crate::layered::line_width(font, &wide),
+    };
+    SIZES.with_borrow_mut(|m| {
+        if m.len() > 4096 {
+            m.clear();
+        }
+        m.insert(k, v);
+    });
+    v
+}
+
 pub fn fitted(a: &mut App, page: usize) -> Vec<Row> {
-    use windows::Win32::Graphics::Gdi::{DT_LEFT, DT_WORDBREAK, FW_NORMAL, FW_SEMIBOLD};
+    use windows::Win32::Graphics::Gdi::{FW_NORMAL, FW_SEMIBOLD};
     let (small, normal, pill, chip) =
         (a.font(12, FW_NORMAL.0), a.font(13, FW_NORMAL.0), a.font(12, FW_SEMIBOLD.0), a.font(13, FW_SEMIBOLD.0));
     let width = a.panel.as_ref().map_or(WIDTH, |p| p.width);
     let mut rows = build(a, page);
     for r in &mut rows {
         r.ctl_w = match &r.ctl {
-            Ctl::Value(v) => crate::layered::line_width(chip, &v.encode_utf16().collect::<Vec<u16>>()) + CHIP_PAD + 12,
+            Ctl::Value(v) => sized(chip, None, v) + CHIP_PAD + 12,
             Ctl::Toggle(_) | Ctl::Swatch(_) => CTL_W,
             _ => 0,
         };
         let (font, text) = if r.ctl == Ctl::Note { (normal, &r.label) } else { (small, &r.desc) };
-        let text: Vec<u16> = text.encode_utf16().collect();
-        r.text_h = crate::layered::measure(font, &text, super::layout::text_w(r, width) - 8, DT_LEFT | DT_WORDBREAK);
+        r.text_h = sized(font, Some(super::layout::text_w(r, width) - 8), text);
         if let Some(act) = r.reset {
             r.link = format!("↺ {}", a.t(if matches!(act, Act::Unset(_)) { T::UseAll } else { T::ResetDefault }));
-            r.link_w = crate::layered::line_width(pill, &r.link.encode_utf16().collect::<Vec<u16>>());
+            r.link_w = sized(pill, None, &r.link);
         }
     }
     rows

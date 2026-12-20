@@ -97,7 +97,7 @@ pub(super) fn context(h: HWND, p: (i32, i32)) -> bool {
     }) else {
         return true;
     };
-    if let Some(&col) = Col::ALL.get(popup(host::for_menu(h), m, rtl)).filter(|c| **c != Col::Name) {
+    if let Some(&col) = Col::ALL.get(crate::layered::menu::track(host::for_menu(h), m, cursor_pos(), rtl)).filter(|c| **c != Col::Name) {
         update(h, |f| f.active_mut().columns = Some(columns::toggle(&f.active().columns(), col)));
     }
     true

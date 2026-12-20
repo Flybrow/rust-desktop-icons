@@ -4,7 +4,7 @@ use super::{
     notes::{Ink, Line},
 };
 use crate::{
-    layered::{ACCENT, Frame, chrome, glyph as g, line_width, logo, popup},
+    layered::{Frame, chrome, glyph as g, line_width, logo, popup},
     render::{blend, flat, premul},
     win::*,
 };
@@ -67,19 +67,18 @@ pub(super) fn render(h: HWND, l: &Layout) {
         ink(frame, lines, Ink::Text, origin);
         frame.unclip();
         frame.flush();
-        chrome::background(frame, (HEAD, d.close_hot), s);
+        chrome::background(frame, (HEAD, Some(d.close_hot)), s);
         let mut c = frame.canvas();
         if let Some(px) = logo::pixels(mark) {
             blend(&mut c.px[..], c.w, &px, mark, (s(22), (head - mark) / 2));
         }
         if let Some(p) = pill {
-            c.rrect(p, s(12) as f32, flat(premul(ACCENT, 70)), (0, ht), false);
-            c.rrect(p, s(12) as f32, flat(premul(ui.link, 120)), (0, ht), true);
+            c.rrect(p, ((p.3 - p.1) / 2) as f32, flat(premul(ui.tint, 41)), (0, ht), false);
         }
         for &(a, b, cx, dy) in &placed.cards {
             let r = (x0 + a, origin.1 + b, x0 + cx, origin.1 + dy);
-            c.rrect(r, s(8) as f32, flat(premul(ui.ink, 12)), (y0, y1), false);
-            c.rrect(r, s(8) as f32, flat(premul(ui.ink, 22)), (y0, y1), true);
+            c.rrect(r, s(12) as f32, flat(premul(ui.card, 252)), (y0, y1), false);
+            c.rrect(r, s(12) as f32, flat(premul(ui.ink, 13)), (y0, y1), true);
         }
         let spin = l.bar.zip(d.spec.progress.as_ref()).map(|(bar, p)| (fill(bar, p.value, d.phase), p.value.is_none()));
         if let Some(bar) = l.bar.filter(|_| spin.is_some()) {
@@ -90,11 +89,8 @@ pub(super) fn render(h: HWND, l: &Layout) {
         }
         for (i, r) in l.buttons.iter().enumerate() {
             let hot = d.hover == Some(i);
-            let fill = if i == 0 { premul(ACCENT, if hot { 255 } else { 220 }) } else { premul(ui.ink, if hot { 34 } else { 16 }) };
-            c.rrect(*r, s(8) as f32, flat(fill), (0, ht), false);
-            if i > 0 {
-                c.rrect(*r, s(8) as f32, flat(premul(ui.ink, 50)), (0, ht), true);
-            }
+            let fill = if i == 0 { premul(ui.accent, if hot { 255 } else { 230 }) } else { premul(ui.ink, if hot { 30 } else { 18 }) };
+            c.rrect(*r, ((r.3 - r.1) / 2) as f32, flat(fill), (0, ht), false);
         }
         frame.text_layers(ui.text, ui.shade, s(1), (0, ht));
         if let (Some(b), Some(r)) = (d.spec.buttons.first(), l.buttons.first()) {
@@ -123,7 +119,7 @@ pub(super) fn render(h: HWND, l: &Layout) {
         let (w, mut c) = (frame.w, frame.canvas());
         let base = spin.filter(|s| s.1).map(|_| (w, ht, c.px.to_vec()));
         if let Some((r, _)) = spin {
-            c.rrect(r, s(4) as f32, flat(premul(ACCENT, 255)), (0, ht), false);
+            c.rrect(r, s(4) as f32, flat(premul(ui.accent, 255)), (0, ht), false);
         }
         a.dialog.as_mut()?.base = base;
         Some(())
@@ -143,6 +139,6 @@ pub(super) fn spin(h: HWND, l: &Layout) {
     let Some(mut frame) = Frame::new(w, ht) else { return };
     let mut c = frame.canvas();
     c.px.copy_from_slice(&px);
-    c.rrect(r, scale(h, 4) as f32, flat(premul(ACCENT, 255)), (0, ht), false);
+    c.rrect(r, scale(h, 4) as f32, flat(premul(chrome::palette().accent, 255)), (0, ht), false);
     frame.present(h, (wr.left, wr.top), 255);
 }

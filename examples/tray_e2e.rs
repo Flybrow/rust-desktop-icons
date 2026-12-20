@@ -101,8 +101,10 @@ fn main() {
     tray_menu(pid, &["Start with Windows"]);
     check(until(&|c| c["autostart"] == false), "Start with Windows toggles");
     tray_menu(pid, &["About"]);
+    let soft = support::poll(3, || windows(pid, support::MESSAGE).first().copied()).is_some_and(|m| support::wait(2, || support::drawn(m)));
+    check(soft, "About opens a message drawn in the app's own style, not a Windows box");
     let about = support::answer(pid, &[VK_RETURN]);
-    check(about && wait(3, || windows(pid, "#32770").is_empty()), "About shows the version, OK closes it");
+    check(about && wait(3, || support::dialogs(pid).is_empty()), "About shows the version, OK closes it");
     tray_menu(pid, &["Quit"]);
     let mut quit = false;
     for _ in 0..50 {

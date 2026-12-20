@@ -29,6 +29,7 @@ const AWAIT: Duration = Duration::from_secs(600);
 type Awaited = (std::time::Instant, Option<(u64, std::time::SystemTime)>);
 
 thread_local! {
+    static BLIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DESKS: std::cell::RefCell<Vec<PathBuf>> = Default::default();
     static LATER: std::cell::RefCell<Vec<PathBuf>> = Default::default();
     static AWAITED: std::cell::RefCell<std::collections::HashMap<PathBuf, Awaited>> = Default::default();
@@ -64,8 +65,21 @@ fn retry_in(pending: &HashSet<PathBuf>) -> u32 {
     })
 }
 
-fn seen_after(now: HashSet<PathBuf>, first: &HashSet<PathBuf>, known: &HashSet<PathBuf>, pending: &HashSet<PathBuf>) -> HashSet<PathBuf> {
-    now.into_iter().filter(|p| (first.contains(p) || known.contains(p)) && !pending.contains(p)).collect()
+fn seen_after(now: Listed, first: &HashSet<PathBuf>, known: &HashSet<PathBuf>, pending: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+    let unread = |p: &PathBuf| p.parent().is_some_and(|d| now.1.iter().any(|f| shell::same_path(d, f)));
+    let kept = known.iter().filter(|p| unread(p)).cloned().collect::<Vec<_>>();
+    now.0.into_iter().filter(|p| (first.contains(p) || known.contains(p)) && !pending.contains(p)).chain(kept).collect()
+}
+
+type Listed = (HashSet<PathBuf>, Vec<PathBuf>);
+
+fn loose(
+    listed: HashSet<PathBuf>,
+    reach: impl Fn(&Path) -> bool,
+    pinned: &HashSet<String>,
+    movable: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    listed.into_iter().filter(|p| reach(p) && !pinned.contains(&key(p)) && movable(p)).collect()
 }
 
 #[cfg(test)]
@@ -112,8 +126,12 @@ fn still_waiting(pending: &HashSet<PathBuf>) {
     });
 }
 
+fn listing(desks: &[PathBuf]) -> Option<Listed> {
+    shell::listed(desks).map_err(|e| report::log(&format!("auto-sort: {e}"))).ok().map(|(all, failed)| (HashSet::from_iter(all), failed))
+}
+
 fn entries(desks: &[PathBuf]) -> Option<HashSet<PathBuf>> {
-    shell::listed(desks).map_err(|e| report::log(&format!("auto-sort: {e}"))).ok().map(HashSet::from_iter)
+    listing(desks).map(|l| l.0)
 }
 
 fn movable(p: &Path) -> bool {
@@ -129,8 +147,10 @@ pub fn watch(tray: HWND) {
 pub fn bind(tray: HWND) {
     let desks = shell::desktops();
     let Some(desk) = desks.first() else { return report::log("auto-sort: no desktop folder") };
-    let (seen, w) = (entries(&desks), desks.iter().filter_map(|d| shell::Watch::new(tray, d, WM_DESK)).collect::<Vec<_>>());
-    if w.is_empty() && with(|a| a.cfg.auto_sort) == Some(true) {
+    let watches: Vec<Option<shell::Watch>> = desks.iter().map(|d| shell::Watch::new(tray, d, WM_DESK)).collect();
+    BLIND.set(blind(&watches.iter().map(Option::is_some).collect::<Vec<_>>()));
+    let (seen, w) = (entries(&desks), watches.into_iter().flatten().collect::<Vec<_>>());
+    if BLIND.get() && with(|a| a.cfg.auto_sort) == Some(true) {
         report::cannot_start(T::AutoSort, &desk.display().to_string());
     }
     let same = DESKS.with(|d| std::mem::replace(&mut *d.borrow_mut(), desks.clone()) == desks);
@@ -140,11 +160,23 @@ pub fn bind(tray: HWND) {
     });
 }
 
+fn blind(watched: &[bool]) -> bool {
+    !watched.first().copied().unwrap_or(false)
+}
+
+pub fn warn_blind() {
+    if BLIND.get() && with(|a| a.cfg.auto_sort) == Some(true) {
+        let desk = shell::desktop().map(|d| d.display().to_string()).unwrap_or_default();
+        report::cannot_start(T::AutoSort, &desk);
+    }
+}
+
 pub fn changed() {
     tray::timers::set(TIMER, Some(2000));
 }
 
 pub fn ignore(p: PathBuf) {
+    games::forget(&p);
     with(|a| a.seen.as_mut().map(|s| s.insert(p)));
 }
 
@@ -180,6 +212,7 @@ fn unexpect_in(desk: &Path, paths: &[PathBuf]) {
 }
 
 pub fn expect(dest: PathBuf, src: &Path) {
+    games::forget(&dest);
     let sig = signature(src);
     AWAITED.with(|w| w.borrow_mut().insert(dest, (std::time::Instant::now(), sig)));
 }
@@ -232,10 +265,16 @@ fn sort(tray: bool, all: bool) {
     let (mut errors, mut pending) = (vec![], HashSet::new());
     let (pinned, keep) = (cfg.pin_keys(), cfg.keep_on_desktop && keep::live());
     let mut batch = batch::Batch::new(keep);
-    let Some(listed) = entries(&desks) else { return };
+    let Some(listed) = entries(&desks) else {
+        if all {
+            report::cannot_start(T::SortNow, &user.as_deref().map(|d| d.display().to_string()).unwrap_or_default());
+        } else if tray {
+            tray::timers::set(TIMER, Some(RETRY_MAX));
+        }
+        return;
+    };
     let first = listed.clone();
-    let reach = |p: &Path| keep || p.parent() == user.as_deref();
-    let loose: Vec<PathBuf> = listed.into_iter().filter(|p| reach(p) && movable(p) && !pinned.contains(&key(p))).collect();
+    let loose = loose(listed, |p| keep || p.parent() == user.as_deref(), &pinned, movable);
     let fresh: Vec<PathBuf> = seen.map_or(vec![], |seen| loose.iter().filter(|p| !seen.contains(*p) && !awaited(p)).cloned().collect());
     if all || cfg.auto_sort {
         let (known, renaming) = (games::Known::new(), !all && shell::hide::renaming());
@@ -263,7 +302,7 @@ fn sort(tray: bool, all: bool) {
         pending.extend(left);
         uncover_soon(later);
     }
-    if let Some(now) = entries(&desks) {
+    if let Some(now) = listing(&desks) {
         with(|a| {
             let known = a.seen.take().unwrap_or_default();
             a.seen = Some(seen_after(now, &first, &known, &pending))
@@ -287,6 +326,46 @@ mod tests {
     };
 
     #[test]
+    fn a_desktop_that_cannot_be_read_does_not_stop_the_others() {
+        let d = std::env::temp_dir().join(format!("rdi-listed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("a.txt"), "x").unwrap();
+        let gone = d.join("missing");
+        assert_eq!(
+            shell::listed(&[d.clone(), gone.clone()]),
+            Ok((vec![d.join("a.txt")], vec![gone.clone()])),
+            "an unreadable Public desktop is skipped"
+        );
+        let public = gone.join("old.lnk");
+        let seen = seen_after(
+            (HashSet::from([d.join("a.txt")]), vec![gone.clone()]),
+            &HashSet::new(),
+            &HashSet::from([public.clone(), d.join("a.txt")]),
+            &HashSet::new(),
+        );
+        assert!(
+            seen.contains(&public),
+            "icons of a desktop that could not be read stay seen, so they are not sorted as new once it reads again"
+        );
+        let pinned = HashSet::from([key(&d.join("pinned.txt"))]);
+        let looked = std::cell::Cell::new(0);
+        let left = loose(
+            HashSet::from([d.join("pinned.txt"), d.join("a.txt")]),
+            |_| true,
+            &pinned,
+            |_| {
+                looked.set(looked.get() + 1);
+                true
+            },
+        );
+        assert_eq!((left, looked.get()), (vec![d.join("a.txt")], 1), "a pinned file is skipped before its attributes are read");
+        assert!(shell::listed(&[gone, d.clone()]).is_err(), "the user's own desktop must be readable");
+        assert!(blind(&[false, true]) && !blind(&[true, false]) && blind(&[]), "auto-sort is blind when the user's desktop is not watched");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
     fn sort_now_asked_while_a_paste_holds_the_passes_runs_once_it_ends() {
         held(|| held(|| assert!(deferred(true) && deferred(false), "no pass while a paste is held")));
         assert!(!deferred(false), "the hold ends with the paste");
@@ -301,7 +380,7 @@ mod tests {
         let (src, dest) = (d.join("fence").join("cut.txt"), d.join("cut.txt"));
         fs::write(&src, "mine").unwrap();
         expect(dest.clone(), &src);
-        let passed = seen_after(HashSet::new(), &HashSet::new(), &HashSet::from([dest.clone()]), &HashSet::new());
+        let passed = seen_after((HashSet::new(), vec![]), &HashSet::new(), &HashSet::from([dest.clone()]), &HashSet::new());
         assert!(!passed.contains(&dest), "a pass before the paste forgets it in seen");
         fs::copy(&src, &dest).unwrap();
         assert!(awaited(&dest), "but it is still expected, so the paste does not count as a new file");
@@ -331,9 +410,13 @@ mod tests {
     #[test]
     fn files_that_arrive_during_a_pass_are_sorted_by_the_next_one() {
         let set = |v: &[&str]| v.iter().map(PathBuf::from).collect::<HashSet<_>>();
-        let seen = seen_after(set(&["a", "b", "late"]), &set(&["a", "b"]), &set(&["old"]), &set(&["b"]));
+        let seen = seen_after((set(&["a", "b", "late"]), vec![]), &set(&["a", "b"]), &set(&["old"]), &set(&["b"]));
         assert_eq!(seen, set(&["a"]), "a file listed only after the pass stays unseen, a waiting one too");
-        assert_eq!(seen_after(set(&["x"]), &set(&[]), &set(&["x"]), &set(&[])), set(&["x"]), "files the app put there itself stay seen");
+        assert_eq!(
+            seen_after((set(&["x"]), vec![]), &set(&[]), &set(&["x"]), &set(&[])),
+            set(&["x"]),
+            "files the app put there itself stay seen"
+        );
         assert_eq!(
             rebound(Some(set(&["a"])), Some(set(&["a", "waiting"]))),
             Some(set(&["a"])),

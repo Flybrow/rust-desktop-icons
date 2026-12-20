@@ -74,6 +74,10 @@ pub fn first_sub() -> Option<RECT> {
     drawn()?.into_iter().find(|d| d.level == 0 && d.sub).map(|d| d.rect)
 }
 
+pub fn plain() -> Vec<RECT> {
+    drawn().unwrap_or_default().into_iter().filter(|d| d.level == 0 && !d.sub).map(|d| d.rect).collect()
+}
+
 pub fn first_plain() -> Option<RECT> {
     drawn()?.into_iter().find(|d| d.level == 0 && !d.sub).map(|d| d.rect)
 }
@@ -159,7 +163,7 @@ fn pick_drawn(path: &[&str]) -> bool {
 }
 
 pub fn pick(path: &[&str]) -> bool {
-    if !windows(0, DRAWN).is_empty() {
+    if poll(1, || (!windows(0, DRAWN).is_empty()).then_some(())).is_some() {
         return pick_drawn(path);
     }
     for text in path {

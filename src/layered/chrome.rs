@@ -69,12 +69,14 @@ pub fn inside(r: &RECT, (x, y): (i32, i32)) -> bool {
     (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y)
 }
 
-pub fn background(frame: &mut Frame, (top, close_hot): (i32, bool), s: impl Fn(i32) -> i32) {
-    let (w, ht, top, close, p) = (frame.w, frame.h, s(top), close_rect(frame.w, &s), palette());
+pub fn background(frame: &mut Frame, (top, close): (i32, Option<bool>), s: impl Fn(i32) -> i32) {
+    let (w, ht, top, r, p) = (frame.w, frame.h, s(top), close_rect(frame.w, &s), palette());
     let mut c = frame.canvas();
     c.rrect((0, 0, w, ht), s(12) as f32, (premul(p.bg, 252), premul(p.bg_end, 252)), (0, ht), false);
-    let fill = if close_hot { premul(CLOSE_HOT, 230) } else { premul(p.ink, 16) };
-    c.rrect((close.left, close.top, close.right, close.bottom), s(16) as f32, flat(fill), (0, top), false);
+    if let Some(hot) = close {
+        let fill = if hot { premul(CLOSE_HOT, 230) } else { premul(p.ink, 16) };
+        c.rrect((r.left, r.top, r.right, r.bottom), s(16) as f32, flat(fill), (0, top), false);
+    }
 }
 
 pub fn fade(frame: &mut Frame, (x0, x1): (i32, i32), y1: i32, s: impl Fn(i32) -> i32) {

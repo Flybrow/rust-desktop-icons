@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 pub const MESSAGE: &str = "RustDesktopIcons.Hide";
 pub const REPLY: &str = "RustDesktopIcons.Hidden";
-pub const HEAD: usize = 17;
+pub const HEAD: usize = 19;
 pub const CHARS: usize = 1 << 20;
 pub const BYTES: usize = HEAD * 4 + CHARS * 2;
 
@@ -23,13 +23,15 @@ pub const STAGE: usize = 13;
 pub const HR: usize = 14;
 pub const SWEEPS: usize = 15;
 pub const TRAY: usize = 16;
+pub const ASK: usize = 17;
+pub const ANSWER: usize = 18;
 
 pub const DONE: u32 = 5;
 pub const NOT_PINNED: u32 = 9;
 pub const NOT_WATCHED: u32 = 10;
 
 pub fn name(pid: u32) -> String {
-    format!("Local\\RustDesktopIcons.Hide.{pid}")
+    format!("Local\\RustDesktopIcons.Hide.{HEAD}.{pid}")
 }
 
 pub fn key(path: &str) -> String {

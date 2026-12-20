@@ -18,7 +18,7 @@ mod table;
 
 use table::S;
 
-const N: usize = 301;
+const N: usize = 304;
 
 pub const LANGS: [(&str, &str); 25] = [
     ("en", "English"),
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn complete_tables() {
         assert!(S.iter().flatten().all(|s| !s.trim().is_empty()));
-        assert_eq!(T::Arrangement as usize, N - 1);
+        assert_eq!(T::Ok as usize, N - 1);
     }
 
     #[test]

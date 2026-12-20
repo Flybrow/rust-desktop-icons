@@ -39,6 +39,7 @@ pub struct Panel {
     pub fence: Option<u64>,
     pub width: i32,
     pub shown: Option<Vec<rows::Row>>,
+    pub labels: Option<[crate::layered::Labels; 3]>,
     pub anchors: Vec<RECT>,
     pub clicked: Option<usize>,
 }
@@ -59,6 +60,7 @@ impl Panel {
             fence,
             width: rows::WIDTH,
             shown: None,
+            labels: None,
             anchors: vec![],
             clicked: None,
         }
@@ -136,6 +138,9 @@ pub fn customize(fence: u64) {
 }
 
 fn show(fence: Option<u64>) {
+    if dropdown::open() {
+        return;
+    }
     crate::visibility::end_peek();
     if let Some(h) = hwnd() {
         if with(|a| a.panel.as_ref().map(|p| p.fence)).flatten() != Some(fence) {
@@ -160,6 +165,7 @@ fn show(fence: Option<u64>) {
             fence,
             width: rows::WIDTH,
             shown: None,
+            labels: None,
             anchors: vec![],
             clicked: None,
         })

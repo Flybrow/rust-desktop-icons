@@ -73,7 +73,7 @@ fn main() {
         fs::OpenOptions::new().read(true).share_mode(0).open(p).unwrap()
     };
     thread::sleep(Duration::from_secs(15));
-    let quiet = desk.join(&busy).exists() && windows(pid, "#32770").is_empty();
+    let quiet = desk.join(&busy).exists() && support::dialogs(pid).is_empty();
     drop(held);
     check(quiet && wait(15, || landed(&busy, 1)), "a file still open elsewhere waits on the desktop without an error, then is sorted");
     let _ = fs::remove_file(desk.join(&busy));

@@ -132,6 +132,20 @@ fn main() {
     r.check(waited(5, || flags() == before).is_some(), "disable: desktop auto-arrange/snap restored");
     r.stop(app);
 
+    let j = Run { root: env::temp_dir().join(format!("rdi-e2e-j-{}", std::process::id())), desk: desktop(), fails: vec![] };
+    fs::create_dir_all(j.tab_dir()).unwrap();
+    let left = file("rdi-e2e-journal");
+    fs::write(j.desk.join(&left), "x").unwrap();
+    fs::write(j.data().join("config.json"), serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+    fs::write(j.data().join("keep.journal"), format!("1\t1\t{}\n", j.desk.join(&left).display())).unwrap();
+    let app = j.start();
+    let resumed = waited(15, || j.pins().iter().any(|p| p.ends_with(&left)));
+    let done = waited(5, || !j.data().join("keep.journal").exists()).is_some();
+    j.stop(app);
+    r.check(resumed.is_some() && done, "a migration cut short ends at the next start: the files it moved are pinned");
+    let _ = fs::remove_file(j.desk.join(&left));
+    let _ = fs::remove_dir_all(&j.root);
+
     for n in &names {
         let _ = fs::remove_file(r.desk.join(n));
     }

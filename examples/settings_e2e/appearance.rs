@@ -159,7 +159,7 @@ pub fn bar(u: &mut Ui) {
 fn dropdown(u: &mut Ui) {
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_UP;
     let pid = u.pid;
-    let list = || support::poll(2, || support::windows(pid, "RustDesktopIcons.Drop").first().copied());
+    let list = || support::poll(4, || support::windows(pid, "RustDesktopIcons.Drop").first().copied());
     let gone = || support::wait(2, || support::windows(pid, "RustDesktopIcons.Drop").is_empty());
     let size = |u: &Ui| u.cfg()["look"]["label_size"].clone();
     let w = support::rect(u.h);
@@ -169,6 +169,14 @@ fn dropdown(u: &mut Ui) {
         let r = support::rect(d);
         support::drawn(d) && r.right <= w.right && r.right > (w.left + w.right) / 2 && r.bottom - r.top >= 3 * u.s(32)
     });
+    if !placed {
+        let d = shown.map(|d| (support::rect(d), support::drawn(d)));
+        println!(
+            "      list {:?} in window {:?}",
+            d.map(|(r, k)| ((r.left, r.top, r.right, r.bottom), k)),
+            (w.left, w.top, w.right, w.bottom)
+        );
+    }
     u.check(placed, "a selector opens its own drawn list under it, on the right side of the window, one line per choice");
     chord(&[VK_ESCAPE]);
     u.check(gone() && size(u) == "Large", "Escape closes the list without changing the setting");

@@ -13,6 +13,10 @@ impl List {
         l
     }
 
+    pub fn picked(&self) -> Option<usize> {
+        (self.hot < self.len).then_some(self.hot)
+    }
+
     pub fn shown(&self) -> usize {
         self.rows.min(self.len)
     }
@@ -46,6 +50,13 @@ impl List {
         (row < self.rows && i < self.len).then_some(i)
     }
 
+    pub fn wheel(&mut self, rest: &mut i32, delta: i32, per_row: i32) {
+        *rest += delta;
+        let rows = *rest / per_row;
+        *rest -= rows * per_row;
+        self.scroll(-rows as isize);
+    }
+
     pub fn drag(&mut self, thumb_top: i32, track: i32, thumb: i32) {
         let free = (track - thumb).max(1) as i64;
         self.top = ((thumb_top.clamp(0, free as i32) as i64 * self.max_top() as i64 + free / 2) / free) as usize;
@@ -72,7 +83,8 @@ mod tests {
         assert_eq!((l.top, l.hot), (90, 99));
         let mut empty = List::new(0, 10, 0);
         empty.step(1);
-        assert_eq!((empty.hot, empty.at(0)), (0, None));
+        assert_eq!((empty.hot, empty.at(0), empty.picked()), (0, None, None), "an empty list has nothing to pick");
+        assert_eq!(List::new(3, 10, 1).picked(), Some(1));
     }
 
     #[test]
@@ -88,5 +100,15 @@ mod tests {
         assert_eq!(l.top, 45);
         l.drag(999, 200, 20);
         assert_eq!(l.top, 90);
+    }
+
+    #[test]
+    fn small_touchpad_wheel_steps_add_up() {
+        let (mut l, mut rest) = (List::new(100, 10, 0), 0);
+        l.scroll(50);
+        (0..12).for_each(|_| l.wheel(&mut rest, 10, 40));
+        assert_eq!((l.top, rest), (47, 0), "twelve steps of 10 scroll three rows up");
+        l.wheel(&mut rest, -120, 40);
+        assert_eq!(l.top, 50);
     }
 }

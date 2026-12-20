@@ -175,7 +175,7 @@ fn menu_at(h: HWND) {
     }) else {
         return;
     };
-    match popup(h, m, rtl) {
+    match crate::layered::menu::track(h, m, cursor_pos(), rtl) {
         1 => new_fence(),
         11 => crate::app::new_portal(h),
         12 => crate::app::new_note(),
@@ -186,7 +186,8 @@ fn menu_at(h: HWND) {
         4 => updates::check_now(h),
         5 => {
             let text = format!("Rust Desktop Icons {}\nMIT License\n{URL}", env!("CARGO_PKG_VERSION"));
-            msgbox(Some(h), &text, MB_OK | MB_ICONINFORMATION, rtl);
+            let _ = rtl;
+            report::show(&text, crate::message::Kind::Info, false);
         }
         6 => quit("closed from the tray menu"),
         7 => settings::open(),

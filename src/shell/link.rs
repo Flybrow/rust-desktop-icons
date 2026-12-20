@@ -25,10 +25,19 @@ pub fn link_info(p: &Path) -> Option<(String, Option<String>)> {
     Some((format!("{path} {args}"), Some(path)))
 }
 
+pub fn located(p: &Path) -> PathBuf {
+    shortcut(p).map(|(t, _, _)| PathBuf::from(t)).filter(|t| t.exists()).unwrap_or_else(|| p.to_path_buf())
+}
+
+fn browsable(args: &str, attrs: u32, remote: bool, is_dir: impl FnOnce() -> bool) -> bool {
+    let dir = attrs & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY.0 != 0;
+    args.trim().is_empty() && (attrs == 0 || dir) && if remote { dir } else { is_dir() }
+}
+
 pub fn folder_target(p: &Path) -> Option<PathBuf> {
     let (path, args, attrs) = shortcut(p)?;
-    let maybe_dir = attrs == 0 || attrs & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-    Some(PathBuf::from(path)).filter(|d| args.trim().is_empty() && maybe_dir && d.is_dir())
+    let d = PathBuf::from(&path);
+    browsable(&args, attrs, super::remote(&path), || d.is_dir()).then_some(d)
 }
 
 fn shortcut(p: &Path) -> Option<(String, String, u32)> {
@@ -134,6 +143,33 @@ mod tests {
         assert_eq!(folder_target(&dir), None);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(folder_target(&to_dir), None);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_network_shortcut_is_never_checked_on_the_ui_thread() {
+        let offline = || -> bool { panic!("the share was touched and the app froze") };
+        assert!(browsable("", 0x10, true, offline), "a folder recorded in the shortcut opens inside the fence");
+        assert!(!browsable("", 0, true, offline) && !browsable("", 0x20, true, offline));
+        assert!(browsable("", 0, false, || true) && !browsable("-x", 0x10, false, || true));
+    }
+
+    #[test]
+    fn a_shortcut_with_arguments_points_to_its_program() {
+        let d = std::env::temp_dir().join(format!("rdi-test-args-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let (exe, lnk) = (d.join("game.exe"), d.join("Game.lnk"));
+        fs::write(&exe, "x").unwrap();
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(PCWSTR(wide_path(&exe).as_ptr())).unwrap();
+            link.SetArguments(w!("--profile 2")).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(PCWSTR(wide_path(&lnk).as_ptr()), true).unwrap();
+        }
+        assert!(same_path(&located(&lnk), &exe), "Open file location shows the program, not the shortcut");
+        assert!(same_path(&located(&exe), &exe));
         fs::remove_dir_all(d).unwrap();
     }
 }

@@ -2,7 +2,7 @@ mod support;
 
 use serde_json::{Value, json};
 use std::{env, fs, path::Path};
-use support::{answer, app, fences, quit, saved, wait, windows, work};
+use support::{answer, app, fences, quit, saved, wait, work};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_N, VK_RETURN};
 
 fn fence(id: u64, x: i32, y: i32) -> Value {
@@ -64,7 +64,7 @@ fn main() {
     let pid = child.id();
     check(wait(15, || fences(pid).len() == 2), "the fences come back from the last good save, before the warning is closed");
     check(
-        wait(10, || !windows(pid, "#32770").is_empty()) && answer(pid, &[VK_RETURN]) && wait(3, || windows(pid, "#32770").is_empty()),
+        wait(10, || !support::dialogs(pid).is_empty()) && answer(pid, &[VK_RETURN]) && wait(3, || support::dialogs(pid).is_empty()),
         "a damaged config is reported once",
     );
     quit(&mut child);
@@ -86,7 +86,7 @@ fn main() {
     let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
     let pid = child.id();
     check(
-        wait(10, || fences(pid).len() == 1) && windows(pid, "#32770").is_empty(),
+        wait(10, || fences(pid).len() == 1) && support::dialogs(pid).is_empty(),
         "a config saved with a BOM (Notepad) loads without warning",
     );
     quit(&mut child);
@@ -116,7 +116,7 @@ fn main() {
     quit(&mut child);
     let mut child = app(&root, &cloud, &[]);
     let pid = child.id();
-    check(wait(10, || fences(pid).len() == 1) && windows(pid, "#32770").is_empty(), "the next start does not ask again");
+    check(wait(10, || fences(pid).len() == 1) && support::dialogs(pid).is_empty(), "the next start does not ask again");
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);
 

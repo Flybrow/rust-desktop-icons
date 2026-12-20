@@ -14,6 +14,7 @@ use windows::{
 struct Drop {
     items: Vec<(String, bool)>,
     list: List,
+    rest: i32,
 }
 
 thread_local! {
@@ -36,6 +37,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     }
 }
 
+pub fn open() -> bool {
+    DROP.with_borrow(|d| d.is_some())
+}
+
 fn place(anchor: RECT, (w, h): (i32, i32), area: RECT, right: bool, gap: i32) -> (i32, i32) {
     let x = if right { anchor.right - w } else { anchor.left };
     let y = if anchor.bottom + gap + h <= area.bottom { anchor.bottom + gap } else { (anchor.top - gap - h).max(area.top) };
@@ -47,6 +52,18 @@ fn row_at(win: HWND, (x, y): (i32, i32)) -> Option<usize> {
     let inside = (0..r.right).contains(&x) && (s(PAD)..r.bottom - s(PAD)).contains(&y);
     let row = inside.then(|| ((y - s(PAD)) / s(ROW)) as usize)?;
     DROP.with_borrow(|d| d.as_ref()?.list.at(row))
+}
+
+fn wheeled(win: HWND, delta: i32) {
+    let changed = DROP.with_borrow_mut(|d| {
+        let d = d.as_mut()?;
+        let before = d.list;
+        d.list.wheel(&mut d.rest, delta, 40);
+        Some(before != d.list)
+    });
+    if changed == Some(true) {
+        paint::render(win);
+    }
 }
 
 fn update(win: HWND, f: impl FnOnce(&mut List)) {
@@ -62,6 +79,9 @@ fn update(win: HWND, f: impl FnOnce(&mut List)) {
 }
 
 pub fn choose(owner: HWND, anchor: Option<RECT>, items: Vec<(String, bool)>) -> Option<usize> {
+    if items.is_empty() {
+        return None;
+    }
     let wr = window_rect(owner);
     let (cx, cy) = cursor_pos();
     let anchor = anchor
@@ -82,7 +102,7 @@ pub fn choose(owner: HWND, anchor: Option<RECT>, items: Vec<(String, bool)>) -> 
     let right = anchor.left + (anchor.right - anchor.left) / 2 > wr.left + (wr.right - wr.left) / 2;
     let (x, y) = place(anchor, (w, ht), work_area_at((anchor.left, anchor.bottom)), right, s(4));
     let _ = unsafe { SetWindowPos(win, Some(HWND_TOPMOST), x, y, w, ht, SWP_NOACTIVATE) };
-    DROP.with_borrow_mut(|d| *d = Some(Drop { items, list }));
+    DROP.with_borrow_mut(|d| *d = Some(Drop { items, list, rest: 0 }));
     paint::render(win);
     #[cfg(debug_assertions)]
     map(win, (x, y));
@@ -112,7 +132,7 @@ fn map(win: HWND, (x, y): (i32, i32)) {
 
 fn run(front: HWND, win: HWND) -> Option<usize> {
     let mut msg = MSG::default();
-    let hot = || DROP.with_borrow(|d| d.as_ref().map(|d| d.list.hot));
+    let hot = || DROP.with_borrow(|d| d.as_ref().and_then(|d| d.list.picked()));
     loop {
         if unsafe { GetCapture() } != win || unsafe { GetForegroundWindow() } != front {
             return None;
@@ -135,7 +155,7 @@ fn run(front: HWND, win: HWND) -> Option<usize> {
                     return Some(i);
                 }
             }
-            WM_MOUSEWHEEL => update(win, |l| l.scroll(-(wheel(msg.wParam) / 40) as isize)),
+            WM_MOUSEWHEEL => wheeled(win, wheel(msg.wParam)),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 let vk = VIRTUAL_KEY(msg.wParam.0 as u16);
                 let page = ROWS as isize - 1;

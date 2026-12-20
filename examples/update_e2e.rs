@@ -72,6 +72,8 @@ fn main() {
             support::grab(&RECT { left: bx - 30 * k / 96, top: by - 7 * k / 96, right: bx + 30 * k / 96, bottom: by + 7 * k / 96 });
         let light = px.chunks(4).filter(|c| c[0] > 200 && c[1] > 200 && c[2] > 200).count();
         check(light > 10, &format!("its OK button shows its label ({light} light pixels)"));
+        let soft = px.chunks(4).filter(|c| (25..70).contains(&c[2]) && (105..150).contains(&c[1]) && (195..245).contains(&c[0])).count();
+        check(soft > 20, &format!("its OK button wears the accent of the soft theme ({soft} pixels)"));
         click(button(&r, k));
         check(poll(5, || dialog(pid).is_none().then_some(())).is_some(), "its OK button closes it");
     }

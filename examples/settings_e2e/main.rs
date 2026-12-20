@@ -62,7 +62,7 @@ impl Ui {
     }
 
     fn pick(&self, path: &[&str]) -> bool {
-        (path.len() == 1 && support::settings::choose(self.pid, &self.data, path[0])) || (menu::open() && menu::pick(path))
+        path.iter().all(|p| support::settings::choose(self.pid, &self.data, p)) || (menu::open() && menu::pick(path))
     }
 }
 

@@ -62,9 +62,9 @@ pub fn beside(f: &Fence, [ax, ay, aw, ah]: Rect, gap: i32, others: &[Rect]) -> (
 }
 
 impl Config {
-    pub fn duplicate(&mut self, id: u64, area: Rect, gap: i32) -> Option<Fence> {
+    pub fn duplicate(&mut self, id: u64, area: Rect, gap: i32, taken: &[u64]) -> Option<Fence> {
         let src = self.fence(id)?.clone();
-        let mut ids = self.ids(&[]);
+        let mut ids = self.ids(taken);
         let mut fresh = || ids.take();
         let others: Vec<Rect> = self.fences.iter().map(|f| [f.x, f.y, f.w, f.h]).collect();
         let (x, y) = beside(&src, area, gap, &others);
@@ -140,12 +140,12 @@ mod tests {
         a.tabs.push(Tab { id: 2, title: "Web".into(), portal: Some("/w".into()), ..Tab::default() });
         a.group = Some(4);
         let mut c = Config { fences: vec![a], ..Config::default() };
-        let d = c.duplicate(1, [0, 0, 1000, 800], 10).unwrap();
+        let d = c.duplicate(1, [0, 0, 1000, 800], 10, &[]).unwrap();
         assert_eq!((d.id, d.x, d.y, d.w, d.h, d.look.color, d.group), (5, 410, 100, 300, 200, 0x123, None));
         assert_eq!(d.tabs.iter().map(|t| (t.id, t.title.as_str())).collect::<Vec<_>>(), vec![(3, "Docs"), (4, "Web")]);
         assert!(d.tabs[0].order.is_empty() && d.tabs[0].system.is_empty() && d.tabs[0].kinds == vec![Kind::Images]);
-        assert_eq!((d.tabs[1].portal.as_deref(), c.fences.len(), c.next_id()), (Some(std::path::Path::new("/w")), 2, 6));
-        assert_eq!(c.duplicate(9, [0, 0, 1000, 800], 10), None);
+        assert_eq!((d.tabs[1].portal.as_deref(), c.fences.len(), c.next_id(&[])), (Some(std::path::Path::new("/w")), 2, 6));
+        assert_eq!(c.duplicate(9, [0, 0, 1000, 800], 10, &[]), None);
         let f = Fence { x: 700, y: 600, w: 300, h: 200, ..Fence::default() };
         let own = [700, 600, 300, 200];
         assert_eq!((beside(&f, [0, 0, 1000, 800], 10, &[own]), beside(&f, own, 10, &[own])), ((390, 600), (710, 610)));
@@ -223,7 +223,7 @@ mod tests {
             ..Config::default()
         };
         c.fences.push(Fence::new(4, "C", (290, 400, 100, 100), Look::default()));
-        let d = c.duplicate(1, area, 10).unwrap();
+        let d = c.duplicate(1, area, 10, &[]).unwrap();
         assert_eq!((d.x, d.y, d.tab), (400, 510, 0));
         assert!(d.tabs.iter().all(|t| t.pins.is_empty()));
         c.snapshot("A".into());

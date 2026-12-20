@@ -84,6 +84,6 @@ pub(super) fn follow(left: i32, top: i32) {
 
 pub(super) fn release() {
     if let Some(d) = DRAG.with(|d| d.borrow_mut().take()).filter(|d| d.moved) {
-        d.mates.iter().for_each(|(m, _)| layout::persist(*m));
+        crate::app::batched(|| d.mates.iter().for_each(|(m, _)| layout::persist(*m)));
     }
 }

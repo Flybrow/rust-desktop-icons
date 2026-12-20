@@ -1,7 +1,7 @@
 use super::{ROW, STATE};
 use crate::{
     i18n::T,
-    layered::{ACCENT, Dib, chrome, glyph as g, popup},
+    layered::{Dib, chrome, glyph as g, popup},
     render::{flat, opaque_if_flat, premul},
     shell,
     win::*,
@@ -51,11 +51,12 @@ pub(super) fn render(h: HWND) {
                 let (x, y) = (pad + s(4), row(i) + (s(ROW) - icon) / 2);
                 opaque_if_flat(icons.px(), w, (x, y, x + icon, y + icon));
             }
-            chrome::background(frame, (chrome::TOP, false), s);
+            chrome::background(frame, (chrome::TOP, None), s);
             let mut c = frame.canvas();
+            c.rrect((s(10), s(10), w - s(10), top - s(8)), ((top - s(18)) / 2) as f32, flat(premul(ui.ink, 14)), (0, ht), false);
             if !st.shown.is_empty() {
                 let y = row(st.sel);
-                c.rrect((s(8), y, w - s(8), y + s(ROW)), s(6) as f32, flat(premul(ACCENT, 70)), (0, ht), false);
+                c.rrect((s(8), y, w - s(8), y + s(ROW)), s(10) as f32, flat(premul(ui.tint, 41)), (0, ht), false);
             }
             c.layer(icons.px(), (0, 0), None, (0, ht));
             frame.text_layers(ui.text, ui.shade, s(1), (0, ht));
@@ -67,6 +68,9 @@ pub(super) fn render(h: HWND) {
                 RECT { left: s(18), top: 0, right: s(46), bottom: top },
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE,
             );
+            frame.flush();
+            frame.text_layers(ui.link, ui.shade, s(1), (0, ht));
+            frame.clear_mask();
             if st.query.is_empty() {
                 frame.text(big, hint, input, left);
             } else if st.shown.is_empty() {
@@ -82,7 +86,7 @@ pub(super) fn render(h: HWND) {
                 );
             }
             frame.flush();
-            frame.text_layers(ui.link, ui.shade, s(1), (0, ht));
+            frame.text_layers(ui.dim, ui.shade, s(1), (0, ht));
             chrome::outline(frame, s);
             Some(())
         })

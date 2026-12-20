@@ -69,6 +69,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             }
         }),
         WM_LBUTTONUP | WM_CAPTURECHANGED if note::up(h) => {}
+        WM_CAPTURECHANGED if select::drop_gap(h) => {}
         WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => crate::undo::step(|| select::up(h)),
         WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT && (note::cursor(h) || columns::cursor(h)) => return LRESULT(1),
         WM_CONTEXTMENU if lp.0 == -1 && crate::undo::step(|| keys::handle(h, windows::Win32::UI::Input::KeyboardAndMouse::VK_APPS.0)) => {}

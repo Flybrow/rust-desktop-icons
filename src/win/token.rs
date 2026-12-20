@@ -12,9 +12,13 @@ use windows::{
 };
 
 fn info(class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
+    info_of(unsafe { GetCurrentProcess() }, class)
+}
+
+fn info_of(process: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
     unsafe {
         let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
         let mut n = 0;
         let _ = GetTokenInformation(token, class, None, 0, &mut n);
         let mut buf = vec![0u64; (n as usize).div_ceil(8).max(1)];
@@ -27,6 +31,14 @@ fn info(class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
 pub fn elevated() -> bool {
     static ELEVATED: OnceLock<bool> = OnceLock::new();
     *ELEVATED.get_or_init(|| info(TokenElevation).is_some_and(|b| unsafe { (*b.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated != 0 }))
+}
+
+pub fn elevated_pid(pid: u32) -> Option<bool> {
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let b = info_of(process, TokenElevation);
+    let _ = unsafe { CloseHandle(process) };
+    b.map(|b| unsafe { (*b.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated != 0 })
 }
 
 pub fn user_sid() -> Option<String> {

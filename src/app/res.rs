@@ -68,7 +68,7 @@ pub fn make(name: &str, px: i32, weight: u32, flags: u32) -> HFONT {
 
 impl Drop for App {
     fn drop(&mut self) {
-        for &(_, f) in &self.fonts {
+        for f in self.fonts.all() {
             let _ = unsafe { DeleteObject(f.into()) };
         }
         for &(_, b) in &self.glyphs {
@@ -83,20 +83,22 @@ impl App {
     }
 
     pub fn styled(&mut self, px: i32, weight: u32, flags: u32) -> HFONT {
-        self.typeface(fonts::FALLBACK, px, weight, flags)
+        self.face(fonts::FALLBACK, (px, weight, flags), true)
     }
 
     pub fn icon_font(&mut self, px: i32) -> HFONT {
-        self.typeface("Segoe MDL2 Assets", px, 400, 0)
+        self.face("Segoe MDL2 Assets", (px, 400, 0), true)
     }
 
     pub fn typeface(&mut self, name: &str, px: i32, weight: u32, flags: u32) -> HFONT {
-        let key = (fonts::id(name), px, weight, flags);
-        if let Some(&(_, f)) = self.fonts.iter().find(|(k, _)| *k == key) {
-            return f;
+        self.face(name, (px, weight, flags), false)
+    }
+
+    fn face(&mut self, name: &str, (px, weight, flags): (i32, u32, u32), kept: bool) -> HFONT {
+        let (f, old) = self.fonts.get((fonts::id(name), px, weight, flags), kept, || make(name, px, weight, flags));
+        if let Some(old) = old {
+            let _ = unsafe { windows::Win32::Graphics::Gdi::DeleteObject(old.into()) };
         }
-        let f = make(name, px, weight, flags);
-        self.fonts.push((key, f));
         f
     }
 

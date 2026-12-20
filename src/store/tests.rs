@@ -27,6 +27,34 @@ fn save_then_load() {
 }
 
 #[test]
+fn a_missing_config_with_a_damaged_backup_is_reported() {
+    let d = tmp("nobak");
+    fs::write(d.join("config.json.bak"), "{half").unwrap();
+    let (cfg, bad) = load_from(&d);
+    let Some(Damage::SetAside(bad)) = bad else { panic!("a lost config must be reported") };
+    assert_eq!((fs::read_to_string(bad).unwrap(), cfg.keep_on_desktop), ("{half".into(), false));
+    let fresh = tmp("fresh");
+    assert_eq!(load_from(&fresh), (Config::default().sanitized(), None), "a new install starts with the defaults");
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(fresh).unwrap();
+}
+
+#[test]
+fn a_locked_backup_does_not_block_saving() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("lockbak");
+    let mut c = Config::default();
+    save_to(&d, &c).unwrap();
+    save_to(&d, &c).unwrap();
+    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(d.join("config.json.bak")).unwrap();
+    c.fences.push(Fence::new(5, "New", (0, 0, 300, 200), Look::default()));
+    assert!(save_to(&d, &c).is_ok(), "the config is saved even when its backup is held");
+    drop(lock);
+    assert_eq!(parse(&d.join("config.json")), Some(c));
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_config_that_cannot_be_read_is_never_overwritten() {
     use std::os::windows::fs::OpenOptionsExt;
     let d = tmp("held");
@@ -107,7 +135,8 @@ fn interrupted_saves_never_lose_the_config() {
         let e = tmp("junk");
         fs::write(e.join("config.json"), junk).unwrap();
         let (cfg, bad) = load_from(&e);
-        assert_eq!((cfg, matches!(bad, Some(Damage::SetAside(_)))), (Config::default().sanitized(), true), "{junk:?}");
+        let moved = Config { keep_on_desktop: false, ..Config::default() }.sanitized();
+        assert_eq!((cfg, matches!(bad, Some(Damage::SetAside(_)))), (moved, true), "{junk:?}: a damaged config never turns keep mode on");
         fs::remove_dir_all(e).unwrap();
     }
     fs::remove_dir_all(d).unwrap();
@@ -169,6 +198,8 @@ fn folders_are_created_and_failures_named() {
     let errors = ensure(&[ok.clone(), blocked]);
     assert!(ok.is_dir() && errors.len() == 1 && errors[0].contains("file"), "{errors:?}");
     assert!(inside(&d.join("a").join("b"), &d.join("a")) && !inside(&d, &d.join("a")) && inside(&d, &d));
+    assert!(inside(&d.join("a").join("fences").join("9"), &d.join("a")), "a folder not created yet is still inside its parent");
+    assert!(!inside(&d.join("other").join("x"), &d.join("a")));
     fs::remove_dir_all(d).unwrap();
 }
 

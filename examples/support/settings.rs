@@ -60,9 +60,9 @@ pub fn spot(h: HWND, data: &Path, label: &str, scroll: i32) -> Option<(i32, i32)
 pub fn choose(pid: u32, data: &Path, label: &str) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
     let open = || windows(pid, "RustDesktopIcons.Drop").first().copied();
-    if poll(6, open).is_none() {
+    let Some(list) = poll(6, open) else {
         return false;
-    }
+    };
     thread::sleep(Duration::from_millis(200));
     let text = fs::read_to_string(data.join("dropdown.items")).unwrap_or_default();
     let mut lines = text.lines();
@@ -83,13 +83,13 @@ pub fn choose(pid: u32, data: &Path, label: &str) -> bool {
         (0..i).for_each(|_| chord(&[VK_DOWN]));
         chord(&[VK_RETURN]);
     }
-    poll(2, || open().is_none().then_some(())).is_some()
+    poll(2, || (!windows(pid, "RustDesktopIcons.Drop").contains(&list)).then_some(())).is_some()
 }
 
 pub fn page(h: HWND, data: &Path, label: &str) -> bool {
     let read = || fs::read_to_string(data.join("settings.pages")).ok();
     let (name, nth) = label.split_once('#').map_or((label, 1), |(n, k)| (n, k.parse().unwrap_or(1)));
-    let found = poll(3, || {
+    let find = || {
         read()?
             .lines()
             .filter_map(|l| {
@@ -97,13 +97,13 @@ pub fn page(h: HWND, data: &Path, label: &str) -> bool {
                 (p.get(2) == Some(&name)).then(|| Some((p[0].parse::<i32>().ok()?, p[1].parse::<i32>().ok()?))).flatten()
             })
             .nth(nth - 1)
-    });
-    let Some((y0, y1)) = found else {
-        println!("      settings page {label:?} not found");
-        return false;
     };
     let shown = || map(data).rows.first().is_some_and(|r| r.label == name);
     for _ in 0..3 {
+        let Some((y0, y1)) = poll(3, find) else {
+            println!("      settings page {label:?} not found");
+            return false;
+        };
         let r = rect(h);
         click((r.left + s(h, 60), r.top + (y0 + y1) / 2));
         if super::wait(2, shown) {
@@ -111,7 +111,12 @@ pub fn page(h: HWND, data: &Path, label: &str) -> bool {
             return true;
         }
     }
-    println!("      settings page {label:?} did not open");
+    let first = map(data).rows.first().map(|r| r.label.clone());
+    println!(
+        "      settings page {label:?} did not open: pages {:?}, window {:?}, first row {first:?}",
+        read(),
+        (rect(h).left, rect(h).top)
+    );
     false
 }
 
@@ -121,6 +126,10 @@ pub fn set(pid: u32, data: &Path, (page_label, label): (&str, &str), choice: Opt
         return false;
     };
     thread::sleep(Duration::from_millis(500));
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
     let ok = page(h, data, page_label) && row(h, data, label, false) && choice.is_none_or(|c| choose(pid, data, c));
     super::close(h);
     super::wait(3, || windows(pid, "RustDesktopIcons.Settings").is_empty());

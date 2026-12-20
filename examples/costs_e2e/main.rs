@@ -1,3 +1,4 @@
+mod group;
 mod keep;
 #[path = "../support/mod.rs"]
 mod support;
@@ -133,7 +134,13 @@ fn main() {
         checks(&mut t, &perf::log(&data));
     }
     if wants("keep") {
-        keep::run(&mut t, tag);
+        keep::run(&mut t, tag, false);
+    }
+    if wants("group") {
+        group::run(&mut t, tag);
+    }
+    if wants("stack") {
+        keep::run(&mut t, tag + 1, true);
     }
     let _ = fs::remove_dir_all(&root);
     if t.fails.is_empty() {
@@ -196,7 +203,19 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
         sleep(500);
     }
 
+    let o = rect(other);
+    support::right_click((o.right - s(other, 20), o.top + s(other, 10)));
+    let menu_open = support::menu::open() && support::wait(2, || support::menu::plain().len() >= 5);
+    sleep(400);
+    let hovered = perf::now();
+    for r in support::menu::plain().into_iter().take(5) {
+        point(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        sleep(250);
+    }
+    let hovered = (hovered, perf::now());
+    support::menu::close();
     let mut leave = (0., 0.);
+    let mut swept = (0., 0.);
     chord(&SETTINGS);
     let settings = poll(3, || windows(pid, "RustDesktopIcons.Settings").first().copied());
     if let Some(h) = settings {
@@ -205,6 +224,14 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
         let r = rect(h);
         point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 20)));
         sleep(2500);
+        swept.0 = perf::now();
+        for k in 0..8 {
+            point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 70 + 52 * k)));
+            sleep(250);
+        }
+        swept.1 = perf::now();
+        point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 20)));
+        sleep(1500);
         leave.0 = perf::now();
         point((r.right + scale(300), r.top + s(h, 30)));
         sleep(2500);
@@ -226,7 +253,18 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
         } else {
             t.check(false, "Customize… opens");
         }
+        let (lit, texts) = (perf::count(log, "menu", None, hovered), perf::count(log, "menu.text", None, hovered));
+        t.check(
+            menu_open && lit >= 3 && texts == 0,
+            &format!("hovering 5 menu entries redraws the highlight, not the text ({lit} renders, {texts} text passes)"),
+        );
         if let Some(h) = settings {
+            let (lit, texts, sizes) =
+                (n("settings", h, swept), perf::count(log, "settings.text", None, swept), perf::count(log, "measure", None, swept));
+            t.check(
+                lit >= 3 && texts == 0 && sizes == 0,
+                &format!("hovering 8 settings rows redraws the highlight only ({lit} renders, {texts} text passes, {sizes} measures)"),
+            );
             let left = n("settings", h, leave);
             t.check(left == 0, &format!("leaving the settings window with nothing highlighted draws nothing ({left} renders)"));
         } else {

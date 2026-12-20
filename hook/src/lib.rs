@@ -40,19 +40,35 @@ pub fn reply() -> u32 {
     registered(&M, REPLY)
 }
 
-pub fn post(view: HWND, map: &Map) -> Option<u32> {
-    let before = map.get(PASSES);
+fn ask(map: &Map) -> u32 {
+    let before = map.get(ASK);
+    map.set(ASK, before.wrapping_add(1));
     map.set(STAGE, 0);
+    before
+}
+
+pub fn post(view: HWND, map: &Map) -> Option<u32> {
+    let before = ask(map);
     unsafe { PostMessageW(Some(view), message(), WPARAM(std::process::id() as usize), LPARAM(0)) }.ok()?;
     Some(before)
 }
 
+pub fn heard(map: &Map, before: u32) -> u32 {
+    let mine = before.wrapping_add(1);
+    if map.get(ANSWER) == mine { mine } else { before }
+}
+
+fn answer(map: &Map, ask: u32) {
+    map.bump(PASSES, 1);
+    map.set(ANSWER, ask);
+}
+
 pub fn wait(map: &Map, before: u32, timeout: Duration) -> bool {
     let t = Instant::now();
-    while map.get(PASSES) == before && t.elapsed() < timeout {
+    while heard(map, before) == before && t.elapsed() < timeout {
         thread::sleep(Duration::from_millis(2));
     }
-    map.get(PASSES) != before && map.get(STAGE) == DONE
+    heard(map, before) != before && map.get(STAGE) == DONE
 }
 
 pub fn command(view: HWND, map: &Map, timeout: Duration) -> bool {
@@ -62,7 +78,7 @@ pub fn command(view: HWND, map: &Map, timeout: Duration) -> bool {
 fn run(defview: HWND) {
     let pid = PID.load(SeqCst);
     let Some(map) = Map::open(pid) else { return };
-    let t = Instant::now();
+    let (t, asked) = (Instant::now(), map.get(ASK));
     if !guard::pin() {
         map.set(STAGE, NOT_PINNED);
     } else if !guard::watch(pid) {
@@ -74,7 +90,7 @@ fn run(defview: HWND) {
         }
     }
     map.set(MICROS, t.elapsed().as_micros() as u32);
-    map.bump(PASSES, 1);
+    answer(&map, asked);
     let tray = map.get(TRAY);
     if tray != 0 {
         let _ = unsafe { PostMessageW(Some(HWND(tray as i32 as isize as _)), reply(), WPARAM(0), LPARAM(0)) };
@@ -107,21 +123,34 @@ mod tests {
     fn wait_needs_a_new_pass_that_finished() {
         let map = Map::create(u32::MAX - 1).unwrap();
         map.set(STAGE, DONE);
-        assert!(!wait(&map, map.get(PASSES), Duration::from_millis(20)), "a stale DONE is not an answer");
-        let before = map.get(PASSES);
+        assert!(!wait(&map, map.get(ASK), Duration::from_millis(20)), "a stale DONE is not an answer");
+        let before = ask(&map);
         map.set(STAGE, 3);
-        map.bump(PASSES, 1);
+        answer(&map, before + 1);
         assert!(!wait(&map, before, Duration::from_millis(20)), "a pass that stopped early failed");
-        let before = map.get(PASSES);
-        let t = thread::spawn(|| {
+        let before = ask(&map);
+        let t = thread::spawn(move || {
             let open = Map::open(u32::MAX - 1).unwrap();
             thread::sleep(Duration::from_millis(30));
             open.set(STAGE, DONE);
-            open.bump(PASSES, 1);
+            answer(&open, before + 1);
         });
         assert!(wait(&map, before, Duration::from_secs(5)));
         t.join().unwrap();
         assert_ne!(message(), reply());
         assert!(message() >= 0xC000);
+    }
+
+    #[test]
+    fn a_late_answer_to_an_older_request_is_not_taken_for_the_new_one() {
+        let map = Map::create(u32::MAX - 6).unwrap();
+        let old = ask(&map);
+        let late = map.get(ASK);
+        let now = ask(&map);
+        map.set(STAGE, DONE);
+        answer(&map, late);
+        assert!(!wait(&map, now, Duration::from_millis(20)), "the slow pass answered the request before");
+        answer(&map, map.get(ASK));
+        assert!(wait(&map, now, Duration::from_millis(20)) && old != now);
     }
 }

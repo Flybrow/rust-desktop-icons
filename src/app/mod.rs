@@ -1,4 +1,5 @@
 pub mod desk_icons;
+mod faces;
 mod fences;
 mod instance;
 mod res;
@@ -34,7 +35,7 @@ use windows::{
 pub struct App {
     pub cfg: Config,
     pub views: Vec<View>,
-    fonts: Vec<((u16, i32, u32, u32), HFONT)>,
+    fonts: faces::Faces<HFONT>,
     glyphs: Vec<(char, HBITMAP)>,
     pub taskbar: u32,
     pub seen: Option<HashSet<PathBuf>>,
@@ -51,7 +52,7 @@ impl App {
         App {
             cfg,
             views: vec![],
-            fonts: vec![],
+            fonts: faces::Faces::new(256),
             glyphs: vec![],
             taskbar,
             seen: None,
@@ -118,10 +119,31 @@ pub fn refaced(from: &Path, to: &Path) {
     }
 }
 
+thread_local! {
+    static HELD: std::cell::Cell<(u32, bool)> = const { std::cell::Cell::new((0, false)) };
+}
+
+pub fn batched<R>(f: impl FnOnce() -> R) -> R {
+    HELD.set((HELD.get().0 + 1, HELD.get().1));
+    let out = f();
+    let (depth, owed) = HELD.get();
+    HELD.set((depth - 1, owed && depth > 1));
+    if depth == 1 && owed {
+        with(|a| a.save());
+        check_save();
+    }
+    out
+}
+
 pub fn edit<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    let held = HELD.get().0 > 0;
     let out = with(|a| {
         let out = f(a);
-        a.save();
+        if held {
+            HELD.set((HELD.get().0, true));
+        } else {
+            a.save();
+        }
         out
     });
     check_save();
@@ -173,6 +195,7 @@ pub fn run() {
         register(fence::CLASS, Some(fence::proc));
         settings::register_class();
         crate::layered::menu::register_class();
+        crate::message::register_class();
         fence::register_classes();
         crate::dialog::register_class();
         crate::keep::cover::register_class();
@@ -196,6 +219,7 @@ pub fn run() {
         theme::apply(false);
         tray::add_icon(tray);
         recover();
+        crate::keep::resume();
         crate::keep::sync(false);
         screens::adapt();
         rebuild();

@@ -43,6 +43,10 @@ pub fn wait(p: &Path, kinds: &[Kind]) {
     }
 }
 
+pub fn forget(p: &Path) {
+    WAITING.with(|w| w.borrow_mut().remove(p));
+}
+
 pub fn recheck() {
     let waiting: Vec<PathBuf> = WAITING.with(|w| w.borrow_mut().drain().collect());
     let Some(cfg) = with(|a| a.cfg.clone()).filter(|c| c.auto_sort && !waiting.is_empty()) else { return };
@@ -78,5 +82,17 @@ mod tests {
         let waiting = WAITING.with(|w| w.borrow().clone());
         assert_eq!(waiting.len(), KEPT);
         assert!(waiting.iter().all(|p| p.extension().is_some_and(|e| e == "lnk")) && !waiting.contains(Path::new(r"C:\Desk\Game.lnk")));
+    }
+
+    #[test]
+    fn a_shortcut_the_user_put_back_on_the_desktop_is_no_longer_waiting() {
+        let (put, kept) = (PathBuf::from(r"C:\Desk\Put back.lnk"), PathBuf::from(r"C:\Desk\Left alone.lnk"));
+        WAITING.with(|w| w.borrow_mut().clear());
+        wait(&put, &[Kind::Apps]);
+        wait(&kept, &[Kind::Apps]);
+        super::super::expect(put.clone(), &put);
+        super::super::ignore(kept.clone());
+        let waiting = WAITING.with(|w| w.borrow().clone());
+        assert!(waiting.is_empty(), "a shortcut the user placed is never sorted by the hourly check ({waiting:?})");
     }
 }

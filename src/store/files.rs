@@ -201,8 +201,24 @@ pub(super) fn relocate(src: &Path, dst: &Path) -> io::Result<()> {
     Err(io::Error::other(format!("kept in place, changed or linked: {}", names.join(", "))))
 }
 
+fn canon(p: &Path) -> PathBuf {
+    let mut cur = p.to_path_buf();
+    let mut rest = vec![];
+    loop {
+        if let Ok(c) = fs::canonicalize(&cur) {
+            return rest.iter().rev().fold(c, |acc, n| acc.join(n));
+        }
+        match (cur.file_name().map(|n| n.to_os_string()), cur.parent().map(Path::to_path_buf)) {
+            (Some(name), Some(up)) => {
+                rest.push(name);
+                cur = up;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
+}
+
 pub(super) fn inside(dir: &Path, src: &Path) -> bool {
-    let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     canon(dir).starts_with(canon(src))
 }
 
@@ -235,6 +251,10 @@ pub fn move_named(src: &Path, dir: &Path, name: &OsStr) -> io::Result<PathBuf> {
 }
 
 pub fn evacuate(dir: &Path, to: &Path) -> (Vec<(PathBuf, PathBuf)>, Vec<String>) {
+    evacuate_with(dir, to, |_| {})
+}
+
+pub fn evacuate_with(dir: &Path, to: &Path, mut each: impl FnMut(&Path)) -> (Vec<(PathBuf, PathBuf)>, Vec<String>) {
     let (mut moved, mut errors) = (vec![], vec![]);
     let entries = match fs::read_dir(dir) {
         Ok(r) => r,
@@ -244,7 +264,10 @@ pub fn evacuate(dir: &Path, to: &Path) -> (Vec<(PathBuf, PathBuf)>, Vec<String>)
     for e in entries {
         match e.map(|e| e.path()) {
             Ok(p) => match move_into(&p, to) {
-                Ok(n) => moved.push((p, n)),
+                Ok(n) => {
+                    each(&n);
+                    moved.push((p, n))
+                }
                 Err(err) => errors.push(format!("{} ({err})", super::name(&p))),
             },
             Err(err) => errors.push(format!("{} ({err})", dir.display())),

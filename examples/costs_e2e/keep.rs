@@ -9,7 +9,7 @@ use std::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
-pub fn run(t: &mut Run, tag: u32) {
+pub fn run(t: &mut Run, tag: u32, stack: bool) {
     let w = work();
     let desk = support::desk::desktop();
     let root = env::temp_dir().join(format!("rdi-costs-keep-{tag}"));
@@ -30,7 +30,8 @@ pub fn run(t: &mut Run, tag: u32) {
     fs::write(data.join("config.json"), serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
     let sorted: Vec<String> = (0..8).map(|i| format!("cost-{tag}-{i}.rdie2e")).collect();
     let noise = format!("noise-{tag}.rdie2e");
-    let mut child = app(&root, &[("RDI_REAL_DESKTOP", "1"), ("RDI_PERF", "1")], &[]);
+    let env = [("RDI_REAL_DESKTOP", "1"), ("RDI_PERF", "1"), ("RDI_NO_HOOK", "1")];
+    let mut child = app(&root, &env[..if stack { 3 } else { 2 }], &[]);
     let pid = child.id();
     let shown = wait(15, || fences(pid).len() == 2) && wait(15, || kept.iter().all(|n| desk.join(n).exists()));
     t.check(shown, "keep mode: fences shown and their files kept on the desktop");
@@ -99,7 +100,8 @@ pub fn run(t: &mut Run, tag: u32) {
     let loads = perf::count(&log, "load", Some(empty.0 as isize), change);
     t.check(loads == 0, &format!("keep mode: a new desktop file reloads no fence without pins ({loads} loads)"));
     let passes = perf::count(&log, "keep.apply", None, idle);
-    t.check(passes <= 1, &format!("keep mode: nothing runs while nothing changes ({passes} keep passes in 10 s)"));
+    let how = if stack { "stacked icons" } else { "hidden icons" };
+    t.check(passes <= 1, &format!("keep mode ({how}): nothing runs while nothing changes ({passes} keep passes in 10 s)"));
     kept.iter().chain(&sorted).chain([&noise]).for_each(|n| _ = fs::remove_file(desk.join(n)));
     let _ = fs::remove_dir_all(&root);
 }

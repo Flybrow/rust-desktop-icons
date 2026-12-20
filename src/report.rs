@@ -1,13 +1,14 @@
 use crate::{
     app::with,
     i18n::T,
+    message::Kind,
     store,
     win::{msgbox, stamp},
 };
 use std::{fs::OpenOptions, io::Write};
 use windows::Win32::{
     Foundation::HWND,
-    UI::WindowsAndMessaging::{IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO},
+    UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK},
 };
 
 pub fn rotated(file: &str) -> std::path::PathBuf {
@@ -31,7 +32,16 @@ pub fn log(msg: &str) {
 }
 
 pub fn confirm(h: HWND, q: T) -> bool {
-    with(|a| (a.t(q), a.rtl())).is_some_and(|(q, rtl)| msgbox(Some(h), q, MB_YESNO | MB_ICONQUESTION, rtl) == IDYES)
+    let _ = h;
+    let Some((q, labels)) = with(|a| (a.t(q).to_string(), vec![a.t(T::Yes).to_string(), a.t(T::No).to_string()])) else { return false };
+    crate::message::ask(&q, Kind::Question, labels, 1) == 0
+}
+
+pub fn show(text: &str, kind: Kind, rtl: bool) {
+    match with(|a| a.t(T::Ok).to_string()) {
+        Some(ok) => _ = crate::message::ask(text, kind, vec![ok], 0),
+        None => _ = msgbox(None, text, MB_OK | if kind == Kind::Warning { MB_ICONWARNING } else { MB_ICONINFORMATION }, rtl),
+    }
 }
 
 fn message(k: T, detail: &str) -> (String, bool) {
@@ -51,13 +61,13 @@ pub fn cannot_start(name: T, err: &str) {
 fn shout(text: &str, rtl: bool) {
     log(text);
     crate::visibility::end_peek();
-    msgbox(None, text, MB_OK | MB_ICONWARNING, rtl);
+    show(text, Kind::Warning, rtl);
 }
 
 pub fn tell(k: T, detail: &str) {
     let (text, rtl) = message(k, detail);
     crate::visibility::end_peek();
-    msgbox(None, &text, MB_OK | MB_ICONINFORMATION, rtl);
+    show(&text, Kind::Info, rtl);
 }
 
 pub fn failures(k: T, errors: &[String]) {

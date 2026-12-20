@@ -148,7 +148,7 @@ fn add(h: HWND, portal: Option<PathBuf>, note: bool) {
     }
     let title = portal.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
     let Some(dir) = crate::app::edit(|a| {
-        let (id, name) = (a.cfg.next_id(), a.t(if note { T::Note } else { T::NewTab }));
+        let (id, name) = (a.cfg.next_id(&store::dir_ids()), a.t(if note { T::Note } else { T::NewTab }));
         let title = title.unwrap_or_else(|| name.into());
         let tab = if note { Tab::note(id, &title) } else { Tab { id, title, portal, ..Tab::default() } };
         let f = a.fence_of(h)?;

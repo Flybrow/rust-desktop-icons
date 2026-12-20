@@ -72,6 +72,10 @@ impl Command {
         path.last().is_some_and(|l| !l.is_empty()).then(|| Command { verb: verb.trim().to_string(), path })
     }
 
+    pub fn usable(&self, locked: bool) -> bool {
+        !(locked && super::press::locked_verb(&self.verb))
+    }
+
     pub fn label(&self) -> &str {
         self.path.last().map_or("", |s| s.as_str())
     }
@@ -204,5 +208,12 @@ mod tests {
         let s: Short = serde_json::from_str::<Short>(json).unwrap().sanitized();
         assert_eq!((s.on, s.hidden.clone(), s.pins.len(), s.pins[0].label()), (true, vec![Entry::Open], 1, "A"));
         assert_eq!(s.clone().sanitized(), s);
+    }
+
+    #[test]
+    fn a_pinned_delete_or_cut_is_not_offered_on_locked_icons() {
+        let c = |verb: &str| Command::new(verb, &["X".to_string()]).unwrap();
+        assert!(!c("delete").usable(true) && !c("cut").usable(true), "locked icons cannot be deleted or cut");
+        assert!(c("delete").usable(false) && c("open").usable(true) && c("").usable(true));
     }
 }

@@ -340,6 +340,19 @@ fn gaps(t: &mut Run, h: HWND) {
     let o = t.order(2);
     let at = o.iter().position(|n| n == "|line|2");
     t.check(at == Some(4), &format!("a separator dropped on a cell takes its place ({o:?})"));
+    point(cell(h, 4, bar));
+    sleep(150);
+    support::press(true);
+    sleep(150);
+    support::glide(cell(h, 4, bar), cell(h, 1, bar));
+    sleep(300);
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SendMessageW(h, windows::Win32::UI::WindowsAndMessaging::WM_CANCELMODE, None, None)
+    };
+    support::press(false);
+    sleep(800);
+    let kept = t.order(2);
+    t.check(kept == o, &format!("a drag cut short by another window (Alt+Tab, a message) changes nothing ({kept:?})"));
     let r = rect(h);
     let away = ((r.left + r.right) / 2, r.top - scale(60));
     point(away);

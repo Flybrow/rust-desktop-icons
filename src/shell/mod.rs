@@ -23,7 +23,7 @@ pub use autostart::{RUN, set_autostart, sync_autostart};
 pub use data::files;
 pub use dnd::{DragImage, drag_out, drop_target};
 pub use icons::draw_icon;
-pub use link::{folder_target, link_info, link_into};
+pub use link::{folder_target, link_info, link_into, located};
 pub use ops::{delete, transfer, transfer_to};
 pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine, set_desktop_verbs};
 use std::path::{Path, PathBuf};
@@ -100,15 +100,23 @@ pub fn desktop_of(dir: &Path) -> Option<PathBuf> {
     desktops().into_iter().find(|d| same_path(d, dir))
 }
 
-pub fn listed(dirs: &[PathBuf]) -> std::result::Result<Vec<PathBuf>, String> {
-    let mut all = vec![];
-    for d in dirs {
+pub fn listed(dirs: &[PathBuf]) -> std::result::Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+    let (mut all, mut failed) = (vec![], vec![]);
+    for (i, d) in dirs.iter().enumerate() {
         let fail = |e: std::io::Error| format!("cannot list {} ({e})", d.display());
-        for e in std::fs::read_dir(d).map_err(fail)? {
-            all.push(e.map_err(fail)?.path());
+        let read = std::fs::read_dir(d)
+            .map_err(fail)
+            .and_then(|r| r.map(|e| e.map(|e| e.path()).map_err(fail)).collect::<std::result::Result<Vec<_>, _>>());
+        match read {
+            Ok(found) => all.extend(found),
+            Err(e) if i == 0 => return Err(e),
+            Err(e) => {
+                crate::report::log(&e);
+                failed.push(d.clone());
+            }
         }
     }
-    Ok(all)
+    Ok((all, failed))
 }
 
 pub fn on_desktop(p: &Path) -> Option<usize> {

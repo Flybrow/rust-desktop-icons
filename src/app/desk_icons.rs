@@ -43,7 +43,7 @@ pub fn hide_placed() {
 }
 
 pub fn restore_all(cfg: &Config) {
-    cfg.placed().into_iter().for_each(|s| {
+    cfg.hidden().into_iter().for_each(|s| {
         set_visibility(s, cfg.original(s));
     });
 }

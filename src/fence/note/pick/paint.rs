@@ -1,7 +1,7 @@
 use super::{BAR, Kind, PAD, PICK, row_h, thumb};
 use crate::{
     app::res_font,
-    layered::{ACCENT, chrome, has_glyphs, popup},
+    layered::{chrome, has_glyphs, popup},
     render::{flat, premul},
     win::scale,
 };
@@ -21,16 +21,16 @@ pub(super) fn render(win: HWND) {
             let bar = thumb(p);
             let right = w - s(PAD) - if bar.is_some() { s(BAR) } else { 0 };
             let mut c = frame.canvas();
-            c.rrect((0, 0, w, ht), s(8) as f32, flat(premul(ui.bg, 255)), (0, ht), false);
-            c.rrect((0, 0, w, ht), s(8) as f32, flat(premul(ui.ink, 50)), (0, ht), true);
+            c.rrect((0, 0, w, ht), s(10) as f32, flat(premul(ui.card, 255)), (0, ht), false);
+            c.rrect((0, 0, w, ht), s(10) as f32, flat(premul(ui.ink, 30)), (0, ht), true);
             for row in 0..p.list.shown() {
                 let Some(i) = p.list.at(row) else { continue };
                 let y = s(PAD) + row as i32 * rh;
                 if i == p.list.hot {
-                    c.rrect((s(PAD), y, right, y + rh), s(5) as f32, flat(premul(ACCENT, 80)), (0, ht), false);
+                    c.rrect((s(PAD), y, right, y + rh), s(5) as f32, flat(premul(ui.tint, 41)), (0, ht), false);
                 }
                 if Some(i) == p.current {
-                    c.rrect((s(PAD) + s(2), y + rh / 4, s(PAD) + s(5), y + rh - rh / 4), 1.5, flat(premul(ACCENT, 255)), (0, ht), false);
+                    c.rrect((s(PAD) + s(2), y + rh / 4, s(PAD) + s(5), y + rh - rh / 4), 1.5, flat(premul(ui.accent, 255)), (0, ht), false);
                 }
                 if p.split > 0 && i == p.split && row > 0 {
                     c.rrect((s(PAD + 6), y, right - s(6), y + 1), 0., flat(premul(ui.ink, 40)), (0, ht), false);

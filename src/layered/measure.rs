@@ -25,10 +25,12 @@ fn with_font<R>(font: HFONT, f: impl FnOnce(HDC) -> R) -> R {
 }
 
 pub fn measure(font: HFONT, text: &[u16], width: i32, flags: DRAW_TEXT_FORMAT) -> i32 {
+    crate::perf::mark("measure", 0, 0.);
     calc(font, text, width, flags).bottom
 }
 
 pub fn line_width(font: HFONT, text: &[u16]) -> i32 {
+    crate::perf::mark("measure", 0, 0.);
     calc(font, text, 0, DT_SINGLELINE).right
 }
 

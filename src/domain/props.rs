@@ -106,7 +106,7 @@ fn check_invariants(c: &Config) {
         assert!(f.w >= Fence::MIN.0 && f.h >= Fence::MIN.1);
         assert!(f.tabs.iter().all(|t| t.id > 0 && tabs.insert(t.id)));
     }
-    assert!(c.next_id() > c.fences.iter().flat_map(|f| f.tabs.iter().map(|t| t.id).chain([f.id])).max().unwrap_or(0));
+    assert!(c.next_id(&[]) > c.fences.iter().flat_map(|f| f.tabs.iter().map(|t| t.id).chain([f.id])).max().unwrap_or(0));
 }
 
 fn note_line() -> impl Strategy<Value = Line> {

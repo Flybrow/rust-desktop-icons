@@ -36,6 +36,9 @@ pub fn apply() {
     if super::hidden() {
         return;
     }
+    if fence::hwnds().iter().any(|h| !shown(*h)) {
+        fence::commit_edits();
+    }
     for h in fence::hwnds() {
         let _ = unsafe { ShowWindow(h, if shown(h) { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
     }

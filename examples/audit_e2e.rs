@@ -1588,7 +1588,7 @@ fn locked(p: &std::path::Path) -> fs::File {
 }
 
 fn answer_box(pid: u32) -> bool {
-    let Some(b) = support::poll(10, || shell_windows(pid).first().copied()) else { return false };
+    let Some(b) = support::poll(10, || [support::dialogs(pid), shell_windows(pid)].concat().first().copied()) else { return false };
     let r = rect(b);
     point(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
     focus(b);

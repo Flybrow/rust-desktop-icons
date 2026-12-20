@@ -212,9 +212,15 @@ pub fn fence_cfg(data: &Path, id: u64) -> serde_json::Value {
     saved(data)["fences"].as_array().and_then(|a| a.iter().find(|f| f["id"] == id).cloned()).unwrap_or_default()
 }
 
+pub const MESSAGE: &str = "RustDesktopIcons.Message";
+
+pub fn dialogs(pid: u32) -> Vec<HWND> {
+    [windows(pid, MESSAGE), windows(pid, "#32770")].concat()
+}
+
 pub fn answer(pid: u32, keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY]) -> bool {
-    let shown = wait(3, || !windows(pid, "#32770").is_empty());
-    if let Some(d) = windows(pid, "#32770").first() {
+    let shown = wait(3, || !dialogs(pid).is_empty());
+    if let Some(d) = dialogs(pid).first() {
         let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(*d) };
         thread::sleep(Duration::from_millis(200));
         chord(keys);
@@ -224,7 +230,11 @@ pub fn answer(pid: u32, keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIR
 
 pub fn dialog_text(pid: u32) -> String {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowTextW};
-    wait(3, || !windows(pid, "#32770").is_empty());
+    wait(3, || !dialogs(pid).is_empty());
+    if !windows(pid, MESSAGE).is_empty() {
+        let text = data_root().and_then(|d| fs::read_to_string(d.join("message.txt")).ok()).unwrap_or_default();
+        return text.rsplit_once('\n').map_or(text.clone(), |(t, _)| t.to_string());
+    }
     let Some(&d) = windows(pid, "#32770").first() else { return String::new() };
     let mut out = String::new();
     let mut child = None;

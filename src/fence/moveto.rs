@@ -8,14 +8,14 @@ use crate::{
     win::*,
 };
 use std::path::PathBuf;
-use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::HMENU};
+use windows::Win32::Foundation::HWND;
 
 pub(super) enum Target {
     Tab(u64, Box<Tab>),
     Desktop,
 }
 
-pub(super) fn submenu(h: HWND) -> (HMENU, Vec<Target>) {
+pub(super) fn submenu(h: HWND) -> (LooseMenu, Vec<Target>) {
     let here = fence_of(h).map(|f| (f.id, f.active().id));
     let (m, mut targets) = (menu(), vec![]);
     let (tabs, desktop) = with(|a| (a.cfg.move_targets(here), a.t(T::Desktop))).unwrap_or_default();
@@ -26,7 +26,7 @@ pub(super) fn submenu(h: HWND) -> (HMENU, Vec<Target>) {
     separator(m);
     item(m, OWN as usize + targets.len(), desktop, false);
     targets.push(Target::Desktop);
-    (m, targets)
+    (LooseMenu::new(m), targets)
 }
 
 pub(super) fn run(h: HWND, paths: Vec<PathBuf>, target: Target) {

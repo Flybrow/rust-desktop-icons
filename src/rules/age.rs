@@ -49,8 +49,13 @@ pub fn run() {
     });
 }
 
+fn prune() {
+    FAILED.with(|f| f.borrow_mut().retain(|p| p.exists()));
+}
+
 fn expire() {
     tray::timers::set(TIMER, Some(every(EVERY_MS)));
+    prune();
     let Some(cfg) = with(|a| a.cfg.clone()) else { return };
     let keep = cfg.keep_on_desktop && keep::live();
     let (mut batch, mut errors) = (Batch::new(keep), vec![]);
@@ -102,5 +107,13 @@ mod tests {
         assert_eq!(newest(&d, 4, &mut 1), None);
         assert!(age(&d.join("missing")).is_none());
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn failures_of_files_that_are_gone_are_forgotten() {
+        let here = std::env::temp_dir();
+        FAILED.with(|f| f.borrow_mut().extend([here.join("rdi-gone-file.txt"), here.clone()]));
+        prune();
+        assert_eq!(FAILED.with(|f| f.borrow().clone()), HashSet::from([here]), "the set never grows with files that left");
     }
 }

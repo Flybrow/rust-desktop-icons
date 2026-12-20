@@ -1,5 +1,6 @@
 mod level;
 mod paint;
+mod place;
 
 use crate::win::*;
 use level::{LEVELS, close_after, hit, open};
@@ -27,6 +28,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
 pub fn track(owner: HWND, m: HMENU, at: (i32, i32), rtl: bool) -> usize {
     let _ = unsafe { SetForegroundWindow(owner) };
     let front = unsafe { GetForegroundWindow() };
+    LEVELS.with_borrow_mut(|s| s.rtl = rtl);
     let out = open(owner, m, level::Spot::Point(at, rtl)).and_then(|root| {
         unsafe { SetCapture(root) };
         run((owner, front), root)
@@ -82,8 +84,11 @@ fn expand(owner: HWND, (l, i): (usize, usize), select: bool) {
     }
     close_after(l + 1);
     let Some(sub) = LEVELS.with_borrow(|s| s.levels.get(l).and_then(|lv| lv.items.get(i)).and_then(|e| e.sub)) else { return };
+    if open(owner, sub, level::Spot::Beside(l, i)).is_none() {
+        return;
+    }
     LEVELS.with_borrow_mut(|s| s.levels[l].anchor = Some(i));
-    if open(owner, sub, level::Spot::Beside(l, i)).is_some() && select {
+    if select {
         step(l + 1, 1);
     }
 }
@@ -100,9 +105,29 @@ fn step(l: usize, by: isize) {
             None => 0,
         };
         lv.hot = ok.get(next as usize).copied();
+        if let Some(h) = lv.hot {
+            lv.scroll = place::reveal(lv.scroll, lv.ys[h], lv.view, lv.full);
+        }
         Some(lv.win)
     });
     if let Some(w) = win {
+        paint::render(w);
+    }
+}
+
+fn scrolled(p: (i32, i32), delta: i32) {
+    let l = hit(p).map_or_else(deepest, |h| h.0);
+    let win = LEVELS.with_borrow_mut(|s| {
+        let lv = s.levels.get_mut(l)?;
+        let to = place::wheel(lv.scroll, delta, scale(lv.win, level::ROW), (lv.view, lv.full));
+        (to != lv.scroll).then(|| {
+            lv.scroll = to;
+            lv.hot = lv.hot.filter(|&i| place::seen(lv.ys[i], to, lv.view));
+            lv.win
+        })
+    });
+    if let Some(w) = win {
+        close_after(l + 1);
         paint::render(w);
     }
 }
@@ -124,7 +149,7 @@ fn id_at(l: usize, i: usize) -> Option<usize> {
 }
 
 fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
-    let mut msg = MSG::default();
+    let (mut msg, mut last) = (MSG::default(), cursor_pos());
     loop {
         if unsafe { GetCapture() } != root || unsafe { GetForegroundWindow() } != front {
             return None;
@@ -135,7 +160,11 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
         }
         let p = (msg.pt.x, msg.pt.y);
         match msg.message {
-            WM_MOUSEMOVE => hover(owner, p),
+            WM_MOUSEMOVE if p != last => {
+                last = p;
+                hover(owner, p)
+            }
+            WM_MOUSEMOVE => {}
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONDBLCLK if hit(p).is_none() => return None,
             WM_LBUTTONUP | WM_RBUTTONUP => {
                 if let Some((l, Some(i))) = hit(p) {
@@ -147,17 +176,20 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
                     }
                 }
             }
+            WM_MOUSEWHEEL => scrolled(p, wheel(msg.wParam)),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 let l = deepest();
+                let rtl = LEVELS.with_borrow(|s| s.rtl);
+                let (inward, outward) = if rtl { (VK_LEFT, VK_RIGHT) } else { (VK_RIGHT, VK_LEFT) };
                 match VIRTUAL_KEY(msg.wParam.0 as u16) {
                     VK_UP => step(l, -1),
                     VK_DOWN => step(l, 1),
-                    VK_RIGHT => {
+                    k if k == inward => {
                         if let Some((i, true)) = chosen(l) {
                             expand(owner, (l, i), true);
                         }
                     }
-                    VK_LEFT if l > 0 => close_after(l),
+                    k if k == outward && l > 0 => close_after(l),
                     VK_ESCAPE if l > 0 => close_after(l),
                     VK_ESCAPE | VK_MENU | VK_TAB => return None,
                     VK_RETURN | VK_SPACE => match chosen(l) {
@@ -168,8 +200,7 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
                     _ => {}
                 }
             }
-            WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR | WM_MOUSEWHEEL | WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN
-            | WM_LBUTTONDBLCLK => {}
+            WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR | WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONDBLCLK => {}
             _ => unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);

@@ -4,7 +4,8 @@ use crate::domain::{Config, Tab};
 #[cfg(test)]
 use files::copying;
 pub use files::{
-    PART, busy, candidates, copy_new, evacuate, locked, move_into, move_named, put_new, rename_new, synced, unique, unique_by,
+    PART, busy, candidates, copy_new, evacuate, evacuate_with, locked, move_into, move_named, put_new, rename_new, synced, unique,
+    unique_by,
 };
 #[cfg(test)]
 use files::{inside, relocate};
@@ -86,12 +87,21 @@ fn hold(main: PathBuf) -> Option<Damage> {
     Some(Damage::Held(main))
 }
 
+fn aside(dir: &Path, name: &str) -> PathBuf {
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    dir.join(format!("{name}.bad-{secs}"))
+}
+
 fn load_from(dir: &Path) -> (Config, Option<Damage>) {
     let (main, bak) = (dir.join("config.json"), dir.join("config.json.bak"));
-    let fallback = || parse(&bak).unwrap_or_default().sanitized();
+    let fallback = || parse(&bak).unwrap_or(Config { keep_on_desktop: false, ..Config::default() }).sanitized();
     good(&main, Some(false));
     let bytes = match read(&main) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return (fallback(), None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !bak.exists() => return (Config::default().sanitized(), None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let damage = parse(&bak).is_none().then(|| aside(dir, "config.json.bak")).filter(|b| fs::rename(&bak, b).is_ok());
+            return (fallback(), damage.map(Damage::SetAside));
+        }
         Err(_) => return (fallback(), hold(main)),
         Ok(b) => b,
     };
@@ -99,8 +109,7 @@ fn load_from(dir: &Path) -> (Config, Option<Damage>) {
         good(&main, Some(true));
         return (c.sanitized(), None);
     }
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let bad = dir.join(format!("config.json.bad-{secs}"));
+    let bad = aside(dir, "config.json");
     match fs::rename(&main, &bad) {
         Ok(()) => (fallback(), Some(Damage::SetAside(bad))),
         Err(_) => (fallback(), hold(main)),
@@ -127,8 +136,10 @@ fn save_to(dir: &Path, c: &Config) -> io::Result<()> {
     }
     synced(&tmp, &bytes)?;
     crate::perf::mark("save", 0, bytes.len() as f64);
-    if good(&main, None) {
-        fs::copy(&main, dir.join("config.json.bak"))?;
+    if good(&main, None)
+        && let Err(e) = fs::copy(&main, dir.join("config.json.bak"))
+    {
+        crate::report::log(&format!("config.json.bak not updated: {e}"));
     }
     fs::rename(tmp, &main)?;
     good(&main, Some(true));

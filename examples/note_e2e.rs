@@ -8,7 +8,7 @@ use support::{
 use windows::Win32::{
     Foundation::RECT,
     UI::{
-        Input::KeyboardAndMouse::{VK_B, VK_CONTROL, VK_END, VK_ESCAPE, VK_HOME, VK_RETURN, VK_SHIFT, VK_Z},
+        Input::KeyboardAndMouse::{VK_B, VK_C, VK_CONTROL, VK_END, VK_ESCAPE, VK_HOME, VK_RETURN, VK_SHIFT, VK_Z},
         WindowsAndMessaging::{FindWindowW, IsWindowVisible, WM_RBUTTONUP},
     },
 };
@@ -177,7 +177,11 @@ Pain
         "without a selection the font and size apply to the whole note",
     );
     chord(&[VK_SHIFT, VK_HOME]);
+    support::clip::clear();
+    chord(&[VK_CONTROL, VK_C]);
+    let chosen = support::clip::text();
     click((memo.left + scale(65), memo.top + scale(86)));
+    let opened = wait(3, pick);
     type_text("cons");
     chord(&[VK_RETURN]);
     chord(&[VK_ESCAPE]);
@@ -190,7 +194,7 @@ Pain
 **Gras**
 [ ] {f|Consolas}Lait ok{/f}",
         ),
-        &format!("with a selection only the selected text changes font ({:?})", note(1, 0)),
+        &format!("with a selection only the selected text changes font ({:?}, selected {chosen:?}, list {opened})", note(1, 0)),
     );
     check(wait(3, || shot() != plain_font), "the note is drawn in its new fonts");
 

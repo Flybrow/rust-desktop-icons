@@ -1,4 +1,5 @@
 mod follow;
+pub mod journal;
 mod slots;
 
 use super::{Config, Tab};

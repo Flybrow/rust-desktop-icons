@@ -301,4 +301,7 @@ pub enum T {
     CornerBottomRight,
     Add,
     Arrangement,
+    Yes,
+    No,
+    Ok,
 }

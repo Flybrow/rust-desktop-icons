@@ -4,6 +4,30 @@ pub fn menu() -> HMENU {
     unsafe { CreatePopupMenu().unwrap_or_default() }
 }
 
+pub struct LooseMenu(HMENU);
+
+impl LooseMenu {
+    pub fn new(m: HMENU) -> Self {
+        LooseMenu(m)
+    }
+
+    pub fn get(&self) -> HMENU {
+        self.0
+    }
+
+    pub fn keep(self) -> HMENU {
+        let m = self.0;
+        std::mem::forget(self);
+        m
+    }
+}
+
+impl Drop for LooseMenu {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyMenu(self.0) };
+    }
+}
+
 pub fn literal(text: &str) -> String {
     text.replace('&', "&&")
 }
@@ -66,14 +90,16 @@ pub fn entries(m: HMENU) -> Vec<Entry> {
             };
             let _ = unsafe { GetMenuItemInfoW(m, i, true, &mut info) };
             let (text, ticked) = shown(&String::from_utf16_lossy(&buf[..(info.cch as usize).min(buf.len())]));
+            let sub = (!info.hSubMenu.is_invalid()).then_some(info.hSubMenu);
+            let empty = sub.is_some_and(|s| unsafe { GetMenuItemCount(Some(s)) } <= 0);
             Entry {
                 id: info.wID as usize,
                 text,
                 glyph: char::from_u32(info.dwItemData as u32).filter(|c| *c > ' '),
                 check: ticked || info.fState.contains(MFS_CHECKED),
-                sub: (!info.hSubMenu.is_invalid()).then_some(info.hSubMenu),
+                sub: sub.filter(|_| !empty),
                 sep: info.fType.contains(MFT_SEPARATOR),
-                off: info.fState.contains(MFS_DISABLED),
+                off: info.fState.contains(MFS_DISABLED) || empty,
             }
         })
         .collect()
@@ -105,5 +131,28 @@ mod tests {
         assert_eq!(shown("Tom && Jerry\t\u{2713}"), ("Tom & Jerry".into(), true));
         assert_eq!(shown(&format!("{}\t\u{2713}", literal("A&B"))), ("A&B".into(), true), "what item() writes reads back");
         assert_eq!(shown("Plain"), ("Plain".into(), false));
+    }
+
+    #[test]
+    fn a_menu_nobody_attached_is_destroyed() {
+        let lost = LooseMenu::new(menu());
+        let raw = lost.get();
+        drop(lost);
+        assert!(!unsafe { IsMenu(raw) }.as_bool(), "a submenu left out of its menu is freed");
+        let kept = LooseMenu::new(menu()).keep();
+        assert!(unsafe { IsMenu(kept) }.as_bool());
+        unsafe { DestroyMenu(kept).ok() };
+    }
+
+    #[test]
+    fn an_empty_submenu_reads_as_a_disabled_entry() {
+        let (m, full, empty) = (menu(), menu(), menu());
+        item(full, 7, "Other fence", true);
+        submenu(m, "Group with", empty);
+        submenu(m, "Show on", full);
+        let e = entries(m);
+        assert!(e[0].off && e[0].sub.is_none(), "nothing to open, so nothing stays lit");
+        assert!(!e[1].off && e[1].sub.is_some() && entries(e[1].sub.unwrap())[0].check);
+        unsafe { DestroyMenu(m).ok() };
     }
 }
