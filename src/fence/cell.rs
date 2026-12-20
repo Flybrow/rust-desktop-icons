@@ -81,8 +81,12 @@ pub(super) fn tile((x, y): (i32, i32), c: Cell, icon: i32, label: i32, s: impl F
     (x + s(SIDE), y + s(3), x + c.w - s(SIDE), y + bottom)
 }
 
+pub(super) fn gap_tile((x, y): (i32, i32), c: Cell, icon: i32, s: impl Fn(i32) -> i32) -> (i32, i32, i32, i32) {
+    if c.icons() { (x + s(SIDE), y + s(3), x + c.w - s(SIDE), y + c.h - s(3)) } else { tile((x, y), c, icon, 0, s) }
+}
+
 pub(super) fn name_rect(r: RECT, mode: Mode, (tw, th): (i32, i32)) -> RECT {
-    let w = tw.clamp(0, r.right - r.left);
+    let w = tw.min(r.right - r.left).max(0);
     let left = if mode == Mode::Icons { r.left + (r.right - r.left - w) / 2 } else { r.left };
     RECT { left, top: r.top, right: left + w, bottom: (r.top + th).min(r.bottom) }
 }
@@ -106,6 +110,14 @@ mod tests {
         assert_eq!(tile((100, 50), c, 96, 32, s), (110, 56, 298, 50 + 160 + 14));
         assert_eq!(tile((100, 50), c, 96, 500, s), (110, 56, 298, 50 + 206));
         assert_eq!(tile((0, 0), c, 96, 0, s).3, 20 + 96 + 14);
+        assert_eq!(gap_tile((100, 50), c, 96, s), (110, 56, 298, 50 + 202));
+    }
+
+    #[test]
+    fn a_name_box_narrower_than_nothing_does_not_crash() {
+        let r = RECT { left: 50, top: 0, right: 39, bottom: 20 };
+        let n = name_rect(r, Mode::Content, (30, 16));
+        assert_eq!((n.left, n.right - n.left), (50, 0));
     }
 
     #[test]
@@ -126,6 +138,7 @@ mod tests {
         assert_eq!((r.left, r.top, r.right, r.bottom), (10 + 16 + 24, 100, 302, 140));
         assert_eq!(content(c, 24, [99].into_iter(), s), 40);
         assert_eq!(tile((0, 0), c, 24, 0, s), (3, 1, 297, 39));
+        assert_eq!(gap_tile((0, 0), c, 24, s), (3, 1, 297, 39));
         assert_eq!((c.flags(), Cell::square(9).flags()), (LINE, LABEL));
         assert_eq!((c.span(300), c.span(900), Cell::square(100).span(350)), (40, 120, 300));
     }

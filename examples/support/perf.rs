@@ -1,0 +1,32 @@
+use std::{fs, path::Path};
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+
+pub type Line = (f64, isize, String, f64);
+
+pub fn now() -> f64 {
+    let (mut t, mut f) = (0i64, 0i64);
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut t);
+        let _ = QueryPerformanceFrequency(&mut f);
+    }
+    t as f64 * 1000. / f as f64
+}
+
+pub fn log(data: &Path) -> Vec<Line> {
+    fs::read_to_string(data.join("perf.log"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.split(' ');
+            Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?, p.next()?.to_string(), p.next()?.parse().ok()?))
+        })
+        .collect()
+}
+
+pub fn count(lines: &[Line], what: &str, h: Option<isize>, (t0, t1): (f64, f64)) -> usize {
+    lines.iter().filter(|l| l.2 == what && h.is_none_or(|h| l.1 == h) && (t0..=t1).contains(&l.0)).count()
+}
+
+pub fn sum(lines: &[Line], what: &str, h: Option<isize>, (t0, t1): (f64, f64)) -> f64 {
+    lines.iter().filter(|l| l.2 == what && h.is_none_or(|h| l.1 == h) && (t0..=t1).contains(&l.0)).map(|l| l.3).sum()
+}

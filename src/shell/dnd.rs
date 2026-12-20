@@ -45,6 +45,12 @@ fn attach(data: &IDataObject, img: DragImage) {
 struct Source {
     desk: bool,
     landed: Rc<Cell<bool>>,
+    at: Rc<Cell<Option<(i32, i32)>>>,
+}
+
+pub struct Drag {
+    pub landed: bool,
+    pub at: Option<(i32, i32)>,
 }
 
 impl IDropSource_Impl for Source_Impl {
@@ -55,6 +61,7 @@ impl IDropSource_Impl for Source_Impl {
         if keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0) != 0 {
             return S_OK;
         }
+        self.at.set(Some(cursor_pos()));
         if self.desk && desktop_at(cursor_pos()) {
             self.landed.set(true);
             return DRAGDROP_S_CANCEL;
@@ -67,21 +74,21 @@ impl IDropSource_Impl for Source_Impl {
     }
 }
 
-pub fn drag_out(h: HWND, paths: &[PathBuf], image: Option<DragImage>, move_only: bool, desk: bool) -> bool {
+pub fn drag_out(h: HWND, paths: &[PathBuf], image: Option<DragImage>, move_only: bool, desk: bool) -> Drag {
     let Some(obj) = super::data::object(paths) else {
         if let Some(img) = image {
             let _ = unsafe { DeleteObject(img.bitmap.into()) };
         }
-        return false;
+        return Drag { landed: false, at: None };
     };
     if let Some(img) = image {
         attach(&obj, img);
     }
     let effects = if move_only { DROPEFFECT_MOVE } else { DROPEFFECT_MOVE | DROPEFFECT_COPY | DROPEFFECT_LINK };
-    let landed = Rc::new(Cell::new(false));
-    let source: IDropSource = Source { desk, landed: landed.clone() }.into();
+    let (landed, at) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(None)));
+    let source: IDropSource = Source { desk, landed: landed.clone(), at: at.clone() }.into();
     let _ = unsafe { SHDoDragDrop(Some(h), &obj, &source, effects) };
-    landed.get()
+    Drag { landed: landed.get(), at: at.get() }
 }
 
 pub fn drop_target(p: &Path) -> Option<IDropTarget> {

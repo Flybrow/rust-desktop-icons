@@ -1,4 +1,5 @@
 use super::data;
+use crate::domain::short::Command;
 use std::path::PathBuf;
 use windows::{
     Win32::{
@@ -39,11 +40,26 @@ impl Drop for Native {
 }
 
 pub fn build(paths: &[PathBuf], extended: bool) -> Option<Native> {
-    let cm: IContextMenu = data::items(paths, &BHID_SFUIObject)?;
+    let cm: IContextMenu = crate::perf::span("menu.items", 0, || data::items(paths, &BHID_SFUIObject))?;
     let native = Native { cm, menu: unsafe { CreatePopupMenu() }.ok()? };
     let flags = CMF_NORMAL | CMF_CANRENAME | if extended { CMF_EXTENDEDVERBS } else { 0 };
-    unsafe { native.cm.QueryContextMenu(native.menu, 0, FIRST, OWN - 1, flags) }.ok().ok()?;
+    crate::perf::span("menu.query", 0, || unsafe { native.cm.QueryContextMenu(native.menu, 0, FIRST, OWN - 1, flags) }).ok().ok()?;
     Some(native)
+}
+
+pub fn warm(dirs: Vec<PathBuf>) {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        let lnk = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+        let Some(p) = dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).find(lnk) else { return };
+        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        drop(build(&[p], false));
+        crate::perf::flush();
+        if com {
+            unsafe { CoUninitialize() };
+        }
+    });
 }
 
 impl Native {
@@ -60,9 +76,42 @@ impl Native {
         let _ = unsafe { InsertMenuW(self.menu, 0, MF_BYPOSITION | MF_STRING, OWN as usize + own, windows::core::PCWSTR(text.as_ptr())) };
     }
 
-    pub fn track(&self, h: HWND, (x, y): (i32, i32)) -> Pick {
+    pub fn track(&self, h: HWND, (x, y): (i32, i32), right: bool) -> Pick {
         let _ = unsafe { SetForegroundWindow(h) };
-        pick(unsafe { TrackPopupMenuEx(self.menu, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, x, y, h, None) }.0 as u32)
+        let flags = if right { TPM_RETURNCMD | TPM_RIGHTBUTTON } else { TPM_RETURNCMD };
+        pick(unsafe { TrackPopupMenuEx(self.menu, flags.0, x, y, h, None) }.0 as u32)
+    }
+
+    pub fn root(&self) -> HMENU {
+        self.menu
+    }
+
+    pub fn insert_own(&self, label: &str, own: usize, sub: Option<HMENU>) {
+        let text = crate::win::wide(&crate::win::literal(label));
+        let at = (unsafe { GetMenuItemCount(Some(self.menu)) } - 1).max(0) as u32;
+        let (flags, id) = match sub {
+            Some(s) => (MF_BYPOSITION | MF_POPUP, s.0 as usize),
+            None => (MF_BYPOSITION | MF_STRING, OWN as usize + own),
+        };
+        let _ = unsafe { InsertMenuW(self.menu, at, flags, id, windows::core::PCWSTR(text.as_ptr())) };
+    }
+
+    pub fn note(&self, label: &str) {
+        let text = crate::win::wide(&crate::win::literal(label));
+        unsafe {
+            let _ = AppendMenuW(self.menu, MF_SEPARATOR, 0, None);
+            let _ = AppendMenuW(self.menu, MF_STRING | MF_GRAYED, 0, windows::core::PCWSTR(text.as_ptr()));
+        }
+    }
+
+    pub fn find(&self, c: &Command) -> Option<u32> {
+        let top = (0..unsafe { GetMenuItemCount(Some(self.menu)) }).map(|pos| unsafe { GetMenuItemID(self.menu, pos) });
+        if let Some(id) = top.filter(|id| (FIRST..OWN).contains(id)).map(|id| id - FIRST).find(|id| c.by_verb(&verb_of(&self.cm, *id))) {
+            return Some(id);
+        }
+        let ids = flatten(&self.cm, self.menu, &mut vec![]);
+        let by_verb = ids.iter().find(|(id, _)| c.by_verb(&verb_of(&self.cm, *id)));
+        by_verb.or_else(|| ids.iter().find(|(_, path)| c.by_path(path))).map(|(id, _)| *id)
     }
 
     pub fn drop_verbs(&self, drop: impl Fn(&str) -> bool) {
@@ -84,9 +133,7 @@ impl Native {
     }
 
     pub fn verb(&self, id: u32) -> String {
-        let mut b = [0u16; 64];
-        let ok = unsafe { self.cm.GetCommandString(id as usize, GCS_VERBW, None, PSTR(b.as_mut_ptr().cast()), b.len() as u32) };
-        ok.map(|_| String::from_utf16_lossy(crate::win::until_nul(&b))).unwrap_or_default()
+        verb_of(&self.cm, id)
     }
 
     pub fn invoke(&self, id: u32, h: HWND, (x, y): (i32, i32)) {
@@ -104,6 +151,59 @@ impl Native {
         };
         let _ = unsafe { self.cm.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO) };
     }
+}
+
+fn verb_of(cm: &IContextMenu, id: u32) -> String {
+    let mut b = [0u16; 64];
+    let ok = unsafe { cm.GetCommandString(id as usize, GCS_VERBW, None, PSTR(b.as_mut_ptr().cast()), b.len() as u32) };
+    ok.map(|_| String::from_utf16_lossy(crate::win::until_nul(&b))).unwrap_or_default()
+}
+
+fn text(m: HMENU, pos: i32) -> String {
+    let mut b = [0u16; 260];
+    let n = unsafe { GetMenuStringW(m, pos as u32, Some(&mut b), MF_BYPOSITION) }.max(0) as usize;
+    String::from_utf16_lossy(&b[..n.min(b.len())])
+}
+
+fn flatten(cm: &IContextMenu, m: HMENU, path: &mut Vec<String>) -> Vec<(u32, Vec<String>)> {
+    let mut out = vec![];
+    for pos in 0..unsafe { GetMenuItemCount(Some(m)) } {
+        path.push(text(m, pos));
+        let sub = unsafe { GetSubMenu(m, pos) };
+        if !sub.is_invalid() {
+            let _ = forward(cm, WM_INITMENUPOPUP, WPARAM(sub.0 as usize), LPARAM(pos as isize));
+            out.extend(flatten(cm, sub, path));
+        } else {
+            let id = unsafe { GetMenuItemID(m, pos) };
+            if (FIRST..OWN).contains(&id) {
+                out.push((id - FIRST, path.clone()));
+            }
+        }
+        path.pop();
+    }
+    out
+}
+
+fn trail(from: HMENU, to: HMENU) -> Option<Vec<String>> {
+    if from == to {
+        return Some(vec![]);
+    }
+    (0..unsafe { GetMenuItemCount(Some(from)) }).find_map(|pos| {
+        let sub = unsafe { GetSubMenu(from, pos) };
+        let mut t = (!sub.is_invalid()).then(|| trail(sub, to)).flatten()?;
+        t.insert(0, text(from, pos));
+        Some(t)
+    })
+}
+
+pub fn command_at(cm: &IContextMenu, root: HMENU, m: HMENU, pos: u32) -> Option<Command> {
+    let id = unsafe { GetMenuItemID(m, pos as i32) };
+    if !(FIRST..OWN).contains(&id) {
+        return None;
+    }
+    let mut path = trail(root, m)?;
+    path.push(text(m, pos as i32));
+    Command::new(&verb_of(cm, id - FIRST), &path)
 }
 
 pub fn forward(cm: &IContextMenu, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {

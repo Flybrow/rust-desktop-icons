@@ -45,7 +45,7 @@ fn show_all(show: bool) {
             return crate::report::log(&format!("desktop icons left visible: cannot write the marker ({e})"));
         }
         DESK.store(true, SeqCst);
-        let _ = unsafe { ShowWindow(lv, SW_HIDE) };
+        let _ = unsafe { ShowWindowAsync(lv, SW_HIDE) };
     }
 }
 
@@ -58,7 +58,7 @@ fn show_list() {
         return;
     }
     if let Some(lv) = listview().filter(|_| keep::live()) {
-        let _ = unsafe { ShowWindow(lv, SW_SHOWNA) };
+        let _ = unsafe { ShowWindowAsync(lv, SW_SHOWNA) };
     }
     let _ = std::fs::remove_file(marker());
 }
@@ -75,7 +75,7 @@ fn hide() {
     show_all(false);
 }
 
-fn ours(h: HWND) -> bool {
+pub(super) fn ours(h: HWND) -> bool {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     pid == unsafe { GetCurrentProcessId() }
@@ -98,6 +98,13 @@ pub fn toggle_peek() {
         let _ = unsafe { SetForegroundWindow(*h) };
     }
     timer(true);
+    masked_again();
+}
+
+fn masked_again() {
+    if with(|a| a.cfg.privacy.on) == Some(true) {
+        fence::redraw_all();
+    }
 }
 
 pub fn end_peek() {
@@ -108,6 +115,7 @@ pub fn end_peek() {
     overlay::hide();
     search::close();
     fence::hwnds().into_iter().for_each(|h| fence::raise(h, false));
+    masked_again();
 }
 
 pub fn key(msg: &MSG) -> bool {

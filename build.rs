@@ -23,11 +23,13 @@ fn hook() {
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-changed=assets/app.manifest");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         hook();
         let mut r = winresource::WindowsResource::new();
         r.set_icon_with_id("assets/icon.ico", "1");
         r.set("ProductName", "Rust Desktop Icons");
+        r.set_manifest_file("assets/app.manifest");
         r.compile().expect("resource compilation failed");
     }
 }

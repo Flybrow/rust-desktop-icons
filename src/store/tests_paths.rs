@@ -24,10 +24,12 @@ fn interrupted_copies_are_dropped_and_real_files_kept() {
     fs::create_dir_all(d.join("big.rdi.part").join("sub")).unwrap();
     fs::write(d.join("big.rdi.part").join("sub").join("f"), "x").unwrap();
     fs::write(d.join("a.txt.rdi.part"), "half").unwrap();
+    fs::write(d.join("b.txt.rdi (2).part"), "half").unwrap();
+    fs::write(d.join("c.rdi (x).part"), "k").unwrap();
     fs::write(d.join("keep.txt"), "k").unwrap();
     fs::write(d.join("rdi.part.txt"), "k").unwrap();
-    assert_eq!(drop_parts(std::slice::from_ref(&d)).len(), 2);
+    assert_eq!(drop_parts(std::slice::from_ref(&d)).len(), 3);
     let left: Vec<String> = fs::read_dir(&d).unwrap().flatten().map(|e| name(&e.path())).collect();
-    assert_eq!(left, ["keep.txt", "rdi.part.txt"]);
+    assert_eq!(left, ["c.rdi (x).part", "keep.txt", "rdi.part.txt"]);
     fs::remove_dir_all(d).unwrap();
 }

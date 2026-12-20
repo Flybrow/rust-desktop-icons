@@ -1,4 +1,4 @@
-use crate::win::{inst, keep_bottom, progman, register};
+use crate::win::{desk_host, inst, keep_bottom, register};
 use std::cell::Cell;
 use windows::{
     Win32::{
@@ -24,8 +24,11 @@ fn current() -> Option<HWND> {
 }
 
 pub fn show(r: RECT) {
+    let owner = desk_host();
+    if current().is_some_and(|h| unsafe { GetWindow(h, GW_OWNER) }.ok() != owner) {
+        hide();
+    }
     let h = current().or_else(|| unsafe {
-        let owner = progman();
         let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let h = CreateWindowExW(ex, CLASS, None, WS_POPUP, r.left, r.top, 1, 1, owner, None, Some(inst()), None).ok()?;
         COVER.set(h.0 as isize);

@@ -6,7 +6,13 @@ use windows::Win32::{
 };
 
 pub fn recover() {
-    for p in store::drop_parts(&store::tab_dirs().unwrap_or_default()) {
+    let desks = shell::desktops().into_iter().filter(|_| crate::keep::live());
+    let local = |p: &std::path::PathBuf| !shell::remote(&p.to_string_lossy());
+    let portals = with(|a| {
+        a.cfg.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.portal.is_some()).map(store::tab_dir).filter(local).collect::<Vec<_>>()
+    });
+    let dirs: Vec<_> = store::tab_dirs().unwrap_or_default().into_iter().chain(desks).chain(portals.unwrap_or_default()).collect();
+    for p in store::drop_parts(&dirs) {
         report::log(&format!("interrupted copy removed: {}", p.display()));
     }
     let dirs = store::filled_dirs();
@@ -103,6 +109,7 @@ pub fn rebuild() {
 pub fn reopen() {
     crate::visibility::end_peek();
     crate::fence::save_notes();
+    crate::fence::commit_edits();
     let Some((old, fences)) = with(|a| (std::mem::take(&mut a.views), a.cfg.fences.clone())) else {
         return;
     };

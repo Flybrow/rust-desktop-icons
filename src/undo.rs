@@ -23,14 +23,19 @@ fn now() -> Option<Config> {
 }
 
 pub fn step<R>(f: impl FnOnce() -> R) -> R {
-    let open = HISTORY.with(|h| h.borrow_mut().begin(now));
+    recorded_step(now, f).0
+}
+
+fn recorded_step<R>(snap: fn() -> Option<Config>, f: impl FnOnce() -> R) -> (R, bool) {
+    let open = HISTORY.with(|h| h.borrow_mut().begin(snap));
     let out = f();
-    if open && HISTORY.with(|h| h.borrow_mut().end(now)) {
+    let recorded = open && HISTORY.with(|h| h.borrow_mut().end(snap));
+    if recorded {
         for (before, tab) in crate::fence::note_edits() {
             HISTORY.with(|h| h.borrow_mut().under_last(before, tab));
         }
     }
-    out
+    (out, recorded)
 }
 
 pub fn snapshot() -> Option<Config> {
@@ -44,10 +49,21 @@ pub fn note_since(before: Config, tab: u64) {
     }
 }
 
+pub fn apart<R>(f: impl FnOnce() -> R) -> R {
+    apart_with(now, f)
+}
+
+fn apart_with<R>(snap: fn() -> Option<Config>, f: impl FnOnce() -> R) -> R {
+    let held = HISTORY.with(|h| h.borrow_mut().suspend());
+    let (out, recorded) = recorded_step(snap, f);
+    HISTORY.with(|h| h.borrow_mut().resume(held, recorded, snap()));
+    out
+}
+
 pub fn since(before: Config) {
-    if HISTORY.with(|h| h.borrow_mut().begin(|| Some(before))) {
-        HISTORY.with(|h| h.borrow_mut().end(now));
-    }
+    let held = HISTORY.with(|h| h.borrow_mut().suspend());
+    let recorded = HISTORY.with(|h| h.borrow_mut().begin(|| Some(before))) && HISTORY.with(|h| h.borrow_mut().end(now));
+    HISTORY.with(|h| h.borrow_mut().resume(held, recorded, now()));
 }
 
 pub fn forget() {
@@ -64,12 +80,12 @@ pub fn moved(from: &Path, to: &Path) {
 }
 
 pub fn created(p: &Path) {
-    note(Op::Created(p.to_path_buf()));
+    note(Op::Created(p.to_path_buf(), crate::shell::file_id(p)));
 }
 
 pub fn shortcut(vk: u16) -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_Z};
-    vk == VK_Z.0 && crate::win::key_down(VK_CONTROL)
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_Z};
+    vk == VK_Z.0 && crate::win::key_down(VK_CONTROL) && !crate::win::key_down(VK_MENU)
 }
 
 pub fn available() -> bool {
@@ -78,6 +94,9 @@ pub fn available() -> bool {
 
 fn back(from: &Path, to: &Path) -> io::Result<PathBuf> {
     let (dir, name) = (from.parent().ok_or(io::ErrorKind::InvalidInput)?, from.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    if crate::shell::same_path(&dir.join(name), to) {
+        return store::rename_new(to, from).map(|_| from.to_path_buf());
+    }
     store::move_named(to, dir, name)
 }
 
@@ -89,7 +108,7 @@ fn revert(ops: &[Op]) -> Vec<String> {
                 Ok(p) => crate::rules::ignore(p),
                 Err(e) => errors.push(format!("{} ({e})", store::name(to))),
             },
-            Op::Created(p) if p.exists() => {
+            Op::Created(p, id) if p.exists() && (*id == 0 || crate::shell::file_id(p) == *id) => {
                 if let Err(e) = fs::remove_file(p) {
                     errors.push(format!("{} ({e})", store::name(p)));
                 }
@@ -103,7 +122,11 @@ fn revert(ops: &[Op]) -> Vec<String> {
 pub fn undo() {
     let Some(step) = HISTORY.with(|h| h.borrow_mut().pop()) else { return };
     let errors = revert(&step.ops);
-    backup::adopt(|c| c.rewind(step.before));
+    let before = match now() {
+        Some(now) => crate::domain::history::keep_tabs(step.before, &now),
+        None => step.before,
+    };
+    backup::adopt(|c| c.rewind(before));
     if let Some(after) = now() {
         HISTORY.with(|h| h.borrow_mut().rebase(&after));
     }
@@ -137,10 +160,59 @@ mod tests {
         let second = moved(&a.join("x.txt"), &b);
         fs::remove_dir_all(&desk).unwrap();
         fs::write(d.join("link.lnk"), "l").unwrap();
-        let errors = revert(&[first, second, Op::Created(d.join("link.lnk"))]);
+        let errors = revert(&[first, second, Op::Created(d.join("link.lnk"), 0)]);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(fs::read_to_string(desk.join("x.txt")).unwrap(), "x");
         assert!(!a.join("x.txt").exists() && !b.join("x.txt").exists() && !d.join("link.lnk").exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn an_automatic_step_is_seen_even_when_the_history_is_full() {
+        (0..crate::domain::history::CAP + 2).for_each(|_| since(Config::default()));
+        fn sorted() -> Option<Config> {
+            Some(Config { lang: Some("sorted".into()), ..Config::default() })
+        }
+        assert!(HISTORY.with(|h| h.borrow_mut().begin(|| Some(Config::default()))));
+        apart_with(sorted, || created(Path::new("pinned.lnk")));
+        let before = HISTORY.with(|h| h.borrow().held().cloned());
+        assert_eq!(before, sorted(), "the menu step starts after the sort, so undoing it keeps what the sort did");
+        HISTORY.with(|h| h.borrow_mut().end(|| Some(Config::default())));
+    }
+
+    #[test]
+    fn a_change_recorded_during_another_action_is_its_own_step() {
+        let count = || HISTORY.with(|h| h.borrow().count());
+        assert!(HISTORY.with(|h| h.borrow_mut().begin(|| Some(Config::default()))));
+        let n = count();
+        since(Config { lang: Some("de".into()), ..Config::default() });
+        assert_eq!(count(), n + 1, "a column resize cut short by Ctrl+Tab is undone on its own");
+        HISTORY.with(|h| h.borrow_mut().end(|| Some(Config::default())));
+    }
+
+    #[test]
+    fn undoing_a_change_of_case_gives_the_old_name_back() {
+        let d = tmp("case");
+        fs::write(d.join("report.pdf"), "r").unwrap();
+        store::rename_new(&d.join("report.pdf"), &d.join("Report.pdf")).unwrap();
+        assert!(revert(&[Op::Moved(d.join("report.pdf"), d.join("Report.pdf"))]).is_empty());
+        let names: Vec<String> = fs::read_dir(&d).unwrap().flatten().map(|e| store::name(&e.path())).collect();
+        assert_eq!(names, ["report.pdf"]);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn undo_only_deletes_the_file_it_created() {
+        let d = tmp("created");
+        let link = d.join("app.lnk");
+        fs::write(&link, "ours").unwrap();
+        let op = Op::Created(link.clone(), crate::shell::file_id(&link));
+        fs::remove_file(&link).unwrap();
+        fs::write(&link, "an installer's").unwrap();
+        assert!(revert(&[op]).is_empty());
+        assert_eq!(fs::read_to_string(&link).unwrap(), "an installer's", "a file another program put there since is kept");
+        let mine = Op::Created(link.clone(), crate::shell::file_id(&link));
+        assert!(revert(&[mine]).is_empty() && !link.exists());
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -180,7 +252,7 @@ mod tests {
         assert!(!desk.join("gone.txt").exists() && fence.join("busy.txt").exists());
         drop(hold);
         assert!(revert(&ops[2..]).is_empty() && desk.join("busy.txt").exists());
-        assert!(revert(&[Op::Created(d.join("missing.lnk"))]).is_empty());
+        assert!(revert(&[Op::Created(d.join("missing.lnk"), 0)]).is_empty());
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -202,6 +274,6 @@ mod tests {
         HISTORY.with(|h| h.borrow_mut().end(|| None));
         assert!(available());
         let ops = HISTORY.with(|h| h.borrow_mut().pop()).unwrap().ops;
-        assert_eq!(ops, vec![Op::Moved("a".into(), "b".into()), Op::Created("c".into())]);
+        assert_eq!(ops, vec![Op::Moved("a".into(), "b".into()), Op::Created("c".into(), 0)]);
     }
 }

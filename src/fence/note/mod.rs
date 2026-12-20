@@ -58,6 +58,12 @@ fn active_note(h: HWND) -> Option<(u64, String)> {
 }
 
 pub(super) fn begin(h: HWND) {
+    if !super::masked(h) {
+        start(h);
+    }
+}
+
+fn start(h: HWND) {
     let Some((tab, text)) = active_note(h) else { return };
     if view(h, |v| v.note.as_ref().is_some_and(|n| n.tab != tab)) == Some(true) {
         finish(h);
@@ -109,6 +115,9 @@ pub fn save_all() {
 }
 
 pub fn edits() -> Vec<(crate::domain::Config, u64)> {
+    if with(|a| a.views.iter().any(|v| v.note.is_some())) != Some(true) {
+        return vec![];
+    }
     let Some(now) = crate::undo::snapshot() else { return vec![] };
     let split = |n: &mut Note| n.before.replace(now.clone()).map(|b| (b, n.tab));
     with(|a| a.views.iter_mut().filter_map(|v| split(v.note.as_mut()?)).collect()).unwrap_or_default()
@@ -178,6 +187,6 @@ pub(super) fn changed(h: HWND, edited: bool) {
 
 pub fn open_new(id: u64) {
     if let Some(h) = super::window(id) {
-        begin(h);
+        start(h);
     }
 }

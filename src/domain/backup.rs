@@ -61,6 +61,7 @@ impl Config {
             f.id = new(f.id);
             for t in &mut f.tabs {
                 t.id = new(t.id);
+                t.pins.clear();
                 if let Some(e) = &mut t.expire {
                     (e.fence, e.tab) = (new(e.fence), new(e.tab));
                 }
@@ -72,6 +73,7 @@ impl Config {
         for (id, _) in self.snapshots.iter_mut().flat_map(|s| &mut s.layout.fences) {
             *id = new(*id);
         }
+        self.faces.clear();
         self
     }
 
@@ -136,6 +138,8 @@ mod tests {
         let mine = Config { fences: vec![Fence::new(1, "A", (0, 0, 9, 9), Look::default())], ..Config::default() };
         let mut theirs = Config { fences: vec![Fence::new(1, "X", (0, 0, 9, 9), Look::default())], ..Config::default() };
         theirs.fences[0].tabs.push(Tab { id: 2, expire: Some(Expire { days: 3, fence: 1, tab: 1 }), ..Tab::default() });
+        theirs.pin(1, 1, vec![crate::domain::pins::Pin { path: "C:/Users/J/Desktop/a.txt".into(), ..Default::default() }]);
+        theirs.set_face(std::path::Path::new("C:/Users/J/Desktop/a.txt"), Some(("C:/i.ico".into(), 0)));
         theirs.name_rules = vec![NameRule { pattern: "*.pdf".into(), fence: 1, tab: 2 }];
         theirs.snapshot("S".into());
         let bytes = export(&theirs, Some(&machine_id("{ABC}"))).unwrap();
@@ -152,6 +156,7 @@ mod tests {
         assert_eq!(f.tabs[1].expire, Some(Expire { days: 3, fence: 7, tab: 7 }));
         assert_eq!((i.cfg.name_rules[0].fence, i.cfg.name_rules[0].tab), (7, 8));
         assert_eq!(i.cfg.snapshots[0].layout.fences[0].0, 7);
+        assert!(f.tabs[0].pins.is_empty() && i.cfg.faces.is_empty(), "another PC's pinned files and icons are not this PC's");
         let same = mine.import(Config::parse(&bytes).unwrap(), false, &[5, 6]);
         assert!(!same.foreign && same.cfg.fences[0].id == 1 && same.orphans.is_empty());
     }

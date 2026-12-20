@@ -148,6 +148,10 @@ impl Fence {
         self.active().mode(self.look.list)
     }
 
+    pub fn holds_items(&self) -> bool {
+        self.tabs.iter().any(|t| t.note.is_none())
+    }
+
     pub fn auto_height(&self) -> bool {
         self.look.auto_height && (!self.vertical || self.mode() == Mode::Icons)
     }
@@ -219,6 +223,16 @@ mod tests {
         assert!(f.auto_height());
         f.look.auto_height = false;
         assert!(!f.auto_height());
+    }
+
+    #[test]
+    fn a_fence_of_notes_holds_no_items() {
+        let mut f = Fence::new(1, "A", (0, 0, 100, 100), Look::default());
+        assert!(f.holds_items());
+        f.tabs[0].note = Some(String::new());
+        assert!(!f.holds_items());
+        f.tabs.push(Tab { id: 2, portal: Some("C:\\x".into()), ..Tab::default() });
+        assert!(f.holds_items(), "a portal or files tab beside the notes still holds items");
     }
 
     #[test]

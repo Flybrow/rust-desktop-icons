@@ -17,7 +17,7 @@ use windows::Win32::{
     },
 };
 
-const PAGES: usize = 8;
+const SIDEBAR: [i32; 11] = [0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
 
 fn main() {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
@@ -155,8 +155,8 @@ fn main() {
         let r = rect(s);
         let k = unsafe { GetDpiForWindow(s) } as i32;
         let sc = |v: i32| v * k / 96;
-        for page in 0..PAGES {
-            point((r.left + sc(60), r.top + sc(56 + 12 + 40 * page as i32 + 20)));
+        for (page, entry) in SIDEBAR.into_iter().enumerate() {
+            point((r.left + sc(60), r.top + sc(56 + 12 + 40 * entry + 20)));
             thread::sleep(Duration::from_millis(150));
             press(true);
             press(false);

@@ -6,12 +6,14 @@ mod grab;
 mod input;
 mod link;
 pub mod menu;
+pub mod perf;
+pub mod settings;
 pub mod usage;
 
 pub use grab::{capture, grab};
 pub use input::{
     chord, click, ctrl_wheel, cursor, double_click, drag, glide, hold, hop, point, press, right, right_click, show_desktop, type_text,
-    wheel,
+    wheel, wheels,
 };
 pub use link::shortcut;
 
@@ -238,6 +240,10 @@ pub fn dialog_text(pid: u32) -> String {
 thread_local! {
     static SHOT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static ROOT: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn data_root() -> Option<std::path::PathBuf> {
+    ROOT.with(|r| r.borrow().clone()).map(|r| r.join("RustDesktopIcons"))
 }
 
 pub fn verdict(ok: bool, what: &str, fails: &mut Vec<String>) {

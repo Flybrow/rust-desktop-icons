@@ -56,6 +56,7 @@ fn shout(text: &str, rtl: bool) {
 
 pub fn tell(k: T, detail: &str) {
     let (text, rtl) = message(k, detail);
+    crate::visibility::end_peek();
     msgbox(None, &text, MB_OK | MB_ICONINFORMATION, rtl);
 }
 
@@ -75,4 +76,11 @@ pub fn install_panic_hook() {
         append("crash.log", &format!("{info}\n{bt}"));
         crate::visibility::rescue();
     }));
+    unsafe extern "system" fn crashed(e: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+        let code = unsafe { e.as_ref().and_then(|e| e.ExceptionRecord.as_ref()).map_or(0, |r| r.ExceptionCode.0) };
+        append("crash.log", &format!("unhandled exception 0x{code:08X}"));
+        crate::visibility::rescue();
+        0
+    }
+    unsafe { windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(crashed)) };
 }

@@ -32,7 +32,7 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
   <tr><td align="center"><img src="docs/icons/fences.svg" width="22" height="22" alt=""></td><td align="left"><b>Translucent fences</b></td><td align="left">Down to 10 %, title bar optional, rounded corners</td></tr>
   <tr><td align="center"><img src="docs/icons/glass.svg" width="22" height="22" alt=""></td><td align="left"><b>Glass theme</b></td><td align="left">Blurred wallpaper, names always readable</td></tr>
   <tr><td align="center"><img src="docs/icons/mode.svg" width="22" height="22" alt=""></td><td align="left"><b>Dark, light or automatic</b></td><td align="left">Or simply follow Windows</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Make it yours</b></td><td align="left">Colors, sizes, spacing, per fence or all</td></tr>
+  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Make it yours</b></td><td align="left">Colors, sizes, spacing, per fence or all, empty spaces and separators</td></tr>
   <tr><td align="center"><img src="docs/icons/views.svg" width="22" height="22" alt=""></td><td align="left"><b>File Explorer views</b></td><td align="left">Icons, list, details, tiles, content</td></tr>
   <tr><td align="center"><img src="docs/icons/snap.svg" width="22" height="22" alt=""></td><td align="left"><b>Snapping</b></td><td align="left">Guide lines, equal spacing, whole icon rows</td></tr>
   <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Roll up</b></td><td align="left">Only the title shows, opens on hover</td></tr>
@@ -40,11 +40,12 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
   <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Tabs and portals</b></td><td align="left">Many tabs, any folder, opened inside</td></tr>
   <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Rich text right in a fence: lists, tasks, colors, fonts</td></tr>
   <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>One click or two</b></td><td align="left">Open like File Explorer, rename with a slow click, lock icons in place</td></tr>
+  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Short context menu</b></td><td align="left">Opens at once (an option), your own commands pinned, any icon changed</td></tr>
   <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groups and virtual desktops</b></td><td align="left">Move together, show up where you want</td></tr>
   <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Sorting rules</b></td><td align="left">New files sorted by kind, name or age</td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Drag &amp; drop anything</b></td><td align="left">In, out and between fences</td></tr>
   <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Peek and search</b></td><td align="left"><b>Ctrl+Alt+Space</b>, then type to find</td></tr>
-  <tr><td align="center"><img src="docs/icons/filter.svg" width="22" height="22" alt=""></td><td align="left"><b>Filter as you type</b></td><td align="left"><b>Ctrl+F</b> keeps only matching icons</td></tr>
+  <tr><td align="center"><img src="docs/icons/filter.svg" width="22" height="22" alt=""></td><td align="left"><b>Filter as you type</b></td><td align="left"><b>Ctrl+F</b>, or just start typing (an option), keeps only matching icons</td></tr>
   <tr><td align="center"><img src="docs/icons/hide.svg" width="22" height="22" alt=""></td><td align="left"><b>Quick hide</b></td><td align="left">Double-click the desktop to hide all</td></tr>
   <tr><td align="center"><img src="docs/icons/privacy.svg" width="22" height="22" alt=""></td><td align="left"><b>Privacy mode</b></td><td align="left">Names and icons masked while sharing</td></tr>
   <tr><td align="center"><img src="docs/icons/system.svg" width="22" height="22" alt=""></td><td align="left"><b>System icons</b></td><td align="left">Recycle Bin, This PC and more</td></tr>
@@ -58,7 +59,7 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
 </table>
 </div>
 
-<p align="center"><img src="docs/settings.png" alt="Rust Desktop Icons settings" width="646"></p>
+<p align="center"><img src="docs/settings.png" alt="Rust Desktop Icons settings" width="760"></p>
 
 ## Install
 
@@ -73,7 +74,7 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
 <table>
   <tr><td align="center"><img src="docs/icons/new.svg" width="22" height="22" alt=""></td><td align="left"><b>Create a fence</b></td><td align="left">Right-click the desktop → <b>Create an RDI fence</b>, or tray icon → <b>New fence</b></td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Fill it</b></td><td align="left">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Change its look</b></td><td align="left">Right-click it → <b>Appearance</b>; for every fence: tray icon → <b>Settings</b></td></tr>
+  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Change its look</b></td><td align="left">Right-click it → <b>Customize…</b>; for every fence: tray icon → <b>Settings</b></td></tr>
   <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Roll it up</b></td><td align="left">Double-click its title bar</td></tr>
   <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Find anything</b></td><td align="left"><b>Ctrl+Alt+Space</b>, then type</td></tr>
 </table>
@@ -83,11 +84,12 @@ Everything else is in the [user guide](docs/guide.md).
 
 ## FAQ
 
-**Where do my files go?** Desktop files you drop on a fence are moved to `%LOCALAPPDATA%\RustDesktopIcons\fences`, never
-deleted; anything else gets a shortcut. Prefer them in your Desktop folder? Turn on **Settings → Desktop → Keep files on the desktop**.
+**Where do my files go?** They stay in your Desktop folder: a fence only hides their desktop icons, so File Explorer, OneDrive
+and your scripts still find them; anything from another folder gets a shortcut. Prefer a really empty Desktop folder? Turn off
+**Settings → Behavior → Desktop → Keep files on the desktop**: files are then moved to `%LOCALAPPDATA%\RustDesktopIcons\fences`, never deleted.
 
-**My Desktop is backed up by OneDrive?** Files moved into fences would leave that backup, so the app notices it and offers
-to keep them on the desktop instead: they still show in their fences and OneDrive keeps backing them up.
+**My Desktop is backed up by OneDrive?** With the setting off, files moved into fences would leave that backup, so the app notices it
+and offers to keep them on the desktop: they still show in their fences and OneDrive keeps backing them up.
 
 **What happens if I uninstall?** Every file in your fences goes back to the desktop.
 

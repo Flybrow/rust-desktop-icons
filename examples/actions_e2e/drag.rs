@@ -29,7 +29,7 @@ pub fn run(t: &mut Run, main: HWND, other: HWND) -> bool {
         let both = || ["d1.txt", "d2.txt"].iter().all(|n| t.dir(2).join(n).exists() && !t.dir(6).join(n).exists());
         t.check(wait(5, both), "a rubber-band selection moves together (Move to)");
     }
-    fence_menu(other, &["Tabs", "New tab"]);
+    fence_menu(other, &["Add", "New tab"]);
     let two = t.until(|_| t.fence(2)["tabs"].as_array().is_some_and(|a| a.len() == 2) && t.fence(2)["tab"] == 1);
     let r = rect(other);
     thread::sleep(Duration::from_millis(400));

@@ -3,6 +3,7 @@ mod dib;
 pub mod glyph;
 pub mod logo;
 mod measure;
+pub mod menu;
 pub mod popup;
 
 use crate::render::{Canvas, blur, gray, premul};

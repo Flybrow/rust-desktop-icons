@@ -44,19 +44,20 @@ pub fn hit(h: HWND, lp: LPARAM, top: i32) -> LRESULT {
     LRESULT(if caption { HTCAPTION } else { HTCLIENT } as isize)
 }
 
-pub fn resize(h: HWND, (w, ht): (i32, i32), y: Option<i32>) {
+pub fn resize(h: HWND, (w, ht): (i32, i32), at: Option<(i32, i32)>) {
     let r = window_rect(h);
-    if (r.right - r.left, r.bottom - r.top) == (w, ht) && y.is_none_or(|y| y == r.top) {
+    if (r.right - r.left, r.bottom - r.top) == (w, ht) && at.is_none_or(|p| p == (r.left, r.top)) {
         return;
     }
-    let flags = SWP_NOZORDER | SWP_NOACTIVATE | if y.is_none() { SWP_NOMOVE } else { SET_WINDOW_POS_FLAGS(0) };
-    let _ = unsafe { SetWindowPos(h, None, r.left, y.unwrap_or(r.top), w, ht, flags) };
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE | if at.is_none() { SWP_NOMOVE } else { SET_WINDOW_POS_FLAGS(0) };
+    let (x, y) = at.unwrap_or((r.left, r.top));
+    let _ = unsafe { SetWindowPos(h, None, x, y, w, ht, flags) };
 }
 
 pub fn paint(h: HWND, name: &str, draw: impl FnOnce(&mut Frame, &mut App) -> Option<()>) {
     let wr = window_rect(h);
     let Some(mut frame) = Frame::new(wr.right - wr.left, wr.bottom - wr.top) else { return };
-    if with(|a| draw(&mut frame, a)).flatten().is_none() {
+    if crate::perf::span(name, h.0 as isize, || with(|a| draw(&mut frame, a)).flatten()).is_none() {
         return;
     }
     #[cfg(debug_assertions)]

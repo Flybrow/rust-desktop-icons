@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     layered::{ACCENT, Frame, chrome, glyph as g, line_width, logo, popup},
-    render::{blend, flat, lerp, premul},
+    render::{blend, flat, premul},
     win::*,
 };
 use windows::Win32::{Foundation::*, Graphics::Gdi::*};
@@ -81,10 +81,9 @@ pub(super) fn render(h: HWND, l: &Layout) {
             c.rrect(r, s(8) as f32, flat(premul(ui.ink, 12)), (y0, y1), false);
             c.rrect(r, s(8) as f32, flat(premul(ui.ink, 22)), (y0, y1), true);
         }
-        if let (Some(p), Some(bar)) = (&d.spec.progress, l.bar) {
-            let r = s(4) as f32;
-            c.rrect(bar, r, flat(premul(ui.ink, 30)), (0, ht), false);
-            c.rrect(fill(bar, p.value, d.phase), r, flat(premul(ACCENT, 255)), (0, ht), false);
+        let spin = l.bar.zip(d.spec.progress.as_ref()).map(|(bar, p)| (fill(bar, p.value, d.phase), p.value.is_none()));
+        if let Some(bar) = l.bar.filter(|_| spin.is_some()) {
+            c.rrect(bar, s(4) as f32, flat(premul(ui.ink, 30)), (0, ht), false);
         }
         if let Some((ty, th)) = crate::domain::scroll::thumb(y1 - y0, l.text, d.scroll, s(24)) {
             c.rrect((x1 + s(8), y0 + ty, x1 + s(12), y0 + ty + th), s(2) as f32, flat(premul(ui.ink, 90)), (0, ht), false);
@@ -118,10 +117,32 @@ pub(super) fn render(h: HWND, l: &Layout) {
             frame.text_layers(color, ui.shade, s(1), (0, ht));
         }
         if d.scroll < l.text - (y1 - y0) {
-            let base = lerp(premul(ui.bg, 252), premul(ui.bg_end, 252), (y1 * 255 / ht.max(1)) as u32);
-            frame.canvas().rrect((x0 - s(4), y1 - s(36), x1 + s(4), y1), 0., (0, base), (0, ht), false);
+            chrome::fade(frame, (x0 - s(4), x1 + s(4)), y1, s);
         }
         chrome::outline(frame, s);
+        let (w, mut c) = (frame.w, frame.canvas());
+        let base = spin.filter(|s| s.1).map(|_| (w, ht, c.px.to_vec()));
+        if let Some((r, _)) = spin {
+            c.rrect(r, s(4) as f32, flat(premul(ACCENT, 255)), (0, ht), false);
+        }
+        a.dialog.as_mut()?.base = base;
         Some(())
     });
+}
+
+pub(super) fn spin(h: HWND, l: &Layout) {
+    let wr = window_rect(h);
+    let size = (wr.right - wr.left, wr.bottom - wr.top);
+    let got = crate::app::with(|a| {
+        let d = a.dialog.as_ref()?;
+        let (w, ht, px) = d.base.as_ref().filter(|b| (b.0, b.1) == size)?;
+        Some(((*w, *ht), px.clone(), fill(l.bar?, d.spec.progress.as_ref()?.value, d.phase)))
+    })
+    .flatten();
+    let Some(((w, ht), px, r)) = got else { return render(h, l) };
+    let Some(mut frame) = Frame::new(w, ht) else { return };
+    let mut c = frame.canvas();
+    c.px.copy_from_slice(&px);
+    c.rrect(r, scale(h, 4) as f32, flat(premul(ACCENT, 255)), (0, ht), false);
+    frame.present(h, (wr.left, wr.top), 255);
 }

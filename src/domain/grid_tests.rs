@@ -26,6 +26,12 @@ fn grid_layout() {
     assert_eq!(flow(5, Align::Right).index_at((95, 85)), Some(3));
     assert_eq!(flow(5, Align::Left).index_at((10, 10)), Some(0));
     assert_eq!(flow(5, Align::Left).index_at((10, -5)), None);
+    let f = flow(5, Align::Left);
+    assert_eq!(
+        (f.slot((10, 10)), f.slot((170, 85)), f.slot((10, 200)), f.slot((260, 10)), f.slot((10, -5))),
+        (Some(0), Some(4), Some(4), None, None)
+    );
+    assert_eq!(flow(0, Align::Left).slot((10, 10)), None, "an empty tab has no slot");
     assert_eq!((Align::Left.mirrored(), Align::Center.mirrored()), (Align::Right, Align::Center));
     assert_eq!(max_scroll(7, 250, 100, 80, (80, 0)), 140);
     assert_eq!(

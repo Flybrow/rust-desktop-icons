@@ -30,6 +30,24 @@ thread_local! {
     static STACK: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static COVER: Cell<Option<RECT>> = const { Cell::new(None) };
     static REVEAL: RefCell<Option<Reveal>> = const { RefCell::new(None) };
+    static DONE: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+fn pins() -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    with(|a| {
+        let mut h = std::hash::DefaultHasher::new();
+        a.cfg.keep_on_desktop.hash(&mut h);
+        a.cfg.fences.iter().flat_map(|f| &f.tabs).flat_map(|t| &t.pins).for_each(|p| p.path.hash(&mut h));
+        h.finish()
+    })
+}
+
+pub fn tick() {
+    if DONE.get().is_some() && DONE.get() == pins() && super::inject::same_view() {
+        return;
+    }
+    apply();
 }
 
 fn union(a: RECT, b: RECT) -> RECT {
@@ -96,6 +114,8 @@ fn let_go() {
 }
 
 pub fn apply() {
+    crate::perf::mark("keep.apply", 0, 0.);
+    DONE.set(None);
     timer(SOON, None);
     QUEUED.set(false);
     if buttons_down() {
@@ -111,6 +131,7 @@ pub fn apply() {
     timer(TICK, Some(TICK_MS));
     let paths = match super::inject::push(&paths) {
         Push::Done(n) if n >= paths.len() => {
+            DONE.set(pins());
             unstack();
             return revealed();
         }
@@ -152,6 +173,12 @@ fn unstack() {
     d.sync(&[], None, &[]);
     d.set_flags(flags);
     change(|c| c.desk_flags = None);
+}
+
+pub fn shutdown() {
+    if STACK.get().is_some() {
+        unstack();
+    }
 }
 
 pub fn restore() {

@@ -12,12 +12,14 @@ mod drop;
 mod edit;
 mod field;
 mod filter;
+mod gaps;
 mod ghost;
 mod glassbar;
 mod group;
 mod guides;
 mod header;
 mod host;
+mod icon;
 mod items;
 mod keys;
 mod layout;
@@ -35,11 +37,12 @@ mod peek;
 mod press;
 mod proc;
 mod select;
+mod short;
+mod slide;
 mod snap;
 mod system;
 mod tabs;
 mod target;
-mod titlebar;
 mod wallpaper;
 mod window;
 
@@ -59,8 +62,27 @@ pub use edit::key;
 pub use items::{reload, reload_all, windows as hwnds};
 pub use note::{edits as note_edits, open_new as edit_note, save_all as save_notes};
 
+pub fn commit_edits() {
+    items::windows().into_iter().for_each(|h| edit::finish(h, true));
+}
+
 pub fn writing(h: HWND) -> bool {
-    note::editing(h)
+    note::editing(h) || filter::active(h)
+}
+
+pub(super) fn masked(h: HWND) -> bool {
+    let mask = with(|a| {
+        let inside = a.view(h)?.inside;
+        Some(a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), crate::visibility::peeking()).names)
+    });
+    mask.flatten() == Some(true)
+}
+
+pub fn redraw_all() {
+    for h in items::windows() {
+        view(h, |v| v.frame = None);
+        render(h);
+    }
 }
 pub use owner::{ADOPT, adopt, bind as bind_owner};
 pub use paint::render;
@@ -134,7 +156,7 @@ fn update_tab(h: HWND, tab: u64, f: impl FnOnce(&mut crate::domain::Tab)) {
     });
 }
 
-fn window(fence: u64) -> Option<HWND> {
+pub fn window(fence: u64) -> Option<HWND> {
     with(|a| a.views.iter().find(|v| v.id == fence).map(|v| v.hwnd)).flatten()
 }
 
@@ -151,4 +173,11 @@ pub fn register_classes() {
 
 pub fn restyle_all() {
     items::windows().into_iter().for_each(restyle);
+}
+
+pub fn restyle_one(id: Option<u64>) {
+    match id {
+        Some(id) => window(id).into_iter().for_each(restyle),
+        None => restyle_all(),
+    }
 }

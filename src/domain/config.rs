@@ -23,6 +23,7 @@ pub struct Config {
     pub look: Look,
     pub fences: Vec<Fence>,
     pub version: Option<String>,
+    #[serde(default)]
     pub keep_on_desktop: bool,
     pub cloud_asked: bool,
     pub desk_flags: Option<u32>,
@@ -48,6 +49,10 @@ pub struct Config {
     pub layouts: Vec<Layout>,
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
     pub snapshots: Vec<Snapshot>,
+    pub type_filter: bool,
+    pub short: super::short::Short,
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
+    pub faces: Vec<super::faces::Face>,
 }
 
 impl Default for Config {
@@ -61,7 +66,7 @@ impl Default for Config {
             look: Look::default(),
             fences: vec![],
             version: None,
-            keep_on_desktop: false,
+            keep_on_desktop: true,
             cloud_asked: false,
             desk_flags: None,
             desk_icons: vec![],
@@ -79,6 +84,9 @@ impl Default for Config {
             screens: vec![],
             layouts: vec![],
             snapshots: vec![],
+            type_filter: false,
+            short: super::short::Short::default(),
+            faces: vec![],
         }
     }
 }
@@ -149,6 +157,8 @@ impl Config {
         self.sanitize_notes();
         self.sanitize_rules();
         self.look = self.look.sanitized();
+        self.short = std::mem::take(&mut self.short).sanitized();
+        self.sanitize_faces();
         self.inherit();
         self.roll_ms = *anim::SPEEDS.iter().min_by_key(|s| s.abs_diff(self.roll_ms)).unwrap_or(&anim::DEFAULT_MS);
         self
@@ -199,6 +209,7 @@ mod tests {
         assert!(!c.dblclick_hide && c.peek_key == Some(Hotkey::PEEK));
         let set: Config = serde_json::from_str(r#"{"peek_key":null,"dblclick_hide":true}"#).unwrap();
         assert!(set.dblclick_hide && set.peek_key.is_none() && set.hide_desktop && Config::default().hide_desktop);
+        assert!(Config::default().keep_on_desktop && !set.keep_on_desktop);
         let off: Config = serde_json::from_str(r#"{"hide_desktop":false}"#).unwrap();
         assert!(!off.hide_desktop);
         let bom = Config::parse("\u{feff}{\"dblclick_hide\":true}".as_bytes()).unwrap();

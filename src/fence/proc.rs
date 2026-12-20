@@ -17,6 +17,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             note::finish(h);
             filter::left(h);
             browse::left(h, HWND(wp.0 as _));
+            select::left(h, HWND(wp.0 as _));
         }
         WM_KEYDOWN if crate::undo::step(|| keys::handle(h, wp.0 as u16)) => {}
         WM_SIZE if !layout::sizing(h) => render(h),
@@ -68,8 +69,9 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             }
         }),
         WM_LBUTTONUP | WM_CAPTURECHANGED if note::up(h) => {}
-        WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => select::up(h),
+        WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => crate::undo::step(|| select::up(h)),
         WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT && (note::cursor(h) || columns::cursor(h)) => return LRESULT(1),
+        WM_CONTEXTMENU if lp.0 == -1 && crate::undo::step(|| keys::handle(h, windows::Win32::UI::Input::KeyboardAndMouse::VK_APPS.0)) => {}
         WM_CONTEXTMENU => peek::keep_open(h, || crate::undo::step(|| menu::context(h))),
         WM_MOUSEMOVE => {
             track_leave(h);
@@ -92,9 +94,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             }
         }
         WM_MOUSEWHEEL => {
-            let step = wheel(wp) * metrics(h).0 / 120 * if layout::side(h) == crate::domain::side::Side::Bottom { -1 } else { 1 };
-            view(h, |v| v.scroll -= step);
-            render(h);
+            let step = wheel(wp) * metrics(h).0 / 120 * if layout::side(h).scrolls_up(note::active(h)) { -1 } else { 1 };
+            let moved = view(h, |v| {
+                let to = (v.scroll - step).clamp(0, v.max_scroll);
+                std::mem::replace(&mut v.scroll, to) != to
+            });
+            if moved == Some(true) {
+                render(h);
+            }
         }
         WM_CLOSE => {}
         WM_SYSCOMMAND if wp.0 & 0xFFF0 == SC_CLOSE as usize => {}
@@ -102,6 +109,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             pacer::leave(h);
             target::revoke(h);
             loader::discard(h);
+            crate::settings::gone();
         }
         m if (WM_CHANGED..WM_CHANGED + TABS as u32).contains(&m) => {
             let i = (m - WM_CHANGED) as usize;
@@ -114,13 +122,17 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             items::refresh(h);
         }
         WM_TIMER if wp.0 == PEEK => peek::check(h),
-        pacer::WM_FRAME => anim::tick(h),
+        WM_TIMER if wp.0 == peek::REVEAL => peek::armed(h),
+        pacer::WM_FRAME => {
+            slide::tick(h);
+            anim::tick(h)
+        }
         WM_TIMER if wp.0 == PREPARE => paint::prepare(h),
         WM_TIMER if wp.0 == CARET && !note::blink(h) => filter::blink(h),
         WM_TIMER if wp.0 == note::SAVE => note::save(h),
         WM_TIMER if wp.0 == MISSING => loader::retry(h),
         WM_TIMER if wp.0 == press::RENAME => press::fire(h),
-        WM_TIMER if wp.0 == POLL => reload(h),
+        WM_TIMER if wp.0 == POLL => items::poll(h),
         WM_COMMAND if (wp.0 >> 16) as u32 == EN_KILLFOCUS => edit::finish(h, true),
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }

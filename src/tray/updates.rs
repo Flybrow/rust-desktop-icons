@@ -20,6 +20,8 @@ pub const WM_UPDATE: u32 = WM_APP + 2;
 static AUTO: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static ASKED: AtomicBool = AtomicBool::new(false);
+static RUNNING: AtomicBool = AtomicBool::new(false);
+static GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static QUEUED: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 static CANCELLED: AtomicBool = AtomicBool::new(false);
@@ -48,13 +50,35 @@ pub fn enable(on: bool) {
     AUTO.store(on, Ordering::Relaxed);
 }
 
+fn asked(manual: bool) -> bool {
+    let asked = ASKED.swap(false, Ordering::AcqRel);
+    manual || asked
+}
+
+fn rerun(manual: bool) -> bool {
+    !manual && ASKED.swap(false, Ordering::AcqRel)
+}
+
+fn still_wanted(version: [u64; 3]) -> bool {
+    *DISMISSED.lock().unwrap_or_else(|e| e.into_inner()) != Some(version) && AUTO.load(Ordering::Relaxed)
+}
+
+fn ignored(m: &Msg) -> bool {
+    let (installing, cancelled) = (INSTALLING.load(Ordering::Acquire), CANCELLED.load(Ordering::Acquire));
+    match m {
+        Msg::Current | Msg::Failed | Msg::Available(_) => installing,
+        Msg::Progress | Msg::DownloadFailed => cancelled,
+        _ => false,
+    }
+}
+
 fn check(h: isize, manual: bool) {
     if BUSY.swap(true, Ordering::AcqRel) {
         ASKED.fetch_or(manual, Ordering::AcqRel);
         return;
     }
     let found = update::check();
-    let manual = manual || ASKED.swap(false, Ordering::AcqRel);
+    let manual = asked(manual);
     let msg = match found {
         Ok(Some(r)) if manual || *DISMISSED.lock().unwrap_or_else(|e| e.into_inner()) != Some(r.version) => Some(Msg::Available(r)),
         Ok(Some(_)) => None,
@@ -65,9 +89,15 @@ fn check(h: isize, manual: bool) {
         }
     };
     BUSY.store(false, Ordering::Release);
+    if rerun(manual) {
+        return check(h, true);
+    }
     if let Some(m) = msg {
-        if !manual && matches!(m, Msg::Available(_)) {
+        if let (false, Msg::Available(r)) = (manual, &m) {
             wait_for_user();
+            if !still_wanted(r.version) {
+                return;
+            }
         }
         post(h, m);
     }
@@ -123,6 +153,9 @@ fn notice(body: String) {
 }
 
 fn later() {
+    if RUNNING.load(Ordering::Acquire) {
+        return;
+    }
     if INSTALLING.load(Ordering::Acquire) {
         CANCELLED.store(true, Ordering::Release);
     }
@@ -131,10 +164,19 @@ fn later() {
     dialog::close();
 }
 
+fn begin_download() -> u32 {
+    CANCELLED.store(false, Ordering::Release);
+    GEN.fetch_add(1, Ordering::AcqRel) + 1
+}
+
+fn alive(id: u32) -> bool {
+    !CANCELLED.load(Ordering::Acquire) && GEN.load(Ordering::Acquire) == id
+}
+
 fn install() {
     let (Some(rel), Some(tray)) = (PENDING.with(|p| p.borrow_mut().take()), super::hwnd()) else { return };
     INSTALLING.store(true, Ordering::Release);
-    CANCELLED.store(false, Ordering::Release);
+    let id = begin_download();
     dialog::progress(Some(0.), t(T::Downloading).replace("{}", "0"));
     let h = tray.0 as isize;
     thread::spawn(move || {
@@ -143,26 +185,35 @@ fn install() {
             if !QUEUED.swap(true, Ordering::AcqRel) {
                 post(h, Msg::Progress);
             }
+            alive(id)
         };
         let (path, held) = match update::download(&rel, step) {
             Ok(p) => p,
+            Err(_) if !alive(id) => {
+                report::log("update download cancelled");
+                return INSTALLING.store(GEN.load(Ordering::Acquire) != id, Ordering::Release);
+            }
             Err(e) => {
                 report::log(&format!("update download: {e}"));
                 return post(h, Msg::DownloadFailed);
             }
         };
-        if CANCELLED.load(Ordering::Acquire) {
+        if !alive(id) {
             report::log("update download cancelled");
             drop(held);
-            let _ = std::fs::remove_file(&path);
-            return INSTALLING.store(false, Ordering::Release);
+            if GEN.load(Ordering::Acquire) == id {
+                let _ = std::fs::remove_file(&path);
+            }
+            return INSTALLING.store(GEN.load(Ordering::Acquire) != id, Ordering::Release);
         }
+        RUNNING.store(true, Ordering::Release);
         post(h, Msg::Installing);
         let code = update::install(&path).unwrap_or_else(|e| {
             report::log(&format!("msiexec: {e}"));
             0xFFFF
         });
         drop(held);
+        RUNNING.store(false, Ordering::Release);
         INSTALLING.store(false, Ordering::Release);
         if !update::installed(code) {
             let _ = std::fs::remove_file(&path);
@@ -187,6 +238,14 @@ pub fn install_failed(code: u32) {
 
 pub fn received(lp: LPARAM) {
     let Some(m) = crate::mail::take::<Msg>(lp) else { return };
+    if ignored(&m) {
+        match m {
+            Msg::Progress => QUEUED.store(false, Ordering::Release),
+            Msg::DownloadFailed => INSTALLING.store(false, Ordering::Release),
+            _ => {}
+        }
+        return;
+    }
     match m {
         Msg::Current => notice(t(T::UpToDate)),
         Msg::Failed => notice(t(T::UpdateFailed)),
@@ -194,7 +253,6 @@ pub fn received(lp: LPARAM) {
             INSTALLING.store(false, Ordering::Release);
             notice(t(T::UpdateDownloadFailed))
         }
-        Msg::Available(_) if INSTALLING.load(Ordering::Acquire) => {}
         Msg::Available(r) => offer(r),
         Msg::Progress => {
             QUEUED.store(false, Ordering::Release);
@@ -214,5 +272,34 @@ mod tests {
     #[test]
     fn an_update_offer_waits_while_a_game_or_presentation_is_full_screen() {
         assert!((1..=4).all(super::away) && ![0, 5, 6, 7].into_iter().any(super::away));
+    }
+
+    #[test]
+    fn the_update_flow_keeps_to_what_the_user_did() {
+        use super::*;
+        ASKED.store(true, Ordering::Release);
+        assert!(asked(true) && !ASKED.load(Ordering::Acquire), "a double click on Check for updates leaves no request behind");
+        assert!(!asked(false));
+        ASKED.store(true, Ordering::Release);
+        assert!(rerun(false) && !ASKED.load(Ordering::Acquire), "a manual check asked during an automatic one gets its own answer");
+        assert!(!rerun(true));
+        AUTO.store(true, Ordering::Relaxed);
+        *DISMISSED.lock().unwrap() = Some([1, 6, 0]);
+        assert!(!still_wanted([1, 6, 0]) && still_wanted([1, 7, 0]), "Later during the wait for a game drops the offer");
+        AUTO.store(false, Ordering::Relaxed);
+        assert!(!still_wanted([1, 7, 0]), "turning automatic updates off drops a waiting offer");
+        INSTALLING.store(true, Ordering::Release);
+        assert!(ignored(&Msg::Current) && ignored(&Msg::Failed), "no notice replaces the download progress");
+        CANCELLED.store(true, Ordering::Release);
+        assert!(ignored(&Msg::Progress) && ignored(&Msg::DownloadFailed), "a cancelled download stays closed and quiet");
+        RUNNING.store(true, Ordering::Release);
+        CANCELLED.store(false, Ordering::Release);
+        later();
+        assert!(!CANCELLED.load(Ordering::Acquire), "closing the popup while msiexec runs cancels nothing it cannot stop");
+        INSTALLING.store(false, Ordering::Release);
+        RUNNING.store(false, Ordering::Release);
+        assert!(!ignored(&Msg::Current));
+        let (first, second) = (begin_download(), begin_download());
+        assert!(!alive(first) && alive(second), "a download abandoned earlier stops when a new one starts");
     }
 }

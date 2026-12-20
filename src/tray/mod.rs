@@ -69,7 +69,7 @@ pub fn create() -> Option<HWND> {
     register(CLASS, Some(proc));
     let h =
         unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, PCWSTR::null(), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst()), None).ok()? };
-    allow(h, &[WM_ASK, WM_TRAY, crate::keep::reply()]);
+    allow(h, &[WM_ASK, WM_TRAY, crate::keep::reply(), rules::WM_DESK]);
     Some(h)
 }
 
@@ -115,7 +115,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_COMMAND if (wp.0 >> 16) as u32 == EN_KILLFOCUS => crate::prompt::finish(true),
         WM_QUERYENDSESSION => return LRESULT(1),
         WM_ENDSESSION if wp.0 != 0 => {
+            crate::keep::drain();
             visibility::shutdown();
+            crate::keep::shutdown();
             save_now();
             quit("closed by Windows (session end or installer)")
         }
@@ -128,7 +130,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => crate::fence::wallpaper_changed(),
         WM_SETTINGCHANGE if crate::app::theme::changed(lp) => crate::app::theme::apply(true),
         WM_TIMER if wp.0 == screens::TIMER => screens::settled(),
-        WM_TIMER if wp.0 == keep::TICK => keep::apply(),
+        WM_TIMER if wp.0 == keep::TICK => keep::tick(),
         WM_TIMER if wp.0 == keep::SOON => keep::apply(),
         updates::WM_UPDATE => updates::received(lp),
         _ if m == keep::reply() => keep::apply(),

@@ -31,13 +31,23 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
 
 ## Layout
 - `src/domain/` pure logic, all unit-tested: `model.rs` (Fence/Tab), `look.rs` (Look: colors, icons, names, title bar, wallpaper, thumbnails,
-  `Corner` radius 0/4/6/8/12/16 px, `glass`: Glass theme, opacity 10-100 % (`PERCENTS`, `MIN` = 10 %; Glass fades its frost below 30 %: `frost::veil`),
-  `borderless`: "No title area" (issue #5): an open, non-rolled fence reserves no bar (`layout::borderless`, `chrome` without the bar, `Geo.over`: the body is the whole window); touching the bar-side edge sets `View.reveal` (`peek::reveal`) and the bar is drawn over the icons until the mouse leaves it; `Geo.bar` is 0 while hidden, so tabs/caption hit tests ignore it), `theme.rs` (`Theme` Dark/Light/Auto, `Config::retheme` swaps only the default fence color),
+  `Corner` radius 0/4/6/8/12/16 px, `corners` one per corner (top left, top right, bottom right, bottom left as seen on screen; `set_corner` keeps `corner` alone when all four match, `radii`; `Side::bar_radii` turns them for a side bar's rotated frame, drawn with `render::Radii`), `glass`: Glass theme, opacity 10-100 % (`PERCENTS`, `MIN` = 10 %; Glass fades its frost below 30 %: `frost::veil`),
+  `borderless`: "No title area" (issue #5): an open, non-rolled fence reserves no bar (`layout::borderless`, `chrome` without the bar, `Geo.over`: the body is the whole window); resting 250 ms on the bar-side edge (`peek::REVEAL` timer, `View.arm`) sets `View.reveal`; with room on that side of the work area (`Side::room`, issue #10) the window grows by the bar outside the fence (`View.out`, `layout::outside` adds it in `shape`, `origin` shifts the window, `persist` strips it with `Side::strip`, `layout::rest` keeps the wallpaper sample on the resting footprint, `apply` moves it in one `UpdateLayeredWindow`), so the icons never move or get covered; a fence dropped
+with its bar outside against the work-area edge (`Side::glued`) keeps its body there and the bar goes over the icons (`persist`), so no gap is left once it hides; without room the bar is drawn over the icons; it hides once the mouse leaves the bar and the edge; `Geo.bar` is 0 while hidden, so tabs/caption hit tests ignore it), `theme.rs` (`Theme` Dark/Light/Auto, `Config::retheme` swaps only the default fence color),
   `history.rs` (undo steps: config before + file ops, nesting, cap 20, `rebase` so an undo is never recorded), `config.rs` (Config, `sanitized`: the legacy `Tab.recycle` becomes `Tab.system`), `kind.rs` (file types + game
   shortcut detection for rules: store markers and `Games`/`Jeux` folders (`is_game`), or `known`: the exe, its folder or the folder above one
   Windows Game Bar recorded (`shell::games` reads `HKCU\System\GameConfigStore\Children`); a shortcut's own target kind comes before Apps (`candidates`; game evidence counts only for program or store targets, so a
   document or folder inside `Games` is not a game); `Kind::Other` = "Everything else", the inbox rule `Config::rule_for` falls back to),
-  `order.rs` (per-tab sort + custom order, `Tab.desc` reverses any sort but Custom),
+  `order.rs` (per-tab sort + custom order, `Tab.desc` reverses any sort but Custom; gaps (issue #10): `|space|N`/`|line|N` names in `Tab.order` (no file
+  name can hold `|`) are empty spaces and separators, loaded as items with `icon` -1 only while the tab sorts Custom (`loader::gap`), `add_gap`, `keep_gaps`
+  puts them back where they were after a sort change; they never reach shell calls or search hits (`search/hits.rs`): `select::selection` leaves them out, `select::gaps` lists them),
+  `slide.rs` (live reorder: `live` = the order while dragging (the dragged items take the place under the cursor, `grid::Flow::slot` = last after
+  the end), `restore` on cancel, `Slide` glides each item from where it was drawn (`MS`); `fence/slide.rs`: `begin`/`over`/`commit`/`cancel`
+  reorder `View.items` during a gap drag (`select`) or an OLE drag of a fence's own icons (`target.rs`: DragEnter/Over/Leave/Drop), the order is
+  saved only on drop (`arrange::keep`), frames come from the pacer (`slide::tick` before `anim::tick`, which leaves the pacer only when no slide runs)),
+  `short.rs` (short context menu: `Config.short` on/hidden `Entry`s/pinned `Command`s (a shell verb or the menu text path, `clean` drops accelerators),
+  `Entry::edits` hidden on locked icons, `fits` the selection), `faces.rs` (custom icons: `Config.faces` path → icon file + index, `reface` follows renames
+  and app moves (every `store::move_named` calls `app::refaced`), `expand` for `%vars%` in picked icon paths; the loader draws them through `shell::face` = `Shell_GetCachedImageIndexW`),
   `columns.rs` (per-tab view `Mode` Icons/List/Details/Tiles/Content: `Tab.view` None follows `look.list`; Details columns:
   `Tab.columns` None = defaults, Name is implicit, first and takes the rest; `spans`/`edge`/`resize`/`toggle`, `click` sorts then reverses), `anim.rs`, `grid.rs` (`Flow`: item positions with `Align` left/center/right,
   last row included; `cw` is the column width (`Cell.w`: the icon cell, 260 px tiles, or the whole grid width for List/Details/Content); build it with
@@ -56,7 +66,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `stack.rs` (pure plan for "keep files on the desktop": hidden stack cell, icons to hide/show and where, `row` for drops),
   `inherit.rs` (look inheritance: `Fence.custom` lists the `Field`s changed on that fence; `Config::inherit` copies every
   other field from `Config.look`, run on load (legacy configs: fields that differ from the default become custom) and after
-  any Settings change; per-fence edits must go through `Fence::set(field, ..)`; `reset_look` clears overrides; a legacy `Field::List`
+  any Settings change; per-fence edits must go through `Fence::set(field, ..)` (`Config::restyle(id, edit)` marks every field an edit changed,
+  `own`/`unset` for one field); `reset_look` clears overrides; a legacy `Field::List`
   override becomes the `view` of the fence's tabs and is dropped, so `look.list` is only the default view for tabs without one),
   `hotkey.rs` (`Hotkey` mods/vk + label, reserved system combos rejected, `Slot` peek/search/hide all/new fence/settings:
   all configurable, never equal; `Config::key`/`set_key`/`sanitize_keys`),
@@ -85,7 +96,7 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   keep their id over them in `sanitize_ids`) come back at startup in a
   "Recovered files" fence, `app::recover` + `store::filled_dirs`). Test-only: `upgrade.rs` loads real configs of every
   released shape (`fixtures/v*.json`, add one when the config format changes), `props.rs` proptest invariants (grid,
-  bar sides, screen scaling, `beside`, snapping, globs, search, random/damaged JSON configs: unique fence/tab ids,
+  keyboard steps, note markup round trip, bar sides, screen scaling, `beside`, snapping, globs, search, random/damaged JSON configs: unique fence/tab ids,
   `sanitized` idempotent).
 - `store/` persistence (`mod.rs`, `files.rs` moves: never overwrite (`rename_new`/`put_new`), cross-volume copy never follows
   reparse points, is staged under `<name>.rdi.part` and renamed once complete (an interrupted copy never leaves a truncated file under the real
@@ -93,9 +104,9 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   unchanged (a source folder that got new files meanwhile is reported); `busy` (sharing/lock violation); `tab_dirs`/`evacuate` report read errors, uninstall deletes only known
   app files (`remove_app_files`); tests in `tests.rs`; `Config::parse` accepts a UTF-8 BOM; `tab_dir`: portal path or `fences/<tab id>`); `i18n/` (`mod.rs` logic, `keys.rs` the `T` enum, `table.rs` 25 languages);
   `backup.rs` export/import of the config JSON (file dialogs in `shell/pick.rs`; import confirms; `adopt` empties orphan tab folders to the desktop and rebuilds, shared with undo; it re-applies theme, screens and privacy, and autostart/updates only when they changed);
-  `undo.rs` (`step(|| action)` around every user action entry point: fence/tray menus, drop, keys, moves, settings acts, prompts, rules;
+  `undo.rs` (`step(|| action)` around every user action entry point (Ctrl+Z restores configs but keeps each fence's current tab: `history::keep_tabs`; a tab switch alone is no step); fence/tray menus, drop, keys, moves, settings acts, prompts, rules;
   `store::move_into`, `link_into` and item renames note file ops; `undo()` moves files back in reverse (`revert`, unit-tested: never overwrites, skips what is gone, reports locked files) then `adopt(rewind)`; Ctrl+Z via `undo::shortcut`; a file renamed on its way in gets its own name back (`store::move_named`);
-  shell operations we cannot revert (delete, paste, recycle, Public-desktop transfer) call `undo::forget`; a note being edited is split from
+  shell operations we cannot revert (delete, paste, recycle, Public-desktop transfer, a drop File Explorer performs on a folder inside a fence, a drag out that Explorer moved) call `undo::forget`; a note being edited is split from
   the steps recorded meanwhile (`History::under_last`/`under_open`, `fence::note_edits`), so undoing a move never rewinds its text);
   `update/` updater: `release.rs` (pure, tested: GitHub release JSON, versions, notes, checksum, progress), `net.rs` (trusted
   URLs only, streamed download with progress), `install.rs` (msiexec + relaunch chain; debug builds never install), `mod.rs` check/download (the MSI is saved as `<data>\installer\rust-desktop-icons-<version>-x64.msi` and re-checked after
@@ -114,25 +125,25 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `dialog/notes.rs` places lines and cards, a fade covers the bottom of the body while more is below);
   the body height is a whole number of lines with a scrollbar (thumb geometry: `domain/scroll.rs`, shared with fences and the settings window), and the dialog and the settings window re-fit their screen on
   WM_EXITSIZEMOVE/WM_DISPLAYCHANGE (a window moved to another screen of the same DPI gets no WM_DPICHANGED);
-  shares the settings look through `layered/chrome.rs` (background, close button, outline, and the dark/light `Palette` chosen by
+  shares the settings look through `layered/chrome.rs` (background, round close button, outline, and the dark/light `Palette` of the soft theme: slate / blue-gray `bg`, `card`, `tint` (accent tints: selection, icon pastilles, notes, reset pills), `accent` (toggles) chosen by
   `app/theme.rs`: Auto reads `AppsUseLightTheme`, the tray re-applies it on WM_SETTINGCHANGE "ImmersiveColorSet"). Fence lines/hover use
   `color::ink` of their own color, so light fences get dark ink.
   `rules/` desktop watcher + auto-sort (`mod.rs`; files younger than 10 s, files another program holds open (`store::busy`) and everything while Explorer's rename box
-  is open on the desktop (`hide::renaming`) are retried later; `put` is the shared mover; both the user and the
+  is open on the desktop (`hide::renaming`) are retried later (every 3 s, backing off to 60 s when the same files keep waiting: `retry_in`); files that arrive during a pass stay unseen so the next pass sorts them; paths the app itself puts on the desktop (drag out, Ctrl+X, the Windows menu's Cut: `rules::expect_on_desktop`) are `rules::expect`ed with the source size + date (any folder matches: copies get a new date) and stay `awaited` for 10 min, so a pass before they appear cannot forget them and another file with that name is still sorted; automatic passes (`rules::run`, `age::run`) use `undo::apart` (their own step even while a menu step is open); `batch.rs` `Batch` is the shared mover (keep mode: one `keep::place`, so one save, per target tab; reloads only the fences it touched); both the user and the
   Public desktop are watched, Public items are sorted only in keep mode (moving them needs admin rights); `games.rs` classifies an item and
   keeps shortcuts that were not games when sorted, rechecked on the hourly `AGE` tick so a game sorts itself once Windows has seen it run),
   `rules/age.rs` age rules (tray timer `AGE`: 1 min after start, then hourly; debug `RDI_AGE_MS` shortens it); new desktop files Explorer drops under a
   fence are moved to a free visible cell (`Desk::uncover` with `fence::footprints`, never while a button is down); `prefs.rs` global prefs;
   `report.rs` errors: `report::alert` (dialog + `errors.log`), `report::tell` (information, no log), `report::cannot_start(T, err)`
-  (a feature that cannot run: clipboard, drag and drop, auto-sort, hotkeys), `report::log`, panic hook -> `crash.log`;
+  (a feature that cannot run: clipboard, drag and drop, auto-sort, hotkeys), `report::log`, panic hook and `SetUnhandledExceptionFilter` -> `crash.log` + `visibility::rescue`;
   `uninstall.rs` (`--uninstall`, run by the MSI on real uninstall only: moves every `fences/*` folder found on disk back to the desktop, never trusting the config,
   and deletes the app folder only once they are gone).
-- `src/keep/` optional "keep files on the desktop" mode (`keep_on_desktop`, off by default): `mod.rs` toggle + migration both ways (`sync`) + `reconcile` (follows renames via file id),
+- `src/keep/` "keep files on the desktop" mode (`keep_on_desktop`: `Config::default` on for new installs, a saved config without the field stays off): `mod.rs` toggle + migration both ways (`sync`) + `reconcile` (follows renames via file id),
   `migrate.rs` runs the migration (`sync`) on a thread and applies it on the tray thread (`WM_KEEP` -> `finish`),
   `cloud.rs` (`offer_cloud`, at startup: a Desktop inside a OneDrive folder (`domain/cloud.rs` `synced`, roots from `shell::cloud_roots`: the
   `OneDrive*` variables and `HKCU\Software\Microsoft\OneDrive\Accounts\*\UserFolder`; debug builds read only `RDI_CLOUD`) asks once
   (`Config.cloud_asked`, kept by import/undo) to turn this mode on; E2E in `recover_e2e`),
-  `place.rs` drop/paste/rules place files on the Desktop and pin them to a tab, `keeper.rs` hides pinned icons (3 s timer) and restores desktop flags.
+  `place.rs` drop/paste/rules place files on the Desktop and pin them to a tab, `keeper.rs` hides pinned icons (3 s timer: `tick` skips the pass while the pins hash (`DONE`) and the hooked desktop view (`inject::same_view`) are unchanged) and restores desktop flags (also the stack on exit: `keep::shutdown`).
   Preferred hiding (like Fences): `inject.rs` loads `hook/` (crate `rdi-hook`, cdylib built by `build.rs` with a nested `cargo build --release`,
   embedded in the exe and extracted by `keep/dll.rs` to `<data>/hook/rdi_hook-<sha>.dll`, SHA-256 checked before every load and kept open share-read only (`store::locked`) until the hook is gone, so it cannot be swapped; older copies deleted, or at reboot when elevated) into explorer.exe with `SetWindowsHookExW(WH_GETMESSAGE)` on the
   desktop thread only. Commands are messages posted to `SHELLDLL_DefView` (wParam = our pid; never do the work inside a sent message: COM refuses
@@ -159,18 +170,23 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
 - `src/render/` pure pixel ops: `mod.rs` blending + `Canvas`, `pixels.rs` gray/tint/straight alpha, `blur.rs`, `turn.rs` (rotate, blit, `blend`),
   `frost.rs` (Glass theme: the `PaintDesktop` capture behind the open footprint shrunk by `SCALE`, blurred, made vivid, tinted with the fence color (`strength`: opacity
   maps 30 % to the bare wallpaper, 85 % to the default tint, 100 % to an almost solid color) and clamped by `legible` so names stay readable; cached per footprint). Glass fences draw no frame; their bar is `fence/glassbar.rs` (tabs spread over the
-  width, active tab in a pill, semibold title following `title_align`/`title_size`, `bar_color` as a tinted strip, corners and tiles follow `corner`, no item count, `layout::bar` = `GLASS_TITLE`), blended over the body.
+  width, active tab in a pill, semibold title following `title_align`/`title_size`, `bar_color` as a tinted strip, corners follow `radii` and tiles `radius`, no item count, `layout::bar` = `GLASS_TITLE`), blended over the body.
   Every look setting must show on Glass: `glass_e2e` draws one glass fence per setting and compares each `RDI_DUMP` canvas with a base one;
   debug `RDI_GLASS=1` forces Glass on every fence at load, so any E2E suite runs on Glass (`support::bar_h` gives the bar height to the examples).
   A simulated Mica and a Fluent style were tried and removed: DWM Mica never shows on layered, never-active windows, and
   `PaintDesktop` only paints the primary monitor (use screen coordinates, not virtual-screen offsets, as `fence/wallpaper.rs` does).
 - `src/layered/` shared per-pixel window painting (`Frame`: text mask, compositing, present; `Dib`; `glyph.rs`
-  Segoe MDL2 icon glyphs, also rendered to menu bitmaps via `App::entry`/`App::sub`).
+  Segoe MDL2 icon glyphs, also rendered to menu bitmaps via `App::entry`/`App::sub`, which also store the glyph in the item data);
+  `menu/` the drawn fence menu (soft theme): `track(owner, HMENU, at, rtl)` reads a normal Win32 menu (`win::entries`: text without `&`,
+  trailing "\t✓" check, submenu, glyph) and shows it as layered topmost levels (`level.rs`: placement `root`/`beside`, `hit`; `paint.rs`),
+  run by its own modal loop (capture, hover opens a submenu after 250 ms, arrows/Enter/Esc/Left/Right, a click outside cancels);
+  ids and handlers stay those of the HMENU. Debug builds write `<data>/menu.items` (level, screen rect, sub/check flags, text).
 - `src/shell/` Win32 shell wrappers: `mod.rs` paths/icons/open, `ops.rs` (`delete`, `transfer`/`transfer_to`: shell file operations), `data.rs`
-  (IDataObject/HDROP: `files`, `dropped`, `object`), `details.rs` (`Info`: local dates, type name, sizes; loaded only for rich modes), `reg.rs` registry (`reg_bytes`), `thumb.rs` (IShellItemImageFactory thumbnails, made in the loader thread for `kind::thumbable` files at the scaled icon size,
+  (IDataObject/HDROP: `files`, `dropped`, `object`), `details.rs` (`Info`: local dates, type name, sizes; loaded only for rich modes), `reg.rs` registry (`reg_bytes`), `thumb.rs` (IShellItemImageFactory thumbnails (`Arc`, reused when `Thumb.stamp` = modified/size/px still matches), made in the loader thread for `kind::thumbable` files at the scaled icon size,
   stored at most at that size (`render::shrink`) in `Item.thumb`, for the active tab only and at most 48 MB per load (`loader::THUMB_BUDGET`; cached tabs drop them, a cache hit reloads them), blitted with `render::blit_fit`), `vdesk.rs` virtual desktops
   (current + ids from HKCU VirtualDesktops, Win10 SessionInfo fallback, names), `pick.rs` folder/JSON file dialogs,
-  `menu.rs` (item context menu: `Pick::Shell`/`Own`, our ids from `OWN`, `prepend` adds "Move to"), `link.rs` (`link_target`, `folder_target`, `link_into`), `watch.rs` (+ `notify_moved` after every move), `dnd.rs`,
+  `menu.rs` (item context menu: `Pick::Shell`/`Own`, our ids from `OWN`, `prepend` adds "Move to", `insert_own` before the last entry, `note` a grayed hint,
+`find`/`command_at` for pinned commands), `verbs.rs` (`face`, `pick_icon` (PickIconDlg), `open_with`, `locate`, `properties`), `link.rs` (`link_target`, `folder_target`, `link_into`), `watch.rs` (+ `notify_moved` after every move), `dnd.rs`,
   `system.rs` (system icons: Recycle Bin, This PC, User's Files, Network, Control Panel as `::{CLSID}` items,
   name/icon from the shell, desktop visibility via HideDesktopIcons)
   (`drag_out` = OLE drag via SHDoDragDrop with our IDropSource: a drop on the desktop can be cancelled
@@ -190,27 +206,32 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   type-ahead and the wheel; every installed font drawn in its own face, recommended ones first; list state `domain/pick.rs`); the toolbar wraps into rows) lives in the
   `Geo.head` strip while editing (`modes::head`); `input.rs` mouse (drag selects, double click selects a word), `keys.rs` keys and
   clipboard text (`shell::clip::text`); Escape, Ctrl+Enter, focus loss, tab switch save (`finish`), plus a 2 s idle autosave (`SAVE` timer);
-  a rolled note fence stays open while editing; drops and paste of files on a note tab are ignored; E2E `note_e2e`), `anim.rs` unroll + chameleon fade, `peek.rs` hover, `menu.rs`, `actions.rs`, `edit.rs` rename (fence title and icon names in the popup edit box; `names::renamed`, `names::reserved`
+  a rolled note fence stays open while editing; drops and paste of files on a note tab are ignored; E2E `note_e2e`), `anim.rs` unroll + chameleon fade, `peek.rs` hover, `menu.rs` (the fence menu by intent: rename, filter, View/Sort by/Sorting rules, Add ▸ (tabs, empty space, separator, system icons), open folder, Customize…, Roll, Lock position/icons, Layout ▸ (vertical title, group, virtual desktops), duplicate, delete, new fence, settings; a fence's look only goes through Customize…; shown by `layered::menu::track`), `actions.rs`, `edit.rs` rename (fence title and icon names in the popup edit box; `names::renamed`, `names::reserved`
   refuses Windows device names, `Config::repin` makes a pin follow a renamed icon), `ghost.rs` the drag-out image,
   `drop.rs` (from outside / onto a tab header / reorder inside a tab), `target.rs` (IDropTarget; an item under the cursor
   that accepts drops gets it through its own shell IDropTarget; drags of items already in fences only go into folders), `select.rs` (click,
-  Ctrl+click, rubber band, drag out), `arrange.rs` (per-tab sort and rules submenus), `browse.rs` (folders and folder shortcuts (`.lnk` to a folder without arguments, `shell::folder_target`) opened inside
+  Ctrl+click, rubber band, drag out; the selection is cleared when an item opens and when the focus goes to another app or fence (`select::left`,
+  `browse::away`); gaps drag with `View.gap_drag`), `short.rs` (the short item menu when `Config.short.on` (Shift+right-click and system icons keep
+  the Windows one): our own entries, pinned commands run by building the shell menu and `Native::find`, **More options…** = `native::show(.., more)`,
+  which tracks without `TPM_RIGHTBUTTON` so `host.rs` gets `WM_MENURBUTTONUP` and `native::pin` offers "Pin to the short menu" (`menu::command_at`)),
+  `native.rs` (the Windows item menu + Change icon, Restore icon, Insert ▸ before its last entry), `icon.rs` (Change icon… = `shell::pick_icon`),
+  `gaps.rs` (Insert ▸ Empty space / Separator, removal, gap menu), `arrange.rs` (per-tab sort and rules submenus), `browse.rs` (folders and folder shortcuts (`.lnk` to a folder without arguments, `shell::folder_target`) opened inside
   the fence: `View.browse` stack, `browse::tab` swaps the active tab for a portal-like view used by loader/drop/paste, back via
   a click on the left third of the bar ("← folder" is always left-aligned there) or Backspace; an open rolled fence never shrinks (`View.floor`, so a smaller folder never leaves the mouse outside), goes `home` once
   it has rolled up, and with `look.home` focus moving to another app or another fence does too (`browse::left`; our menus and popups never do); hovering the bar switches tabs only when the mouse enters another tab's part of it (`View.bar_tab`) at once (a 150 ms pause to
   avoid switching when leaving across the bar was tried and removed at the user's request), and never while browsing (the tabs are hidden); a double click on the back arrow goes back instead of rolling the fence (`View.backed`);
   leaving the tab (click, Ctrl+Tab, add, remove) drops the folder without caching its items as the tab's own; the fence menu's "Open folders ▸ In the fence / In File Explorer" sets `look.browse`, a folder's own
   right-click menu starts with "Open in the fence"), `moveto.rs` ("Move to" submenu of an item's menu), `group.rs` (group submenu; mates follow
-  WM_MOVING via `grab`/`follow`/`release` and are left out of snapping), `desks.rs` ("Show on" virtual desktop submenu), `titlebar.rs` (title bar submenu),
+  WM_MOVING via `grab`/`follow`/`release` and are left out of snapping), `desks.rs` ("Show on" virtual desktop submenu),
   `press.rs` (item clicks: `released` opens or arms the `RENAME` timer (double-click time, cancelled by a double click, another
   press, a key, an open, the mouse leaving or focus loss; `View.fresh` (set by WM_SETFOCUS, taken by the next press) tells a click that just focused the
   fence; the rename spot is the drawn name only (`cell::name_rect`); `fire` needs the fence open and the name inside the rows); `locked`: `Fence.lock_items` "Lock icons" freezes the icons
   already there: no drag out or reorder, no Delete/Ctrl+X/rename (`edit::item` refuses), no Move to, Delete/Cut/Rename removed from the shell
   menu (`Native::drop_verbs`), age rules skip it (`Config::due`); drops, paste and rules still add files; E2E `click_e2e`),
-  `filter.rs` (live filter: Ctrl+F, the fence menu or, on portals and while filtering, the magnifier at the end of the active tab (`header::loupe_end`; the whole bar while filtering); typing narrows
+  `filter.rs` (live filter: Ctrl+F, typing a letter when `Config.type_filter` is on (Settings → Behavior → Opening → Search as you type), the fence menu or, on portals and while filtering, the magnifier at the end of the active tab (`header::loupe_end`; the whole bar while filtering); typing narrows
   `View.items` through `search::keep` (accent-folding, order kept); the bar then shows `field.rs`, a search field (faint rounded fill, magnifier, grayed hint, ✕, caret blinking at `GetCaretBlinkTime` through the `CARET` timer while focused) while `View.filter.all` keeps the full list that the loader and
   tab switches go through (`filter::show`/`clear`); Backspace/Escape edit or close it, Enter opens the first match, focus loss closes an empty one;
-  E2E `filter_e2e`), `wallpaper.rs` (fence color from the wallpaper behind it: `PaintDesktop` into a DIB over the fence's stored size (`spot`: `f.w` x `f.h`, so every tab gets the same color), cached per rect in `View.wall`, reset on
+  E2E `filter_e2e`), `wallpaper.rs` (fence color from the wallpaper behind it: `PaintDesktop` into a DIB over the fence's stored size (`spot` = `layout::rest`: `f.w` x `f.h` without a bar shown outside, so every tab and a revealed bar get the same color), cached per rect in `View.wall`, reset on
   WM_SETTINGCHANGE/SPI_SETDESKWALLPAPER; also the glass capture `frost`), `nav.rs` (arrow/Home/End/Page keys through `grid::step`, Ctrl+Tab), `system.rs` (system icons placement:
   menu, drag, drop), `window.rs` (create, z-order: `raise` for peek), `owner.rs` (owner = desktop host; a fence created before Progman exists starts the tray `ADOPT` timer, `adopt` re-owns strays), `host.rs` (hidden topmost window that owns
   every fence popup menu, so submenus stay above topmost windows; it forwards owner-draw menu messages to `native`), `snap.rs` (move/size snapping, Alt = free) + `guides.rs` (alignment lines: thin popups owned by the
@@ -225,17 +246,19 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `hotkeys.rs` (RegisterHotKey on the tray, capture from the settings rows), `desks.rs` (virtual desktops, only while a fence
   is bound to a desktop: `shell::vwatch` waits on RegNotifyChangeKeyValue in a thread and posts `WM_DESKS`; 400 ms polling is
   the fallback if the watch cannot start; shows/hides fences; `show_all` and peek respect it). The double-click hook runs on its own thread
-  (a blocked UI thread would make Windows drop a low-level hook). Startup re-shows the desktop icon list only if a previous run died after hiding it (`icons.hidden` marker in the data folder). Typing in a fence while peeking opens `src/search/`
+  (a blocked UI thread would make Windows drop a low-level hook). On exit: `keep::drain` waits for a running keep-mode migration (max 30 s) and applies it, `keep::shutdown` puts a stack back; `reopen` commits open rename boxes (`fence::commit_edits`). Startup re-shows the desktop icon list only if a previous run died after hiding it (`icons.hidden` marker in the data folder). Typing in a fence while peeking opens `src/search/`
   (`hits.rs` collects items from every view and tab cache, `paint.rs`, topmost layered window, closes on deactivate).
 - Elevated runs: `win::allow` lets Explorer's messages through UIPI (`WM_ASK` from the desktop verbs, `WM_TRAY`, `TaskbarCreated`, the
   hook DLL's `keep::reply`); it does nothing unless `win::elevated()` (token elevation, cached).
 - `src/prompt.rs`: one-line text prompt (`ask(initial, done)`; `ask_any` accepts an empty text), owned by the tray window (EN_KILLFOCUS commits
   in `tray/mod.rs`), used to rename layouts, for name-rule patterns (`settings/rules.rs`) and a portal tab's `Tab.filter` (`fence/tabs.rs`).
-- `src/settings/` settings window (custom drawn, sidebar of `pages::PAGES` (9 pages); each row can carry a `desc` explanation
-  (2 lines max: row heights are fixed) and a `reset` link drawn on its own line, `layout::on_reset` hit test): `rows.rs` `Row`/`Act`/`Ctl`
-  + row builders, `pages.rs` content per page (`build(a, page)`, window height = tallest page), `rules.rs` name/age rule editing
-  (prompt + menus), `layout.rs` pure row geometry, `paint.rs`, `act.rs`, `mod.rs` window. The Appearance page starts with Theme
-  (Default / Glass, `Act::Glass`) then Mode (`T::Theme`, Dark/Light/Auto); the fence menu Appearance ▸ Theme sets `Field::Glass` per fence.
+- `src/settings/` settings window (custom drawn, a value opens `dropdown/` (a drawn list under its chip: `choose(owner, anchor, items)` with its own modal loop, keys, wheel, scrolling past 10 entries; `Panel.anchors`/`clicked` give the chip of the clicked row; debug `<data>/dropdown.items` and `settings.pages` for the E2E helpers `support::settings::choose`/`page`/`set`), sidebar of `nav::PAGES` (`nav.rs`, 11 pages: General, Appearance ▸ Fences/Icons/Title bar, Behavior ▸ Fences/Opening/Context menu/Desktop/Sorting rules, Keyboard shortcuts, Privacy; `GROUPS` are fixed section titles (uppercase, dimmed, not clickable) above their pages, `entries` lists every page, `breaks` draws a line above each section; the window is landscape (`WIDTH` 910 x at most `HEIGHT` 600, then it scrolls by wheel or keys (`layout::key_step`); `layout::width` narrows it on small screens and `layout::item` shrinks the sidebar entries so every page stays reachable), `Panel.page` indexes `PAGES`, `current` clamps it to `allowed` (a list: a fence holding only notes (`Fence::holds_items`) gets no Icons/Opening page, no Lock icons row, and its fence menu no icon entries)); a page starts with a big `Ctl::Title`, notes are slim banners outside the cards, `header` rows name small groups of 2-4 settings (an empty header is a small gap; `pages::tidy` drops headers left empty in Customize…), every row is as tall as its text (`rows::fitted` measures descriptions and notes into `Row.text_h`), and a row's `reset` is an accent link on its own line under the description ("↺ Reset to default", or "Use the setting of all fences" for `Act::Unset`: `Row.link`/`link_w` measured in `fitted`, `layout::link`/`on_reset`, underlined while hovered: `Panel.link_hot`). Debug builds write each painted row (y, height, actionable, label) to `<data>/settings.rows`: `examples/support/settings.rs` finds rows by label (`row`, `spot`, a trailing `*` matches a prefix), so no E2E hard-codes row positions): `rows.rs` `Row`/`Act`/`Ctl`
+  + row builders, `pages.rs` content per page (`build(a, page)`, window height = `tallest` allowed page or sidebar, capped to `HEIGHT` and the work area, then it scrolls), `rules.rs` name/age rule editing
+  (prompt + menus), `layout.rs` pure row geometry, `paint/` (`mod.rs` the soft theme: rounded cards, a 32 px tinted pastille per row glyph, values in chips, the reset link as a pill, sidebar selection as a tinted pill; `parts.rs` toggle, swatch, chip, pill, debug row map), `act.rs`, `mod.rs` window. Appearance ▸ Fences starts with Theme
+  (Default / Glass, `Act::Glass`) then Mode (`T::Theme`, Dark/Light/Auto); a fence's own theme is set in Customize….
+  One fence's own settings (issue #10): fence menu **Customize…** → `settings::customize(id)` sets `Panel.fence` (the window closes when that fence is gone: `settings::gone` on the fence's WM_DESTROY); `pages::target`/`allowed` then show only the
+  pages `OWN` (Appearance ▸ 3 + Behavior ▸ Fences/Opening) built from that fence's look (title "Customize the tabbed fence – (tab, tab)" when it has several tabs), without the `Act::global` rows, with a `reset` link (`Act::Unset(field)`, `Act::field`) on what it changed,
+  Lock position / Lock icons, and Reset; `style.rs` routes `restyle` to `Config::restyle` for that fence; `settings::open` goes back to every fence.
 - Layout E2E: `cargo build && cargo run --example layout_e2e [-- --shots <dir>] [--desktop]` (startup scaling, snapping +
   guides, grid resize, drop onto a folder; `--desktop` also checks a new file under a fence on the real Desktop). Side bars and auto
   height: `side_e2e` (left/right bars, exact rows without a scrollbar, reveal on a borderless side bar, locked fence, horizontal
@@ -248,15 +271,16 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   together, folder opened inside a fence and Backspace, every settings page). `actions_e2e` (every fence menu command,
   Ctrl+wheel, Move to, paste, Shift+Delete, search Enter, Ctrl+double-click, title-bar back arrow, reorder, drag between fences,
   rubber band, tab click), `settings_e2e` (every settings row through clicks, shortcut capture/reset, rule editing, export/import
-  with debug `RDI_PICK=<file>` replacing the file dialogs), `tray_e2e` (tray menu through `WM_TRAY`, layouts),
+  with debug `RDI_PICK=<file>` replacing the file dialogs, one fence's Customize… pages and their reset links: `fence.rs`), `tray_e2e` (tray menu through `WM_TRAY`, layouts),
   `undo_e2e` (undo of moves, Move to, fence deletion with its file, rename via Ctrl+Z, duplicate, tray Undo),
   `display_e2e` (thumbnails, title alignment/size, bar on hover, wallpaper color, filtered portal, arrow keys, Ctrl+Tab; reads the
   `RDI_DUMP` canvases, `KEEP_DUMPS=<dir>` keeps them), `rules_e2e` (name/kind/"Everything else" rules and Sort now on the real Desktop, `*.rdie2e` files only; Sort now is tested
   with a name rule only so no user file can move), `vdesk_e2e` (temporary virtual desktop, closed at the end), `uninstall_e2e`,
   `views_e2e` (Details/Tiles/Content drawn, header sort/reverse/resize/column menu, View submenu, magnifier at the end of the active tab,
-  a rolled fence keeping its size when a smaller folder opens), `browse_e2e` (folders opened in a fixed fence with tabs, a rolled fence and a side bar, and a folder shortcut (Enter, right-click): back arrow, double click, tab switches,
+  a rolled fence keeping its size when a smaller folder opens), `custom_e2e` (issue #10: bar shown above a fence without a title area and the first row
+  clickable, selection cleared, search as you type, short menu + pinned command + pinning from More options…, Change icon…, empty spaces and separators), `browse_e2e` (folders opened in a fixed fence with tabs, a rolled fence and a side bar, and a folder shortcut (Enter, right-click): back arrow, double click, tab switches,
   Ctrl+Tab, Backspace, deleted folder, roll-up; reads what is shown through Ctrl+A/Ctrl+C), `recover_e2e` (orphan fence folders come back in a "Recovered files" fence, damaged config restored from `.bak`, BOM config),
-  `soak_e2e` (`SOAK_MIN` minutes of everyday actions; GDI/USER/handles/private bytes must stay flat: `support::usage`),
+  `costs_e2e` (counts from `RDI_PERF` marks `render`/`settings`/`dialog`/`load`/`thumb`/`save`/`keep.apply`, read with `support::perf`: wheel at a bound, thumbnails reused, a window over an opened rolled fence rolls it up, Customize… redraws one fence, settings mouse leave, polls/retries of one tab, keep mode saves/reloads/idle passes; `--only ui|keep`), `audit_e2e` (regressions of the audit bugs: drag across tabs, separator undo/Escape/tab switch, rename keeps order, AltGr, Shift+F10, notice while peeking, borderless search field, note toolbar, Recycle Bin drops, Customize of a deleted fence, a crash during Hide all (debug `RDI_CRASH_MS` raises an access violation), the stack put back on exit (debug `RDI_NO_HOOK` forces the stack), cut/paste to the desktop, a custom icon following an age rule, Public items on keep-off; each check was seen failing on a build without its fix), `soak_e2e` (`SOAK_MIN` minutes of everyday actions; GDI/USER/handles/private bytes must stay flat: `support::usage`),
   `load_e2e` (41 fences, 3,800 files: time to draw, memory, idle CPU), `perf_e2e` (animation smoothness, release build), `hook_probe` (manual diagnostic of the Explorer hook DLL: loads it and prints the filter state; not part of the suites). `look_e2e` checks what is drawn through the `RDI_DUMP` canvases (`support::dump`): corners, a rolled fence's
   corners, list rows, a 40 px icon, the search field and its blinking caret, the settings window brightness per theme (`support::grab`),
   privacy masking (Hover and Never). Pixel helpers (`dump::bands`, `dump::edges`) look for sharp steps between neighbor pixels, so they work on Glass's blurred background too. `peek_e2e` also runs quick hide with `hide_desktop` off, `browse_e2e` the `home` option.
@@ -264,7 +288,7 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `RDI_DRAWN` prop (last present had visible pixels); `support::fences` only lists drawn fences, so every E2E fails on a fence
   that never paints. Installer: `../rdi-sandbox/bundle/msi.ps1` (a folder beside the repo, not in it) (Sandbox: MSI 0.9.4 -> current while running -> uninstall).
   What the Sandbox cannot test (several monitors, mixed DPI, Windows 10) is listed in `docs/manual-tests.md`.
-  Menu helpers: `examples/support/menu.rs` finds entries by text (`pick(&["Behavior", "Lock position"])`, `checked`: our
+  Menu helpers: `examples/support/menu.rs` finds entries by text in native menus and, through `menu.items`, in the drawn fence menu (`pick(&["Layout", "Group with"])`, `right_pick` right-clicks one (pinning), `checked`: our
   menus show checks as a trailing "	✓"); `clip.rs` puts files on the clipboard. E2E runs move the real mouse: any user
   input meanwhile (even a screenshot) makes them fail.
 - `installer/main.wxs` per-user MSI (installs to `%LOCALAPPDATA%\Programs`). Start with Windows is a per-user logon task, not the Run key
@@ -281,6 +305,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
 - Business rules go in `domain/` with tests; Win32 code stays thin.
 - Global state is `thread_local RefCell` accessed only via `app::with` (try_borrow). Never call Win32 APIs that
   send messages (DestroyWindow, SetWindowPos, TrackPopupMenu, MessageBox, CreateWindow) inside `with`.
+  A `borrow()` temporary lives to the end of its statement: `(c.borrow().len() < N).then(|| c.borrow_mut()..)` panics, and a panic in
+  a window procedure aborts the app (`0xC0000409`, "panic in a function that cannot unwind"; it crashed Sort now on any non-game shortcut).
 - New UI string: add a `T` variant and translate it in all 25 rows of `i18n/table.rs` (tests check completeness).
 
 ## Robustness rules
@@ -289,7 +315,7 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   `domain::backup::is_export`; an export without `machine` asks `T::ImportSamePc`. A shortcut taken by another slot says so
   (`settings::act::taken`, `Config::holder`); hotkeys another program holds are reported at startup (`hotkeys::warn`).
   Yes/no questions use `report::confirm(h, T)`. After changing `Config.look`, call `fence::restyle_all()`.
-- `store::save` writes `config.json.tmp` + `sync_all` + rename and keeps `config.json.bak`; an unreadable config (`Config::parse`:
+- `store::save` skips a write whose bytes equal the last one while the file and `.bak` are untouched (`LAST`), else writes `config.json.tmp` + `sync_all` + rename and keeps `config.json.bak`; an unreadable config (`Config::parse`:
   JSON object only, UTF-8 BOM accepted) is renamed `config.json.bad-<ts>` (`Damage::SetAside`); a file that cannot be read (locked, after 2 s of retries) or renamed is
   `Damage::Held`: the app runs on the backup but `save_to` refuses to write until restart, and both cases alert. A save failure alerts once until a save succeeds again. `sanitized` never lets two tabs share an id (= a folder).
 - Items keep a system image-list index (`Item.icon: i32`), never an HICON: icons are drawn on demand via
@@ -300,7 +326,7 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   each tab has its own change message (`WM_CHANGED + tab index`, `WM_LOADED` sits after that range). `View.loading` holds the start time of the
   running load: one older than `STUCK_MS` (30 s) no longer blocks new ones. A portal whose folder is missing sets `View.missing`: the body shows
   "Folder unavailable" and the `MISSING` timer (10 s) retries until the folder is back (`loader::retry`); a folder that cannot be watched
-  is reloaded by the `POLL` timer (30 s). A load posts one batch per part and only the last frees `View.loading`; an empty request does nothing. Messages never carry a
+  is reloaded by the `POLL` timer (30 s, only the tabs in `View.blind`: `items::poll`); the desktop folders are watched only by tabs holding pins (`View.desk_watch`, `items::reload` re-binds when that set changes); network portals (`shell::remote`) are never watched nor touched on the UI thread (an offline share would freeze it): polled, and `MISSING` retries go through the loader (`bind` once the folder is back). A load posts one batch per part and only the last frees `View.loading`; an empty request does nothing. Messages never carry a
   pointer in lParam: payloads go through `mail.rs` (process-wide mailbox, key in lParam, unknown keys ignored).
 - Present layered windows outside `app::with` (UpdateLayeredWindow re-enters the window proc).
 - Bar side: `domain/side.rs` (pure, tested) maps between window and canonical grid coordinates for the 4 bar sides
@@ -330,9 +356,14 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   its blur (`layered::Labels`, 2 bytes/px) keyed by size, body, scroll, cell/icon/scale/font and the visible names+positions
   (`paint::labels_key`); hover/selection renders reuse it (`Frame::layers_with`, test `cached_labels_paint_the_same_pixels`).
   Icons draw straight from the system image list (`IImageList::Draw`, no HICON),
-  blur works on u8 buffers, hot paths read the fence via `read(h, ..)` instead of cloning it. `Canvas::rrect` fast-paths straight rows and `blur` only processes rows with text (tests prove equality).
+  blur works on u8 buffers, hot paths read the fence via `read(h, ..)` instead of cloning it. `blur` divides by reciprocal multiply (`divider`, exact up to d = 15) and runs the vertical pass row-wise (`columns`). The fence wheel clamps to `View.max_scroll` (set by `compose`) and draws only if it moved; the settings window draws on wheel/keys only if it scrolled, on mouse leave only if something was lit, and hit tests use the rows last painted (`Panel.shown`). The install animation repaints the bar over `Dialog.base` (`dialog::paint::spin`). `Canvas::rrect` fast-paths straight rows and `blur` only processes rows with text (tests prove equality).
 
 ## Gotchas
+- `assets/app.manifest` (embedded by `build.rs`) declares Windows 10/11 (`supportedOS`). Never remove it: without it Windows tells the
+  process it runs on Windows 8, and NVIDIA's context menu extension (`nv3dappshext`, `VerifyVersionInfoW` >= 6.3 check) then reloads the
+  driver profile database on every right-click of a shortcut or exe (~200 ms; Explorer skips it). Item menus must stay as fast as Explorer's
+  (~100-160 ms warm); `shell::menu::warm` builds one shortcut menu on a thread 4 s after start so the first right-click is not cold.
+  `RDI_PERF=1` logs `menu.items`/`menu.query`/`menu.ready [names]` per item menu.
 - Debug builds use a separate single-instance mutex, so they run beside the installed app. For visual checks, run the debug exe
   with `LOCALAPPDATA` pointed at a scratch dir (never touch the user's real data) and `RDI_DUMP=<file>` to dump the canvas.
 - Background blur was tried and rejected (v0.3): DWM system backdrops go solid on inactive windows, and the
@@ -345,7 +376,8 @@ the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; 
   a top/bottom-bar one keeps `width_only`. Snapping skips the edges auto height owns. Whole rows never scroll: `grid::max_scroll`
   ignores the bottom margin (`extent::margin`). The last row counts its real content (`cell::content`: icon + measured names), plus a bottom gap equal to the
   top one (`layout::tail`); `grid::extent`/`max_scroll` use the same tail so there is no leftover scroll. Hover/selection tiles hug their item
-  (`cell::tile`, names measured only for highlighted items) so they never run past a short last row.
+  (`cell::tile`, names measured only for highlighted items) so they never run past a short last row; an empty space or separator's tile
+  covers its whole cell in Icons view (`cell::gap_tile`).
 - Switching tabs resets `View.scroll` and `View.floor`, so a rolled fence takes the new tab's height (a folder opened inside keeps the floor).
   Bottom/right-bar fences that change size are drawn and moved in one `UpdateLayeredWindow` (`paint::render_at` from `layout::apply`): no jump.
 - The active tab is saved with the next config save (at the latest on exit), not on every switch.

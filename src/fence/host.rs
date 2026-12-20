@@ -15,6 +15,10 @@ thread_local! {
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
+        WM_MENURBUTTONUP => {
+            native::pin(HWND(FENCE.get() as _), h, HMENU(lp.0 as _), wp.0 as u32);
+            LRESULT(0)
+        }
         WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR => {
             native::forward(HWND(FENCE.get() as _), m, wp, lp).unwrap_or_else(|| unsafe { DefWindowProcW(h, m, wp, lp) })
         }

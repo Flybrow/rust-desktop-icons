@@ -1,0 +1,62 @@
+use super::{SETTINGS, Ui, f};
+use crate::support::{chord, menu, poll, rect, right_click, wait, windows};
+use serde_json::Value;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+
+fn custom(c: &Value, i: usize) -> Vec<String> {
+    c["fences"][i]["custom"].as_array().map_or(vec![], |a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+}
+
+pub fn fence(u: &mut Ui) {
+    let c = u.cfg();
+    let at = |k: &str| f(&c, 1, k).as_i64().unwrap_or(0) as i32;
+    let near = |h: &windows::Win32::Foundation::HWND| (rect(*h).left - at("x")).abs() < 40 && (rect(*h).top - at("y")).abs() < 40;
+    let Some(archive) = windows(u.pid, "RustDesktopIcons.Fence").into_iter().find(near) else {
+        return u.check(false, "the Archive fence is found");
+    };
+    chord(&[VK_ESCAPE]);
+    let closed = wait(3, || windows(u.pid, "RustDesktopIcons.Settings").is_empty());
+    let r = rect(archive);
+    right_click((r.right - 20, r.bottom - 20));
+    let opened = menu::open() && menu::pick(&["Customize…"]);
+    let window = poll(3, || windows(u.pid, "RustDesktopIcons.Settings").first().copied());
+    u.check(closed && opened && window.is_some(), "Customize… opens the settings window for this fence");
+    let Some(h) = window else { return };
+    u.h = h;
+    let labels = u.cfg()["look"]["labels"].clone();
+    u.entry(2);
+    let data = u.data.clone();
+    let link = |on: bool| wait(3, || crate::support::settings::has_reset(&data, "Show names") == on);
+    let bare = link(false);
+    u.row("Show names");
+    let own = u.until(|c| f(c, 1, "labels") != labels && custom(c, 1) == ["Labels"]);
+    u.check(
+        own && u.cfg()["look"]["labels"] == labels && f(&u.cfg(), 0, "labels") == labels,
+        "a fence's own setting changes only that fence",
+    );
+    u.check(bare && link(true), "the reset link shows under a setting only once this fence changed it");
+    u.reset("Show names");
+    u.check(
+        u.until(|c| f(c, 1, "labels") == labels && custom(c, 1).is_empty()),
+        "the reset link brings the setting back to the look of all fences",
+    );
+    u.check(link(false), "the reset link goes away once the setting follows all fences again");
+    u.entry(5);
+    u.row("Lock icons");
+    let locked = u.until(|c| f(c, 1, "lock_items") == true && f(c, 0, "lock_items") != true);
+    u.row("Lock icons");
+    u.check(locked && u.until(|c| f(c, 1, "lock_items") == false), "Lock icons toggles for this fence only");
+    u.row("Lock position");
+    let moved = u.until(|c| f(c, 1, "locked") == true);
+    u.row("Lock position");
+    u.check(moved && u.until(|c| f(c, 1, "locked") == false), "Lock position toggles for this fence only");
+    chord(&SETTINGS);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    u.page(1);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let before = u.cfg()["look"]["wallpaper"].clone();
+    u.row("Color from the wallpaper");
+    let global = u.until(|c| c["look"]["wallpaper"] != before && f(c, 0, "wallpaper") != before);
+    u.row("Color from the wallpaper");
+    u.check(global && u.until(|c| c["look"]["wallpaper"] == before), "the settings shortcut goes back to the settings of every fence");
+}

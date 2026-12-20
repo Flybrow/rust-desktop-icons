@@ -92,6 +92,24 @@ fn main() {
     click((tasks.left + scale(19), tasks.top + scale(52)));
     check(saves(3, "[x] Lait\nPain"), "a click on a task's box checks it");
 
+    let sub = |path: &str| {
+        right_click(body(memo));
+        let opened = menu::open() && menu::pick(&[path]);
+        let entries = menu::entries();
+        menu::close();
+        sleep(300);
+        (opened, entries)
+    };
+    let (add_ok, add) = sub("Add");
+    let any = |e: &[String], t: &str| e.iter().any(|x| x.to_lowercase().starts_with(t));
+    check(
+        add_ok
+            && any(&add, "new tab")
+            && any(&add, "customize")
+            && any(&add, "lock position")
+            && !["system icons", "empty space", "lock icons", "filter the icons"].iter().any(|t| any(&add, t)),
+        &format!("a fence of notes offers no icon actions ({add:?})"),
+    );
     right_click(body(memo));
     let entries = if menu::open() { menu::entries() } else { vec![] };
     let has = |t: &str| entries.iter().any(|e| e.to_lowercase().starts_with(t));
@@ -103,14 +121,14 @@ fn main() {
     check(saves(1, "Courses\nPain\n**Gras**\n[ ] Lait ok"), "Edit note writes at the end of the note");
 
     right_click(body(plain));
-    check(menu::open() && menu::pick(&["Tabs", "New note tab"]), "Tabs → New note tab");
+    check(menu::open() && menu::pick(&["Add", "New note tab"]), "Add → New note tab");
     sleep(300);
     type_text("Second");
     chord(&[VK_ESCAPE]);
     check(wait(4, || note(2, 1).as_deref() == Some("Second")), "the note tab is saved next to the icons tab");
     check(!data.join("fences").join(saved(&data)["fences"][1]["tabs"][1]["id"].to_string()).exists(), "a note tab gets no folder");
     right_click(body(plain));
-    check(menu::open() && menu::pick(&["Tabs", "Delete tab"]) && answer(pid, &[VK_RETURN]), "deleting a written note asks first");
+    check(menu::open() && menu::pick(&["Delete tab"]) && answer(pid, &[VK_RETURN]), "deleting a written note asks first");
     check(wait(3, || fence_cfg(&data, 2)["tabs"].as_array().is_some_and(|t| t.len() == 1)), "the note tab is deleted");
 
     point(((w.left + w.right) / 2, (w.top + w.bottom) / 2));

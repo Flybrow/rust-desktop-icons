@@ -30,6 +30,7 @@ pub fn create(f: &Fence) -> Option<HWND> {
         if f.rolled {
             layout::resize(h, f);
         }
+        crate::win::allow(h, &(super::WM_CHANGED..super::WM_CHANGED + crate::domain::TABS as u32).collect::<Vec<_>>());
         let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         raise(h, top());
         target::register(h);

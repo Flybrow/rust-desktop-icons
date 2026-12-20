@@ -13,6 +13,7 @@ use windows::Win32::{
 pub fn run() {
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     shell::set_autostart(false);
+    crate::visibility::recover();
     let (cfg, _) = store::load();
     crate::app::desk_icons::restore_all(&cfg);
     if cfg.desk_flags.is_some() {
@@ -25,6 +26,7 @@ pub fn run() {
         }
     }
     let fences = store::root().join("fences");
+    store::drop_parts(&store::tab_dirs().unwrap_or_default());
     let errors: Vec<String> = match (store::tab_dirs(), shell::desktop()) {
         (Err(e), _) => vec![format!("{} ({e})", fences.display())],
         (Ok(dirs), _) if dirs.is_empty() => vec![],

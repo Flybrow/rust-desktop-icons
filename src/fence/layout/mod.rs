@@ -36,9 +36,18 @@ pub(super) fn borderless(h: HWND) -> bool {
     read(h, |f| f.look.borderless && !f.rolled) == Some(true)
 }
 
+pub(super) fn bare(h: HWND) -> bool {
+    borderless(h) && view(h, |v| v.filter.is_none()) == Some(true)
+}
+
+pub(super) fn outside(h: HWND) -> i32 {
+    if borderless(h) && view(h, |v| v.reveal && v.out) == Some(true) { bar(h) } else { 0 }
+}
+
 pub(super) fn geo(h: HWND, size: (i32, i32)) -> Geo {
-    let over = borderless(h);
-    let shown = !over || view(h, |v| v.reveal || v.edit.is_some()) == Some(true);
+    let over = bare(h) && outside(h) == 0;
+    let title = |v: &crate::app::View| v.edit.as_ref().is_some_and(|e| matches!(e.1, crate::app::Rename::Title(_)));
+    let shown = !over || view(h, |v| v.reveal || title(v)) == Some(true);
     Geo { side: side(h), size, bar: if shown { bar(h) } else { 0 }, gap: scale(h, GAP), head: super::modes::head(h), over }
 }
 
@@ -80,6 +89,7 @@ pub(super) fn full(h: HWND, f: &Fence) -> i32 {
 }
 
 fn shape(h: HWND, f: &Fence, extent: i32) -> (i32, i32) {
+    let extent = extent + outside(h);
     if f.vertical { (extent, length(h, f)) } else { (f.w, extent) }
 }
 
@@ -99,12 +109,22 @@ pub(super) fn sizes(h: HWND, f: &Fence) -> ((i32, i32), (i32, i32)) {
     (shape(h, f, full), shape(h, f, anim::height(bar(h), full, p, opening)))
 }
 
-pub(super) fn origin(h: HWND, f: &Fence, (w, ht): (i32, i32)) -> (i32, i32) {
+pub(super) fn origin(h: HWND, f: &Fence, size: (i32, i32)) -> (i32, i32) {
+    placed(h, f, size, outside(h))
+}
+
+pub(super) fn rest(h: HWND, f: &Fence) -> (i32, i32, i32, i32) {
+    let (x, y) = placed(h, f, (f.w, f.h), 0);
+    (x, y, f.w, f.h)
+}
+
+fn placed(h: HWND, f: &Fence, (w, ht): (i32, i32), off: i32) -> (i32, i32) {
     let t = bar(h);
     match side(h) {
-        Side::Bottom => (f.x, f.y + t - ht),
-        Side::Right => (f.x + t - w, f.y),
-        _ => (f.x, f.y),
+        Side::Bottom => (f.x, f.y + t - ht + off),
+        Side::Right => (f.x + t - w + off, f.y),
+        Side::Top => (f.x, f.y - off),
+        Side::Left => (f.x - off, f.y),
     }
 }
 
@@ -141,9 +161,10 @@ pub(super) fn resize(h: HWND, f: &Fence) {
 
 pub(super) fn apply(h: HWND) {
     let Some(f) = fence_of(h) else { return };
-    if side(h).far() && !super::anim::animating(h) {
-        let size = size(h, &f);
-        let pos = origin(h, &f, size);
+    let size = size(h, &f);
+    let pos = origin(h, &f, size);
+    let r = window_rect(h);
+    if (side(h).far() || pos != (r.left, r.top)) && !super::anim::animating(h) {
         let mut shown = false;
         self_sized(h, || shown = super::paint::render_at(h, pos, size));
         if shown {
@@ -155,7 +176,14 @@ pub(super) fn apply(h: HWND) {
 }
 
 pub(super) fn persist(h: HWND) {
-    let (r, t) = (window_rect(h), bar(h));
+    let (w, t) = (window_rect(h), bar(h));
+    let (rect, work) = ((w.left, w.top, w.right, w.bottom), crate::win::work_area(&w));
+    let glued = outside(h) > 0 && side(h).glued(rect, (work.left, work.top, work.right, work.bottom));
+    if glued {
+        view(h, |v| v.out = false);
+    }
+    let (left, top, right, bottom) = side(h).strip(rect, outside(h));
+    let r = RECT { left, top, right, bottom };
     let (x, y) = match side(h) {
         Side::Bottom => (r.left, r.bottom - t),
         Side::Right => (r.right - t, r.top),

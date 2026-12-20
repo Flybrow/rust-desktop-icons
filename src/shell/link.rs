@@ -21,16 +21,17 @@ pub fn link_info(p: &Path) -> Option<(String, Option<String>)> {
         let text = std::fs::read_to_string(p).ok()?;
         return text.lines().find_map(|l| l.strip_prefix("URL=")).map(|u| (u.to_string(), None));
     }
-    let (path, args) = shortcut(p)?;
+    let (path, args, _) = shortcut(p)?;
     Some((format!("{path} {args}"), Some(path)))
 }
 
 pub fn folder_target(p: &Path) -> Option<PathBuf> {
-    let (path, args) = shortcut(p)?;
-    Some(PathBuf::from(path)).filter(|d| args.trim().is_empty() && d.is_dir())
+    let (path, args, attrs) = shortcut(p)?;
+    let maybe_dir = attrs == 0 || attrs & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY.0 != 0;
+    Some(PathBuf::from(path)).filter(|d| args.trim().is_empty() && maybe_dir && d.is_dir())
 }
 
-fn shortcut(p: &Path) -> Option<(String, String)> {
+fn shortcut(p: &Path) -> Option<(String, String, u32)> {
     if !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
         return None;
     }
@@ -38,11 +39,11 @@ fn shortcut(p: &Path) -> Option<(String, String)> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         link.cast::<IPersistFile>().ok()?.Load(PCWSTR(wide_path(p).as_ptr()), STGM_READ).ok()?;
-        let mut path = [0u16; 1024];
-        link.GetPath(&mut path, std::ptr::null_mut(), 0).ok()?;
+        let (mut path, mut found) = ([0u16; 1024], windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW::default());
+        link.GetPath(&mut path, &mut found, 0).ok()?;
         let mut args = [0u16; 1024];
         let _ = link.GetArguments(&mut args);
-        Some((text(&path), text(&args)))
+        Some((text(&path), text(&args), found.dwFileAttributes))
     }
 }
 
@@ -63,7 +64,7 @@ pub fn link_into(target: &Path, dir: &Path) -> Result<PathBuf> {
         return Ok(dst);
     }
     let name = format!("{}.lnk", target.file_name().unwrap_or_default().to_string_lossy());
-    if let Some(dst) = existing(dir, name.as_ref(), |p| shortcut(p).is_some_and(|(t, _)| super::same_path(Path::new(&t), target))) {
+    if let Some(dst) = existing(dir, name.as_ref(), |p| shortcut(p).is_some_and(|(t, _, _)| super::same_path(Path::new(&t), target))) {
         return Ok(dst);
     }
     let tmp = store::unique(dir, format!("{name}{}", store::PART).as_ref());

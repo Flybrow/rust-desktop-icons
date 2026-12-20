@@ -21,11 +21,17 @@ fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
     let (mut frame, mut icons) = (Frame::new(w, ht)?, Dib::new(w, ht)?);
     with(|a| {
         let font = label_font(a, h);
+        let inside = a.view(h)?.inside;
+        let mask = a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), crate::visibility::peeking());
         let v = a.view(h)?;
         let item = v.items.get_mut(index)?;
-        frame.text_w(font, &mut item.name, &mut cell::label_at((0, 0), shape, icon, s), shape.flags());
+        if !mask.names {
+            frame.text_w(font, &mut item.name, &mut cell::label_at((0, 0), shape, icon, s), shape.flags());
+        }
         frame.target(&icons);
-        shell::draw_icon(frame.dc(), item.icon, cell::icon_at((0, 0), shape, icon, s), icon);
+        if !mask.icons {
+            shell::draw_icon(frame.dc(), item.icon, cell::icon_at((0, 0), shape, icon, s), icon);
+        }
         frame.target(&frame.mask);
         Some(())
     })

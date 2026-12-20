@@ -32,7 +32,7 @@ struct Done {
     rebuild: bool,
     pinned: Vec<(u64, u64, Vec<Pin>)>,
     back: Vec<PathBuf>,
-    public: Vec<(PathBuf, PathBuf)>,
+    moved: Vec<(PathBuf, PathBuf)>,
     errors: Vec<String>,
 }
 
@@ -44,7 +44,8 @@ fn run(job: Job, rebuild: bool) -> Done {
                 Ok(true) => {
                     let (moved, errors) = store::evacuate(&dir, &job.desk);
                     d.errors.extend(errors);
-                    d.pinned.push((fence, tab, moved.into_iter().map(pin_of).collect()));
+                    d.pinned.push((fence, tab, moved.iter().map(|(_, p)| pin_of(p.clone())).collect()));
+                    d.moved.extend(moved);
                 }
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => d.errors.push(format!("{} ({e})", dir.display())),
                 _ => {}
@@ -52,10 +53,16 @@ fn run(job: Job, rebuild: bool) -> Done {
             continue;
         }
         for p in pins {
+            if shell::on_desktop(&p.path) == Some(1) {
+                d.back.push(p.path);
+                continue;
+            }
             match store::move_into(&p.path, &dir) {
-                Ok(_) => d.back.push(p.path),
+                Ok(n) => {
+                    d.moved.push((p.path.clone(), n));
+                    d.back.push(p.path)
+                }
                 Err(_) if !p.path.exists() => d.back.push(p.path),
-                Err(_) if shell::on_desktop(&p.path) == Some(1) => d.public.push((p.path, dir.clone())),
                 Err(e) => d.errors.push(format!("{} ({e})", store::name(&p.path))),
             }
         }
@@ -96,24 +103,29 @@ pub fn sync(rebuild_after: bool) {
     });
 }
 
+pub fn drain() {
+    use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW};
+    let (Some(t), until) = (tray::hwnd(), crate::win::now_ms() + 30_000.) else { return };
+    while BUSY.load(Ordering::Acquire) && crate::win::now_ms() < until {
+        let mut m = MSG::default();
+        if unsafe { PeekMessageW(&mut m, Some(t), WM_KEEP, WM_KEEP, PM_REMOVE) }.as_bool() {
+            return finish(m.lParam);
+        }
+        thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 pub fn finish(lp: LPARAM) {
     let Some(d) = crate::mail::take::<Done>(lp) else { return };
     BUSY.store(false, Ordering::Release);
-    let (mut back, mut errors) = (d.back, d.errors);
-    for (p, dir) in d.public {
-        let dst = store::unique(&dir, p.file_name().unwrap_or_default());
-        if tray::hwnd().is_some_and(|t| shell::transfer_to(t, std::slice::from_ref(&p), std::slice::from_ref(&dst), true)) {
-            back.push(p);
-        } else {
-            errors.push(store::name(&p));
-        }
-    }
+    let (back, errors, moved) = (d.back, d.errors, d.moved);
     d.pinned.iter().flat_map(|(_, _, pins)| pins).for_each(|p| rules::ignore(p.path.clone()));
     change(|c| {
         for (f, t, pins) in d.pinned {
             c.pin(f, t, pins);
         }
         c.unpin(&back);
+        moved.iter().for_each(|(from, to)| _ = c.reface(from, to));
     });
     crate::undo::forget();
     report::failures(T::ErrMove, &errors);

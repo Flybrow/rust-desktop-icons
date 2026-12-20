@@ -140,9 +140,9 @@ fn main() {
     type_text("zzz");
     sleep(300);
     let hidden = shown(other).is_empty();
-    let added = tabs(&["Tabs", "New tab"]);
+    let added = tabs(&["Add", "New tab"]);
     sleep(600);
-    let removed = tabs(&["Tabs", "Delete tab"]) && support::answer(pid, &[windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN]);
+    let removed = tabs(&["Delete tab"]) && support::answer(pid, &[windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN]);
     sleep(800);
     check(hidden && added && removed && shown(other) == names(&["other.txt"]), "adding then deleting a tab leaves no filter behind");
 

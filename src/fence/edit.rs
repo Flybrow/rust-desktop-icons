@@ -75,7 +75,7 @@ pub(super) fn label(h: HWND, path: &PathBuf) -> Option<(RECT, String)> {
 }
 
 pub(super) fn item(h: HWND, path: &PathBuf) {
-    if crate::domain::system::Sys::of(path).is_some() || super::press::locked(h) {
+    if crate::domain::system::Sys::of(path).is_some() || super::press::locked(h) || super::loader::gap(path) {
         return;
     }
     let s = |v| scale(h, v);
@@ -121,7 +121,17 @@ fn commit_edit(h: HWND, commit: bool) {
                 match result {
                     Ok(()) => {
                         crate::undo::moved(&path, &dest);
-                        if crate::app::edit(|a| a.cfg.repin(&path, &dest)) == Some(true) {
+                        if crate::app::edit(|a| {
+                            a.cfg.reface(&path, &dest);
+                            if let Some(t) = a.fence_of(h).map(|f| f.active_mut())
+                                && (path.parent() == Some(store::tab_dir(t).as_path())
+                                    || t.pin_keys().contains(&crate::domain::pins::key(&path)))
+                            {
+                                crate::domain::order::rename(&mut t.order, &file, &name);
+                            }
+                            a.cfg.repin(&path, &dest)
+                        }) == Some(true)
+                        {
                             crate::keep::soon();
                         }
                         reload(h)

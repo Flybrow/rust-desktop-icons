@@ -75,6 +75,9 @@ fn main() {
         right_click((r.right - 30, r.bottom - 30));
         menu::open() && menu::pick(path)
     };
+    let customize = |h: HWND, place: (&str, &str), choice: Option<&str>| {
+        fence_menu(h, &["Customize"]) && support::settings::set(pid, &data, place, choice)
+    };
     let away = || point((w.right - 20, w.bottom - 20));
     check(wait(10, || fences(pid).len() == 5), "five fences shown");
     thread::sleep(Duration::from_millis(1500));
@@ -86,7 +89,7 @@ fn main() {
     let icon_box = (s(30), s(44), s(80), s(94));
     let with_thumb = region(&shots, 1, icon_box);
     keep(&shots, 1, "thumb_on");
-    fence_menu(hwnd(1), &["Appearance", "Show thumbnails"]);
+    customize(hwnd(1), ("Icons", "Show thumbnails"), None);
     away();
     let off = until(&|_| fence_cfg(&data, 1)["thumbs"] == false);
     let changed = wait(4, || region(&shots, 1, icon_box) != with_thumb);
@@ -94,7 +97,7 @@ fn main() {
     check(pic.is_some() && off && changed, "a picture shows a thumbnail that turning thumbnails off replaces by its icon");
 
     let before = region(&shots, 2, bar);
-    fence_menu(hwnd(2), &["Appearance", "Title bar", "Title alignment", "Left"]);
+    customize(hwnd(2), ("Title bar", "Title alignment"), Some("Left"));
     away();
     thread::sleep(Duration::from_millis(700));
     keep(&shots, 2, "title_left");
@@ -103,7 +106,7 @@ fn main() {
         "Title alignment moves the title",
     );
     let before = region(&shots, 2, bar);
-    fence_menu(hwnd(2), &["Appearance", "Title bar", "Title size", "Large"]);
+    customize(hwnd(2), ("Title bar", "Title size"), Some("Large"));
     away();
     thread::sleep(Duration::from_millis(700));
     keep(&shots, 2, "title_left_large");
@@ -111,7 +114,7 @@ fn main() {
         until(&|_| fence_cfg(&data, 2)["title_size"] == "Large") && wait(3, || region(&shots, 2, bar) != before),
         "Title size changes the title",
     );
-    fence_menu(hwnd(2), &["Appearance", "Title bar", "Show the bar on hover only"]);
+    customize(hwnd(2), ("Title bar", "Show the bar on hover only"), None);
     away();
     let hidden = wait(4, || region(&shots, 2, bar).iter().all(|p| p >> 24 == 0));
     keep(&shots, 2, "bar_hidden");
@@ -122,7 +125,7 @@ fn main() {
     check(until(&|_| fence_cfg(&data, 2)["bar_hover"] == true) && hidden && shown, "a bar shown on hover only hides when the mouse leaves");
     away();
     let before = region(&shots, 1, icon_box);
-    fence_menu(hwnd(1), &["Appearance", "Title bar", "No title area"]);
+    customize(hwnd(1), ("Title bar", "No title area"), None);
     away();
     let moved = until(&|_| fence_cfg(&data, 1)["borderless"] == true) && wait(4, || region(&shots, 1, icon_box) != before);
     keep(&shots, 1, "borderless");
@@ -136,13 +139,13 @@ fn main() {
     keep(&shots, 1, "borderless_revealed");
     point(((r.left + r.right) / 2, r.bottom - s(30)));
     let gone = wait(4, || region(&shots, 1, bar) == rest);
-    check(revealed && gone, "touching the top edge shows the bar over the icons, leaving it hides it");
+    check(revealed && gone, "resting on the top edge shows the bar above the fence, leaving it hides it");
     away();
 
     let body = (s(150), s(120), s(290), s(200));
     let before = region(&shots, 3, body);
     keep(&shots, 3, "wall_before");
-    fence_menu(hwnd(3), &["Appearance", "Color from the wallpaper"]);
+    customize(hwnd(3), ("Fences", "Color from the wallpaper"), None);
     away();
     thread::sleep(Duration::from_millis(700));
     keep(&shots, 3, "wall_after");
@@ -151,7 +154,7 @@ fn main() {
         "Color from the wallpaper recolors the fence",
     );
 
-    fence_menu(hwnd(4), &["Tabs", "Filter files"]);
+    fence_menu(hwnd(4), &["Filter files"]);
     thread::sleep(Duration::from_millis(400));
     chord(&[VK_CONTROL, VK_A]);
     type_text("*.pdf");
@@ -172,13 +175,17 @@ fn main() {
         println!("      filter saved {saved_filter} ({}), portal {left:?}, pics {pics:?}", fence_cfg(&data, 4)["tabs"][0]["filter"]);
     }
     check(saved_filter && moved && portal.join("b.txt").exists(), "a filtered portal only shows matching files (and its folders)");
-    fence_menu(hwnd(4), &["Tabs", "Filter files"]);
+    fence_menu(hwnd(4), &["Filter files"]);
     thread::sleep(Duration::from_millis(400));
     chord(&[VK_CONTROL, VK_A]);
     chord(&[VK_BACK]);
     chord(&[VK_RETURN]);
     check(until(&|_| fence_cfg(&data, 4)["tabs"][0]["filter"].is_null()), "an emptied filter shows every file again");
 
+    away();
+    let keys = rect(hwnd(5));
+    click((keys.left + s(60), keys.top + s(17)));
+    thread::sleep(Duration::from_millis(500));
     click(item(hwnd(5), 0));
     chord(&[VK_RIGHT]);
     chord(&[VK_F2]);

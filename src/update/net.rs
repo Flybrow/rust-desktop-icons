@@ -1,7 +1,9 @@
 use super::{Res, release::trusted};
 use std::{io::Read, time::Duration};
 
-pub fn stream(url: &str, limit: u64, mut progress: impl FnMut(u64, u64)) -> Res<Vec<u8>> {
+pub const CANCELLED: &str = "cancelled";
+
+pub fn stream(url: &str, limit: u64, mut progress: impl FnMut(u64, u64) -> bool) -> Res<Vec<u8>> {
     if !trusted(url) {
         return Err("untrusted url".into());
     }
@@ -28,12 +30,14 @@ pub fn stream(url: &str, limit: u64, mut progress: impl FnMut(u64, u64)) -> Res<
             return Ok(out);
         }
         out.extend_from_slice(&buf[..n]);
-        progress(out.len() as u64, total);
+        if !progress(out.len() as u64, total) {
+            return Err(CANCELLED.into());
+        }
     }
 }
 
 pub fn get(url: &str, limit: u64) -> Res<Vec<u8>> {
-    stream(url, limit, |_, _| {})
+    stream(url, limit, |_, _| true)
 }
 
 #[cfg(test)]

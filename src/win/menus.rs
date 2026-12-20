@@ -13,13 +13,70 @@ pub fn item(m: HMENU, id: usize, text: &str, checked: bool) {
     unsafe { AppendMenuW(m, MF_STRING, id, PCWSTR(wide(&label).as_ptr())).ok() };
 }
 
-pub fn icon(m: HMENU, item: u32, by_position: bool, bmp: HBITMAP) {
-    let info = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_BITMAP, hbmpItem: bmp, ..Default::default() };
+pub fn icon(m: HMENU, item: u32, by_position: bool, (bmp, glyph): (HBITMAP, char)) {
+    let info = MENUITEMINFOW {
+        cbSize: size_of::<MENUITEMINFOW>() as u32,
+        fMask: MIIM_BITMAP | MIIM_DATA,
+        hbmpItem: bmp,
+        dwItemData: glyph as usize,
+        ..Default::default()
+    };
     unsafe { SetMenuItemInfoW(m, item, by_position, &info).ok() };
 }
 
 pub fn submenu(m: HMENU, text: &str, child: HMENU) {
     unsafe { AppendMenuW(m, MF_POPUP, child.0 as usize, PCWSTR(wide(&literal(text)).as_ptr())).ok() };
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub id: usize,
+    pub text: String,
+    pub glyph: Option<char>,
+    pub check: bool,
+    pub sub: Option<HMENU>,
+    pub sep: bool,
+    pub off: bool,
+}
+
+pub fn shown(raw: &str) -> (String, bool) {
+    let (text, rest) = raw.split_once('\t').unwrap_or((raw, ""));
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '&' if chars.peek() == Some(&'&') => out.push(chars.next().unwrap_or('&')),
+            '&' => {}
+            c => out.push(c),
+        }
+    }
+    (out, rest.contains('\u{2713}'))
+}
+
+pub fn entries(m: HMENU) -> Vec<Entry> {
+    (0..unsafe { GetMenuItemCount(Some(m)) }.max(0) as u32)
+        .map(|i| {
+            let mut buf = [0u16; 512];
+            let mut info = MENUITEMINFOW {
+                cbSize: size_of::<MENUITEMINFOW>() as u32,
+                fMask: MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING | MIIM_DATA,
+                dwTypeData: PWSTR(buf.as_mut_ptr()),
+                cch: buf.len() as u32 - 1,
+                ..Default::default()
+            };
+            let _ = unsafe { GetMenuItemInfoW(m, i, true, &mut info) };
+            let (text, ticked) = shown(&String::from_utf16_lossy(&buf[..(info.cch as usize).min(buf.len())]));
+            Entry {
+                id: info.wID as usize,
+                text,
+                glyph: char::from_u32(info.dwItemData as u32).filter(|c| *c > ' '),
+                check: ticked || info.fState.contains(MFS_CHECKED),
+                sub: (!info.hSubMenu.is_invalid()).then_some(info.hSubMenu),
+                sep: info.fType.contains(MFT_SEPARATOR),
+                off: info.fState.contains(MFS_DISABLED),
+            }
+        })
+        .collect()
 }
 
 pub fn separator(m: HMENU) {
@@ -35,5 +92,18 @@ pub fn popup(h: HWND, m: HMENU, rtl: bool) -> usize {
         let _ = DestroyMenu(m);
         let _ = PostMessageW(Some(h), WM_NULL, WPARAM(0), LPARAM(0));
         r.0 as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_menu_label_loses_its_accelerator_and_shows_its_check() {
+        assert_eq!(shown("&Rename"), ("Rename".into(), false));
+        assert_eq!(shown("Tom && Jerry\t\u{2713}"), ("Tom & Jerry".into(), true));
+        assert_eq!(shown(&format!("{}\t\u{2713}", literal("A&B"))), ("A&B".into(), true), "what item() writes reads back");
+        assert_eq!(shown("Plain"), ("Plain".into(), false));
     }
 }

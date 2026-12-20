@@ -94,7 +94,7 @@ fn main() {
     let config = |theme: &str, privacy: Value| {
         json!({"lang": "en", "auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"), "peek_key": null, "search_key": null,
             "theme": theme, "privacy": privacy, "fences": [
-                fence(SQUARE, json!({"corner": "Square", "custom": ["Corner"]})),
+                fence(SQUARE, json!({"corner": "Square", "corners": ["Square", "Larger", "Square", "Larger"], "custom": ["Corner"]})),
                 fence(ROUND, json!({"corner": "Large", "custom": ["Corner"]})),
                 fence(ROLLED, json!({"corner": "Large", "rolled": true, "custom": ["Corner"]})),
                 fence(LIST, json!({"list": true, "custom": ["List"]})),
@@ -134,6 +134,11 @@ fn main() {
 
     let sq = read(SQUARE);
     check(alpha(&sq, 0, 0) > 0, "Square corners: the corner pixel is drawn");
+    let (sw, sh) = (sq.0, sq.1);
+    check(
+        alpha(&sq, sw - 1, sh - 1) > 0 && alpha(&sq, sw - 1, 0) == 0 && alpha(&sq, 0, sh - 1) == 0,
+        "each corner keeps its own radius: top right and bottom left cut, top left and bottom right square",
+    );
     let rd = read(ROUND);
     check(alpha(&rd, 0, 0) == 0 && alpha(&rd, rd.0 / 2, rd.1 / 2) > 0, "Large corners: the corner is cut");
     let rolled = read(ROLLED);

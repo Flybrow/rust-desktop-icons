@@ -1,6 +1,8 @@
 mod files;
 
 use crate::domain::{Config, Tab};
+#[cfg(test)]
+use files::copying;
 pub use files::{
     PART, busy, candidates, copy_new, evacuate, locked, move_into, move_named, put_new, rename_new, synced, unique, unique_by,
 };
@@ -22,6 +24,12 @@ pub enum Damage {
 
 static HELD: Mutex<Option<PathBuf>> = Mutex::new(None);
 static GOOD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+type Stamp = Option<(u64, SystemTime)>;
+static LAST: Mutex<Vec<(PathBuf, u64, Stamp)>> = Mutex::new(Vec::new());
+
+fn stamp(p: &Path) -> Stamp {
+    fs::metadata(p).ok().and_then(|m| Some((m.len(), m.modified().ok()?)))
+}
 
 pub fn root() -> PathBuf {
     env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from).join("RustDesktopIcons")
@@ -105,12 +113,27 @@ fn save_to(dir: &Path, c: &Config) -> io::Result<()> {
     }
     fs::create_dir_all(dir)?;
     let (tmp, main) = (dir.join("config.json.tmp"), dir.join("config.json"));
-    synced(&tmp, &serde_json::to_vec_pretty(c)?)?;
+    let bytes = serde_json::to_vec_pretty(c)?;
+    let hash = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        bytes.hash(&mut h);
+        h.finish()
+    };
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let same = last.iter().any(|(p, h, s)| *p == main && *h == hash && s.is_some() && *s == stamp(&main));
+    if same && dir.join("config.json.bak").exists() {
+        return Ok(());
+    }
+    synced(&tmp, &bytes)?;
+    crate::perf::mark("save", 0, bytes.len() as f64);
     if good(&main, None) {
         fs::copy(&main, dir.join("config.json.bak"))?;
     }
     fs::rename(tmp, &main)?;
     good(&main, Some(true));
+    last.retain(|(p, _, _)| *p != main);
+    last.push((main.clone(), hash, stamp(&main)));
     Ok(())
 }
 
@@ -150,8 +173,13 @@ pub fn filled_dirs() -> Vec<u64> {
 
 pub fn drop_parts(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let parts = dirs.iter().flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path());
-    let parts: Vec<PathBuf> = parts.filter(|p| name(p).ends_with(PART)).collect();
+    let parts: Vec<PathBuf> = parts.filter(|p| part(&name(p))).collect();
     parts.into_iter().filter(|p| if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }.is_ok()).collect()
+}
+
+fn part(name: &str) -> bool {
+    let stem = |s: &str| s.strip_suffix(')').and_then(|s| s.rsplit_once(".rdi (")).is_some_and(|(_, n)| n.parse::<u32>().is_ok());
+    name.ends_with(PART) || name.strip_suffix(".part").is_some_and(stem)
 }
 
 pub fn name(p: &Path) -> String {
@@ -160,6 +188,7 @@ pub fn name(p: &Path) -> String {
 
 fn ours(name: &str) -> bool {
     name.starts_with("config.json")
+        || name == "icons.hidden"
         || name.ends_with(".log")
         || name.ends_with(".log.old")
         || name.starts_with("rdi_hook-")

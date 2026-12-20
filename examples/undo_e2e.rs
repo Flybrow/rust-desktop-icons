@@ -45,6 +45,9 @@ fn main() {
         right_click((r.right - 30, r.bottom - 30));
         menu::open() && menu::pick(path)
     };
+    let customize = |h: HWND, place: (&str, &str), choice: Option<&str>| {
+        fence_menu(h, &["Customize"]) && support::settings::set(pid, &data, place, choice)
+    };
     check(wait(10, || fences(pid).len() == 3), "three fences shown");
     thread::sleep(Duration::from_millis(1000));
     let one = || hwnd(20).unwrap_or_default();
@@ -96,7 +99,7 @@ fn main() {
     check(dup && wait(4, || fences(pid).len() == 3), "Undo removes a duplicated fence");
 
     let tray = support::windows_all(pid, "RustDesktopIcons.Tray.dev");
-    fence_menu(one(), &["Appearance", "Icon size", "64 px"]);
+    customize(one(), ("Icons", "Icon size"), Some("64 px"));
     let big = until(&|_| fence_cfg(&data, 1)["icon"] == 64);
     let c = w.left + (w.right - w.left) / 2;
     support::point((c, w.top + (w.bottom - w.top) / 2));

@@ -147,7 +147,15 @@ impl State {
     }
 }
 
+pub fn same_view() -> bool {
+    let Some(view) = defview() else { return false };
+    STATE.with_borrow(|s| s.as_ref().and_then(|s| s.hook.as_ref()).is_some_and(|h| h.view == view.0 as isize))
+}
+
 pub fn push(paths: &[PathBuf]) -> Push {
+    if cfg!(debug_assertions) && std::env::var_os("RDI_NO_HOOK").is_some() {
+        return Push::Failed;
+    }
     let Some(view) = defview() else { return Push::Absent };
     let Some(mut s) = session(view) else { return Push::Failed };
     let r = s.push(view, paths.iter().map(|p| key(&p.to_string_lossy())).collect());

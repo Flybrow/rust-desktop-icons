@@ -1,0 +1,160 @@
+use super::{chord, click, poll, rect, windows};
+use std::{fs, path::Path, thread, time::Duration};
+use windows::Win32::{
+    Foundation::HWND,
+    UI::{
+        HiDpi::GetDpiForWindow,
+        Input::KeyboardAndMouse::{VK_DOWN, VK_HOME},
+    },
+};
+
+const TOP: i32 = 56;
+const SIDE: i32 = 190;
+const LINE: i32 = 60;
+
+pub struct Row {
+    y: i32,
+    h: i32,
+    act: bool,
+    link: (i32, i32),
+    label: String,
+}
+
+pub struct Map {
+    pub rows: Vec<Row>,
+}
+
+fn s(h: HWND, v: i32) -> i32 {
+    v * unsafe { GetDpiForWindow(h) } as i32 / 96
+}
+
+pub fn map(data: &Path) -> Map {
+    let text = fs::read_to_string(data.join("settings.rows")).unwrap_or_default();
+    let rows = text
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(6, '\t');
+            let mut n = || p.next()?.parse().ok();
+            let (y, h) = (n()?, n()?);
+            let act = p.next()? == "r";
+            let mut n = || p.next()?.parse().ok();
+            let link = (n()?, n()?);
+            Some(Row { y, h, act, link, label: p.next()?.to_string() })
+        })
+        .collect();
+    Map { rows }
+}
+
+fn find<'a>(m: &'a Map, label: &str) -> Option<&'a Row> {
+    let hit = |l: &str| label.strip_suffix('*').map_or(l == label, |p| l.starts_with(p));
+    m.rows.iter().find(|r| r.act && hit(&r.label))
+}
+
+pub fn spot(h: HWND, data: &Path, label: &str, scroll: i32) -> Option<(i32, i32)> {
+    let m = map(data);
+    let row = find(&m, label)?;
+    let r = rect(h);
+    Some((r.left + s(h, SIDE + 150), r.top + s(h, TOP + row.y + row.h.min(40) / 2) - scroll))
+}
+
+pub fn choose(pid: u32, data: &Path, label: &str) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
+    let open = || windows(pid, "RustDesktopIcons.Drop").first().copied();
+    if poll(6, open).is_none() {
+        return false;
+    }
+    thread::sleep(Duration::from_millis(200));
+    let text = fs::read_to_string(data.join("dropdown.items")).unwrap_or_default();
+    let mut lines = text.lines();
+    let head: Vec<i32> = lines.next().unwrap_or_default().split('\t').filter_map(|v| v.parse().ok()).collect();
+    let items: Vec<&str> = lines.collect();
+    let norm = |t: &str| t.trim_end_matches('…').trim().to_lowercase();
+    let hit = |l: &&str| label.strip_suffix('*').map_or(norm(l) == norm(label), |p| l.starts_with(p));
+    let (Some(i), &[x, y, row, pad, first]) = (items.iter().position(hit), &head[..]) else {
+        println!("      list entry {label:?} not found among {items:?}");
+        chord(&[VK_ESCAPE]);
+        return false;
+    };
+    let i = i as i32;
+    if (first..first + 10).contains(&i) {
+        click((x + 40, y + pad + (i - first) * row + row / 2));
+    } else {
+        chord(&[VK_HOME]);
+        (0..i).for_each(|_| chord(&[VK_DOWN]));
+        chord(&[VK_RETURN]);
+    }
+    poll(2, || open().is_none().then_some(())).is_some()
+}
+
+pub fn page(h: HWND, data: &Path, label: &str) -> bool {
+    let read = || fs::read_to_string(data.join("settings.pages")).ok();
+    let (name, nth) = label.split_once('#').map_or((label, 1), |(n, k)| (n, k.parse().unwrap_or(1)));
+    let found = poll(3, || {
+        read()?
+            .lines()
+            .filter_map(|l| {
+                let p: Vec<&str> = l.splitn(3, '\t').collect();
+                (p.get(2) == Some(&name)).then(|| Some((p[0].parse::<i32>().ok()?, p[1].parse::<i32>().ok()?))).flatten()
+            })
+            .nth(nth - 1)
+    });
+    let Some((y0, y1)) = found else {
+        println!("      settings page {label:?} not found");
+        return false;
+    };
+    let shown = || map(data).rows.first().is_some_and(|r| r.label == name);
+    for _ in 0..3 {
+        let r = rect(h);
+        click((r.left + s(h, 60), r.top + (y0 + y1) / 2));
+        if super::wait(2, shown) {
+            thread::sleep(Duration::from_millis(300));
+            return true;
+        }
+    }
+    println!("      settings page {label:?} did not open");
+    false
+}
+
+pub fn set(pid: u32, data: &Path, (page_label, label): (&str, &str), choice: Option<&str>) -> bool {
+    let Some(h) = poll(4, || windows(pid, "RustDesktopIcons.Settings").first().copied()) else {
+        println!("      the settings window did not open");
+        return false;
+    };
+    thread::sleep(Duration::from_millis(500));
+    let ok = page(h, data, page_label) && row(h, data, label, false) && choice.is_none_or(|c| choose(pid, data, c));
+    super::close(h);
+    super::wait(3, || windows(pid, "RustDesktopIcons.Settings").is_empty());
+    ok
+}
+
+pub fn has_reset(data: &Path, label: &str) -> bool {
+    find(&map(data), label).is_some_and(|r| r.link.0 > 0)
+}
+
+pub fn max_scroll(h: HWND, data: &Path) -> i32 {
+    let total = map(data).rows.last().map_or(0, |r| r.y + r.h);
+    let r = rect(h);
+    (s(h, TOP + 16) + s(h, total) - (r.bottom - r.top)).max(0)
+}
+
+pub fn row(h: HWND, data: &Path, label: &str, reset: bool) -> bool {
+    let found = poll(3, || find(&map(data), label).map(|r| (r.y, r.h, r.link)).filter(|l| !reset || l.2.0 > 0));
+    let Some((y, hh, (lx, ly))) = found else {
+        println!(
+            "      settings row {label:?} (reset: {reset}) not found among {:?}",
+            map(data).rows.iter().map(|r| r.label.clone()).collect::<Vec<_>>()
+        );
+        return false;
+    };
+    let r = rect(h);
+    let (view, step, at) = (r.bottom - r.top, s(h, LINE), s(h, TOP + y + if reset { ly } else { hh.min(40) / 2 }));
+    let notches = ((at + s(h, 24) - view).max(0) + step - 1) / step;
+    let scroll = (notches * step).min(max_scroll(h, data));
+    chord(&[VK_HOME]);
+    (0..notches).for_each(|_| chord(&[VK_DOWN]));
+    thread::sleep(Duration::from_millis(300));
+    let x = r.left + s(h, if reset { lx } else { SIDE + 150 });
+    click((x, r.top + at - scroll));
+    thread::sleep(Duration::from_millis(400));
+    true
+}

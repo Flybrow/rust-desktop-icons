@@ -56,7 +56,7 @@ pub fn clean() {
     }
 }
 
-pub fn download(rel: &Release, progress: impl FnMut(u64, u64)) -> Res<(PathBuf, fs::File)> {
+pub fn download(rel: &Release, progress: impl FnMut(u64, u64) -> bool) -> Res<(PathBuf, fs::File)> {
     let sum = String::from_utf8(net::get(&rel.sum, 1024)?)?;
     let msi = net::stream(&rel.msi, MAX_MSI, progress)?;
     if !release::verify(&msi, &sum) {

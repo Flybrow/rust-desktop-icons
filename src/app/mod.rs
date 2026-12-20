@@ -15,7 +15,11 @@ use crate::{
     win::*,
 };
 pub use fences::{duplicate, new_fence, new_note, new_portal, rebuild, recover, register_verb, reopen};
-use std::{cell::RefCell, collections::HashSet, path::PathBuf};
+use std::{
+    cell::RefCell,
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 pub use view::{Filter, Item, Note, Rename, View};
 use windows::{
     Win32::{
@@ -108,6 +112,12 @@ pub fn check_save() {
     }
 }
 
+pub fn refaced(from: &Path, to: &Path) {
+    if with(|a| a.cfg.face(from).is_some()) == Some(true) {
+        edit(|a| a.cfg.reface(from, to));
+    }
+}
+
 pub fn edit<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     let out = with(|a| {
         let out = f(a);
@@ -138,6 +148,13 @@ pub fn run() {
     if std::env::args().any(|a| a == shell::UNINSTALL_ARG) {
         return crate::uninstall::run();
     }
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("RDI_CRASH_MS").ok().and_then(|v| v.parse().ok()) {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            unsafe { windows::Win32::System::Diagnostics::Debug::RaiseException(0xC000_0005, 0, None) };
+        });
+    }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let has = |arg| std::env::args().any(|a| a == arg);
@@ -155,6 +172,7 @@ pub fn run() {
         }
         register(fence::CLASS, Some(fence::proc));
         settings::register_class();
+        crate::layered::menu::register_class();
         fence::register_classes();
         crate::dialog::register_class();
         crate::keep::cover::register_class();
@@ -190,6 +208,8 @@ pub fn run() {
         crate::keep::offer_cloud();
         rules::watch(tray);
         register_verb();
+        let tabs = with(|a| a.cfg.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.files()).map(store::tab_dir).collect::<Vec<_>>());
+        shell::menu::warm(shell::desktop().into_iter().chain(tabs.unwrap_or_default()).collect());
         crate::visibility::recover();
         crate::visibility::hotkeys::register();
         crate::visibility::hotkeys::warn();
@@ -208,7 +228,9 @@ pub fn run() {
                 DispatchMessageW(&msg);
             }
         }
+        crate::keep::drain();
         crate::visibility::shutdown();
+        crate::keep::shutdown();
         let _ = tray::icon(tray, NIM_DELETE);
         save_now();
         APP.with(|a| a.borrow_mut().take());

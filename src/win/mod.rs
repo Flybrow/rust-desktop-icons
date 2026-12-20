@@ -142,14 +142,22 @@ pub fn allow(h: HWND, messages: &[u32]) {
     }
 }
 
-pub fn is_desktop(h: HWND) -> bool {
-    let mut buf = [0u16; 32];
+pub fn class_of(h: HWND) -> String {
+    let mut buf = [0u16; 64];
     let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
-    matches!(String::from_utf16_lossy(&buf[..n]).as_str(), "Progman" | "WorkerW")
+    String::from_utf16_lossy(&buf[..n])
 }
 
-pub fn desktop_at((x, y): (i32, i32)) -> bool {
-    is_desktop(unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) })
+pub fn is_desktop(h: HWND) -> bool {
+    matches!(class_of(h).as_str(), "Progman" | "WorkerW")
+}
+
+pub fn root_at((x, y): (i32, i32)) -> HWND {
+    unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) }
+}
+
+pub fn desktop_at(p: (i32, i32)) -> bool {
+    is_desktop(root_at(p))
 }
 
 pub fn stamp(seconds: bool) -> String {

@@ -113,6 +113,9 @@ pub(in crate::fence) fn down(h: HWND, p: (i32, i32), shift: bool) -> bool {
     if !active(h) {
         return false;
     }
+    if crate::fence::masked(h) {
+        return true;
+    }
     let was = pick::opened(h);
     pick::close();
     match hit(h, p) {
@@ -148,11 +151,15 @@ pub(in crate::fence) fn double(h: HWND, p: (i32, i32)) -> bool {
     }
 }
 
+fn pin(v: i32, lo: i32, end: i32) -> i32 {
+    v.clamp(lo, (end - 1).max(lo))
+}
+
 pub(in crate::fence) fn track(h: HWND, p: (i32, i32)) -> bool {
     if view(h, |v| v.note.as_ref().is_some_and(|n| n.drag)) == Some(true) {
         let g = layout::geo_now(h);
         let (x0, y0, x1, y1) = g.rows();
-        let inside = (p.0.clamp(x0, x1 - 1), p.1.clamp(y0, y1 - 1));
+        let inside = (pin(p.0, x0, x1), pin(p.1, y0, y1));
         let pos = with(|a| body(a, h, g.rows()).and_then(|b| Some(b.layout.hit(b.to_content(inside, a.view(h)?.scroll))))).flatten();
         if let Some(pos) = pos {
             if p.1 < y0 || p.1 >= y1 {
@@ -190,4 +197,13 @@ pub(in crate::fence) fn cursor(h: HWND) -> bool {
         unsafe { SetCursor(LoadCursorW(None, IDC_IBEAM).ok()) };
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_note_with_no_room_for_rows_does_not_crash_while_selecting() {
+        assert_eq!((super::pin(50, 10, 100), super::pin(-5, 10, 100), super::pin(500, 10, 100)), (50, 10, 99));
+        assert_eq!(super::pin(40, 96, 80), 96, "the toolbar can be taller than the note");
+    }
 }

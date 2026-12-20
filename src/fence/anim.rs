@@ -106,7 +106,9 @@ pub(super) fn tick(h: HWND) {
     };
     let (open, size) = layout::sizes(h, &f);
     if done {
-        pacer::leave(h);
+        if !super::slide::active(h) {
+            pacer::leave(h);
+        }
         if f.rolled && view(h, |v| v.unroll == 0.) == Some(true) {
             super::browse::home(h);
         }

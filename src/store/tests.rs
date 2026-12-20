@@ -50,8 +50,11 @@ fn relocation_across_volumes() {
     let src = d.join("dir");
     fs::create_dir_all(src.join("sub")).unwrap();
     fs::write(src.join("sub").join("f.txt"), "x").unwrap();
+    std::process::Command::new("attrib").arg("+h").arg(&src).status().unwrap();
     relocate(&src, &d.join("copy")).unwrap();
     assert!(!src.exists());
+    let hidden = std::os::windows::fs::MetadataExt::file_attributes(&fs::metadata(d.join("copy")).unwrap()) & 0x2;
+    assert_eq!(hidden, 0x2, "a moved folder keeps its attributes (desktop.ini customizations need them)");
     assert_eq!(fs::read_to_string(d.join("copy").join("sub").join("f.txt")).unwrap(), "x");
     assert!(relocate(&d.join("missing"), &d.join("x")).is_err() && !d.join("x").exists());
     fs::create_dir_all(d.join("desk")).unwrap();
@@ -207,6 +210,24 @@ fn relocation_never_follows_junctions() {
 }
 
 #[test]
+fn an_unchanged_config_is_not_written_again() {
+    let d = tmp("same");
+    let c = |n| Config { roll_ms: n, ..Config::default() };
+    save_to(&d, &c(350)).unwrap();
+    save_to(&d, &c(350)).unwrap();
+    fs::write(d.join("config.json.bak"), "marker").unwrap();
+    save_to(&d, &c(350)).unwrap();
+    assert_eq!(fs::read_to_string(d.join("config.json.bak")).unwrap(), "marker", "nothing changed: no write, no backup copy");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(d.join("config.json"), "{}").unwrap();
+    save_to(&d, &c(350)).unwrap();
+    assert_eq!(parse(&d.join("config.json")).map(|c| c.roll_ms), Some(350), "a file changed behind our back is written again");
+    save_to(&d, &c(500)).unwrap();
+    assert_eq!(parse(&d.join("config.json")).map(|c| c.roll_ms), Some(500));
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_damaged_config_never_becomes_the_backup() {
     let d = tmp("bak");
     let c = |n| Config { roll_ms: n, ..Config::default() };
@@ -261,5 +282,67 @@ fn a_failed_copy_never_leaves_anything_under_the_final_name() {
     relocate(&src, &d.join("moved")).unwrap();
     assert_eq!(names(&d), ["moved"]);
     assert_eq!(fs::read_to_string(d.join("moved").join("b").join("c.jpg")).unwrap(), "c");
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn read_only_folders_move_whole_across_volumes() {
+    let d = tmp("readonly");
+    let src = d.join("custom");
+    fs::create_dir_all(src.join("inner")).unwrap();
+    fs::write(src.join("inner").join("f.txt"), "x").unwrap();
+    for p in [&src, &src.join("inner")] {
+        std::process::Command::new("attrib").arg("+r").arg(p).status().unwrap();
+    }
+    relocate(&src, &d.join("moved")).expect("a read-only folder is moved");
+    assert!(!src.exists(), "no empty read-only folder is left behind");
+    relocate(&d.join("moved"), &d.join("back")).expect("and moved back out of the fence");
+    assert!(!d.join("moved").exists() && d.join("back").join("inner").join("f.txt").exists());
+    std::process::Command::new("attrib").arg("-r").arg("/s").arg("/d").arg(d.join("back")).status().unwrap();
+    std::process::Command::new("attrib").arg("-r").arg(d.join("back")).status().unwrap();
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_name_ending_in_a_dot_moves_that_file_not_its_twin() {
+    let d = tmp("dot");
+    let raw = |p: &Path| PathBuf::from(format!(r"\\?\{}", p.display()));
+    fs::write(raw(&d.join("foo.")), "dot").unwrap();
+    fs::write(d.join("foo"), "plain").unwrap();
+    let to = d.join("to");
+    let moved = move_into(&d.join("foo."), &to).unwrap();
+    assert_eq!(store_name(&moved), "foo.");
+    assert_eq!(fs::read_to_string(d.join("foo")).unwrap(), "plain", "the twin without the dot stays");
+    let _ = fs::remove_file(raw(&to.join("foo.")));
+    let _ = fs::remove_dir_all(&d);
+}
+
+fn store_name(p: &Path) -> String {
+    name(p)
+}
+
+#[test]
+fn a_copy_that_meets_a_duplicate_inside_is_not_restarted() {
+    let e = copying(io::Error::from(io::ErrorKind::AlreadyExists));
+    assert_ne!(e.kind(), io::ErrorKind::AlreadyExists, "only a taken destination name may make put_new try another name");
+    assert_eq!(copying(io::Error::from(io::ErrorKind::NotFound)).kind(), io::ErrorKind::NotFound);
+}
+
+#[test]
+fn a_move_that_stops_half_way_ends_the_undo_history() {
+    let d = tmp("half");
+    let src = d.join("folder");
+    fs::create_dir_all(src.join("target")).unwrap();
+    fs::write(src.join("f.txt"), "x").unwrap();
+    std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(src.join("link")).arg(src.join("target")).output().unwrap();
+    std::process::Command::new("attrib").arg("+r").arg(&src).status().unwrap();
+    crate::undo::since(Config::default());
+    assert!(crate::undo::available());
+    assert!(relocate(&src, &d.join("moved")).is_err(), "the junction stays behind");
+    assert!(d.join("moved").join("f.txt").exists() && !src.join("f.txt").exists());
+    assert!(!crate::undo::available(), "an older step would not undo this half move, so the history ends here");
+    assert!(fs::metadata(&src).unwrap().permissions().readonly(), "the folder left in place keeps its read-only customization");
+    std::process::Command::new("attrib").arg("-r").arg(&src).status().unwrap();
+    let _ = fs::remove_dir(src.join("link"));
     let _ = fs::remove_dir_all(&d);
 }

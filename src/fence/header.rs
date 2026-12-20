@@ -3,7 +3,7 @@ use super::glassbar;
 use crate::{
     domain::{Fence, color, grid::Align, side::Geo, vertical},
     layered::{Frame, measure},
-    render::{Canvas, blend, blit, flat, premul, rotate_cw},
+    render::{Canvas, Radii, blend, blit, flat, premul, rotate_cw},
 };
 use windows::Win32::{
     Foundation::RECT,
@@ -72,15 +72,16 @@ pub(super) fn strip((w, t): (i32, i32), (flipped, rest): (bool, i32), s: &impl F
     if flipped { (0, -ext, w, t) } else { (0, 0, w, t + ext) }
 }
 
-fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<usize>, bool), edge: (bool, i32), s: &impl Fn(i32) -> i32) {
+fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<usize>, bool), (edge, r): ((bool, i32), [i32; 4]), s: &impl Fn(i32) -> i32) {
     let (w, t, n, body) = (c.w, c.h, f.tabs.len(), f.look.alpha);
     let base = f.look.bar();
     let (tone, ink) = (|k, a: u8| premul(color::shade(base, k), a), color::ink(base));
     let (shape, line) = (strip((w, t), edge, s), if edge.0 { 0 } else { t - 1 });
-    let r = f.look.corner.px();
-    c.rrect(shape, s(r) as f32, (tone(-20, body.saturating_add(50)), tone(-34, body.saturating_add(60))), (0, t), false);
-    let inset = (s(r) - edge.1.clamp(0, s(16))).max(0);
-    c.rrect((inset, line, w - inset, line + 1), 0., flat(premul(ink, 34)), (0, t), false);
+    c.rrect(shape, Radii::px(r, s), (tone(-20, body.saturating_add(50)), tone(-34, body.saturating_add(60))), (0, t), false);
+    let (l, rr) = if edge.0 { (r[0], r[1]) } else { (r[3], r[2]) };
+    let inset = |r: i32| (s(r) - edge.1.clamp(0, s(16))).max(0);
+    c.rrect((inset(l), line, w - inset(rr), line + 1), 0., flat(premul(ink, 34)), (0, t), false);
+    let r = f.look.radius();
     if n > 1 && tabs {
         if let Some(i) = active {
             let (x0, x1) = segment(w, n, i.min(n - 1));
@@ -173,7 +174,7 @@ pub(super) fn paint(
     let (bx0, by0, bx1, by1) = g.body();
     let rest = if side_bar { bx1 - bx0 } else { by1 - by0 };
     let plain_bar = hint.is_none() && field.is_none();
-    let edge = (g.side.flipped(), rest);
+    let edge = ((g.side.flipped(), rest), g.side.bar_radii(f.look.radii()));
     match glass {
         Some(_) => glassbar::shapes(&mut bar.canvas(), f, (active, plain_bar), edge, &s),
         None => shapes(&mut bar.canvas(), f, (active, plain_bar), edge, &s),

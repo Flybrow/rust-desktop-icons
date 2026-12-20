@@ -97,3 +97,48 @@ fn far_also_works_on_a_screen_that_does_not_start_at_zero() {
     assert!(!far(1520, 34, 504, area, 16) && !far(1503, 34, 600, area, 16) && far(1520, 34, 520, area, 16));
     assert!(!Side::Top.far() && !Side::Left.far() && Side::Bottom.far());
 }
+
+#[test]
+fn a_bar_shown_outside_needs_room_and_grows_the_window_away_from_the_icons() {
+    let (rest, work) = ((100, 100, 400, 300), (0, 0, 1920, 1040));
+    for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+        assert!(side.room(rest, 30, work), "{side:?}");
+        assert!(!side.room(rest, 30, (100, 100, 400, 300)), "{side:?}");
+        let (x0, y0, x1, y1) = side.grow(rest, 30);
+        assert_eq!((x1 - x0) * (y1 - y0), 300 * 200 + 30 * if side.vertical() { 200 } else { 300 }, "{side:?}");
+        assert!(x0 <= rest.0 && y0 <= rest.1 && x1 >= rest.2 && y1 >= rest.3, "{side:?}");
+        assert_eq!(side.strip(side.grow(rest, 30), 30), rest, "{side:?}");
+        assert_eq!(side.strip(rest, 0), rest, "{side:?}");
+    }
+    assert_eq!(Side::Top.grow(rest, 30), (100, 70, 400, 300));
+    assert_eq!(Side::Right.grow(rest, 30), (100, 100, 430, 300));
+    assert!(Side::Top.room((0, 30, 10, 40), 30, work) && !Side::Top.room((0, 29, 10, 40), 30, work));
+    assert!(Side::Top.glued((0, 0, 10, 40), work) && Side::Top.glued((0, -5, 10, 40), work) && !Side::Top.glued((0, 1, 10, 40), work));
+    assert!(Side::Bottom.glued((0, 0, 10, 1040), work) && !Side::Bottom.glued((0, 0, 10, 1039), work));
+    assert!(Side::Bottom.room((0, 0, 10, 1010), 30, work) && !Side::Bottom.room((0, 0, 10, 1011), 30, work));
+}
+
+#[test]
+fn a_note_scrolls_down_with_the_wheel_on_every_bar_side() {
+    assert!(Side::Bottom.scrolls_up(false) && !Side::Top.scrolls_up(false), "icons mirror under a bottom bar");
+    assert!(!Side::Bottom.scrolls_up(true), "a note's text always runs top to bottom");
+}
+
+#[test]
+fn a_side_bar_gets_the_screen_corners_once_turned() {
+    let (w, t) = (6, 3);
+    for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+        let r = side.bar_radii([1, 2, 3, 4]);
+        let mut bar = vec![0u32; (w * t) as usize];
+        for (i, (x, y)) in [(0, 0), (w - 1, 0), (w - 1, t - 1), (0, t - 1)].into_iter().enumerate() {
+            bar[(y * w + x) as usize] = r[i] as u32;
+        }
+        let (px, cw, ch) = if side.vertical() { (crate::render::rotate_cw(&bar, w, t), t, w) } else { (bar, w, t) };
+        let at = |x: i32, y: i32| px[(y * cw + x) as usize];
+        assert_eq!(
+            [at(0, 0), at(cw - 1, 0), at(cw - 1, ch - 1), at(0, ch - 1)],
+            [1, 2, 3, 4],
+            "{side:?}: each corner shows on screen where it was set"
+        );
+    }
+}

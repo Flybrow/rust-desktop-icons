@@ -65,6 +65,10 @@ pub(super) fn focus(h: HWND) {
     }
 }
 
+fn open(v: &mut View) {
+    v.filter = Some(Filter { query: String::new(), all: std::mem::take(&mut v.items), caret: true });
+}
+
 pub(super) fn active(h: HWND) -> bool {
     view(h, |v| v.filter.is_some()) == Some(true)
 }
@@ -73,7 +77,7 @@ pub(super) fn toggle(h: HWND) {
     if active(h) {
         return changed(h, clear);
     }
-    changed(h, |v| v.filter = Some(Filter { query: String::new(), all: std::mem::take(&mut v.items), caret: true }));
+    changed(h, open);
     unsafe {
         let _ = SetForegroundWindow(h);
         let _ = SetFocus(Some(h));
@@ -96,9 +100,20 @@ pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
     hit
 }
 
+fn starts(h: HWND, c: char) -> bool {
+    !c.is_whitespace()
+        && crate::app::with(|a| a.cfg.type_filter) == Some(true)
+        && super::read(h, |f| f.active().note.is_none()) == Some(true)
+}
+
 pub(super) fn typed(h: HWND, wp: WPARAM) -> bool {
-    let Some(c) = crate::win::typed(wp).filter(|_| active(h)) else { return false };
-    changed(h, |v| v.filter.iter_mut().for_each(|f| f.query.push(c)));
+    let Some(c) = crate::win::typed(wp).filter(|c| active(h) || starts(h, *c)) else { return false };
+    changed(h, |v| {
+        if v.filter.is_none() {
+            open(v);
+        }
+        v.filter.iter_mut().for_each(|f| f.query.push(c))
+    });
     true
 }
 

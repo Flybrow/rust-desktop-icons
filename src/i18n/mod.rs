@@ -6,6 +6,7 @@ use crate::domain::{
     icons::{LabelSize, Spacing},
     press::Click,
     privacy::Reveal,
+    short::Entry,
     theme::Theme,
 };
 
@@ -17,7 +18,7 @@ mod table;
 
 use table::S;
 
-const N: usize = 250;
+const N: usize = 301;
 
 pub const LANGS: [(&str, &str); 25] = [
     ("en", "English"),
@@ -107,6 +108,22 @@ pub fn click(c: Click) -> T {
     }
 }
 
+pub fn entry(e: Entry) -> T {
+    match e {
+        Entry::Open => T::Open,
+        Entry::OpenWith => T::OpenWith,
+        Entry::Location => T::OpenLocation,
+        Entry::Cut => T::Cut,
+        Entry::Copy => T::Copy,
+        Entry::Rename => T::Rename,
+        Entry::Delete => T::Delete,
+        Entry::MoveTo => T::MoveTo,
+        Entry::Icon => T::ChangeIcon,
+        Entry::Insert => T::Insert,
+        Entry::Properties => T::Properties,
+    }
+}
+
 pub fn theme(t: Theme) -> T {
     match t {
         Theme::Dark => T::ThemeDark,
@@ -171,7 +188,7 @@ mod tests {
     #[test]
     fn complete_tables() {
         assert!(S.iter().flatten().all(|s| !s.trim().is_empty()));
-        assert_eq!(T::CloudKeep as usize, N - 1);
+        assert_eq!(T::Arrangement as usize, N - 1);
     }
 
     #[test]

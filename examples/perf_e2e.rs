@@ -2,21 +2,11 @@ mod support;
 
 use serde_json::json;
 use std::{env, fs, thread, time::Duration};
-use support::{app, glide, point, quit, rect, wait, wheel, windows, work};
-use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use support::{app, glide, perf::now, point, quit, rect, wait, wheel, windows, work};
 
 const ROLL: u64 = 1;
 const BIG: u64 = 2;
 const TABS: u64 = 3;
-
-fn now() -> f64 {
-    let (mut t, mut f) = (0i64, 0i64);
-    unsafe {
-        let _ = QueryPerformanceCounter(&mut t);
-        let _ = QueryPerformanceFrequency(&mut f);
-    }
-    t as f64 * 1000. / f as f64
-}
 
 fn pct(v: &mut [f64], p: f64) -> f64 {
     if v.is_empty() {
@@ -131,14 +121,7 @@ fn main() {
     thread::sleep(Duration::from_millis(500));
     quit(&mut child);
     thread::sleep(Duration::from_millis(500));
-    let log = fs::read_to_string(data.join("perf.log")).unwrap_or_default();
-    let lines: Vec<(f64, isize, String, f64)> = log
-        .lines()
-        .filter_map(|l| {
-            let mut p = l.split(' ');
-            Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?, p.next()?.to_string(), p.next()?.parse().ok()?))
-        })
-        .collect();
+    let lines = support::perf::log(&data);
     println!("{} perf lines, pacer period {:?} ms", lines.len(), lines.iter().find(|l| l.2 == "period").map(|l| l.3));
     for (name, t0, t1) in &phases {
         println!("== {name} ({:.0} ms)", t1 - t0);

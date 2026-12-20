@@ -106,7 +106,7 @@ fn main() {
         let r = rect(h);
         right_click((r.right - 30, r.bottom - 30));
         menu::open();
-        menu::pick(&["Behavior", "Show on"]);
+        menu::pick(&["Layout", "Show on"]);
         let entries = menu::entries();
         check(
             entries.iter().any(|e| e.starts_with("All desktops")) && entries.iter().filter(|e| e.starts_with("Desktop ")).count() >= 2,

@@ -58,6 +58,7 @@ pub struct Dialog {
     pub phase: u32,
     pressed: bool,
     measured: Option<Measured>,
+    pub base: Option<(i32, i32, Vec<u32>)>,
 }
 
 type Measured = ((i32, i32), Rc<notes::Placed>);
@@ -149,7 +150,7 @@ fn refresh(h: HWND) {
     let r = window_rect(h);
     if r.bottom - r.top != l.height {
         let area = work_area(&r);
-        popup::resize(h, (r.right - r.left, l.height), Some(area.top + (area.bottom - area.top - l.height) / 2));
+        popup::resize(h, (r.right - r.left, l.height), Some((r.left, area.top + (area.bottom - area.top - l.height) / 2)));
     }
     paint::render(h, &l);
 }
@@ -165,7 +166,10 @@ pub fn show(spec: Spec) {
     }
     let ex = WS_EX_LAYERED | WS_EX_APPWINDOW | WS_EX_TOPMOST;
     let Some(h) = popup::open(CLASS, ex, WIDTH, |a| a.top + sys_scale(120)) else { return };
-    with(|a| a.dialog = Some(Dialog { hwnd: h, spec, hover: None, close_hot: false, scroll: 0, phase: 0, pressed: false, measured: None }));
+    with(|a| {
+        a.dialog =
+            Some(Dialog { hwnd: h, spec, hover: None, close_hot: false, scroll: 0, phase: 0, pressed: false, measured: None, base: None })
+    });
     refresh(h);
     popup::show(h);
 }

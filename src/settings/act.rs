@@ -1,7 +1,10 @@
-use super::{refresh, rows};
+use super::{
+    refresh, rows,
+    style::{entries, look, own, pins, restyle},
+};
 use crate::{
     app::{change, text, with},
-    domain::{Corner, Kind, Look, anim, grid, icons, screens::Adapt},
+    domain::{Corner as Round, Kind, Look, anim, grid, icons, screens::Adapt},
     i18n::{self, T},
     keep, prefs, rules,
     tray::{self, updates},
@@ -16,12 +19,8 @@ pub fn private(f: impl FnOnce(&mut crate::domain::privacy::Privacy)) {
 }
 
 pub(super) fn choose(h: HWND, options: Vec<(String, bool)>) -> Option<usize> {
-    let rtl = with(|a| a.rtl()).unwrap_or(false);
-    let m = menu();
-    for (i, (label, on)) in options.iter().enumerate() {
-        item(m, i + 1, label, *on);
-    }
-    popup(h, m, rtl).checked_sub(1)
+    let anchor = with(|a| a.panel.as_ref().and_then(|p| p.anchors.get(p.clicked?).copied())).flatten();
+    super::dropdown::choose(h, anchor, options)
 }
 
 pub(super) fn pick<V: Copy + PartialEq>(h: HWND, values: &[V], current: V, label: impl Fn(V) -> String) -> Option<V> {
@@ -34,18 +33,6 @@ fn optional_color(h: HWND, off: T, current: Option<u32>, start: u32) -> Option<O
         0 => Some(None),
         _ => choose_color(h, current.unwrap_or(start)).map(Some),
     }
-}
-
-fn restyle(f: impl FnOnce(&mut Look)) {
-    change(|c| {
-        f(&mut c.look);
-        c.inherit();
-    });
-    crate::fence::restyle_all();
-}
-
-fn look() -> Look {
-    with(|a| a.cfg.look.clone()).unwrap_or_default()
 }
 
 fn rule(h: HWND, fence: u64, tab: u64) {
@@ -102,9 +89,12 @@ fn perform(h: HWND, act: rows::Act) {
                 restyle(|l| l.spacing = s);
             }
         }
-        Corners => {
-            if let Some(c) = pick(h, &Corner::ALL, l.corner, |c| with(|a| c.label(a.t(T::CornerSquare))).unwrap_or_default()) {
-                restyle(|l| l.corner = c);
+        Corners | Corner(_) => {
+            let at = if let Corner(s) = act { Some(s) } else { None };
+            let now = at.map_or(l.uniform(), |s| Some(l.corner_at(s)));
+            let labels = Round::ALL.map(|c| (with(|a| c.label(a.t(T::CornerSquare))).unwrap_or_default(), now == Some(c)));
+            if let Some(i) = choose(h, labels.to_vec()) {
+                restyle(|l| l.set_corner(at, Round::ALL[i]));
             }
         }
         LabelColor => {
@@ -216,9 +206,13 @@ fn perform(h: HWND, act: rows::Act) {
         Export => crate::backup::export(h),
         Import => crate::backup::import(h),
         Lang => {
-            let rtl = with(|a| a.rtl()).unwrap_or(false);
-            if let Some(m) = with(|a| prefs::lang_menu(a)) {
-                prefs::set_lang(popup(h, m, rtl));
+            let langs = with(|a| {
+                let auto = (a.t(T::Auto).to_string(), a.cfg.lang.is_none());
+                let all = i18n::LANGS.iter().map(|(code, name)| (name.to_string(), a.cfg.lang.as_deref() == Some(*code)));
+                std::iter::once(auto).chain(all).collect::<Vec<_>>()
+            });
+            if let Some(i) = langs.and_then(|l| choose(h, l)) {
+                prefs::set_lang(prefs::LANG_BASE + i);
             }
         }
         Autostart => prefs::toggle_autostart(),
@@ -228,12 +222,21 @@ fn perform(h: HWND, act: rows::Act) {
                 updates::check_now(t);
             }
         }
+        TypeFilter => change(|c| c.type_filter ^= true),
+        Short => change(|c| c.short.on ^= true),
+        ShortEntries => entries(h),
+        ShortPins => pins(h),
+        Unset(field) => own(|c, id| c.unset(id, field)),
+        ResetFence => own(|c, id| c.reset_look(Some(id))),
+        Lock => own(|c, id| c.fence_mut(id).iter_mut().for_each(|f| f.locked ^= true)),
+        LockItems => own(|c, id| c.fence_mut(id).iter_mut().for_each(|f| f.lock_items ^= true)),
     }
 }
 
-pub(super) fn click(h: HWND, i: usize, offset: i32) {
-    let pick = |r: &rows::Row| r.reset.filter(|_| rows::on_reset(r, offset)).or(r.act);
-    if let Some(act) = with(|a| rows::build(a, a.panel.as_ref().map_or(0, |p| p.page)).get(i).and_then(pick)).flatten() {
+pub(super) fn click(h: HWND, i: usize, link: bool) {
+    with(|a| a.panel.as_mut().map(|p| p.clicked = Some(i)));
+    let pick = |r: &rows::Row| r.reset.filter(|_| link).or(r.act);
+    if let Some(act) = super::shown(|r, _| r.get(i).and_then(pick)).flatten() {
         if !matches!(act, rows::Act::Key(_)) {
             super::stop_capture();
         }

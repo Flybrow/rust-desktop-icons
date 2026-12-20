@@ -72,6 +72,9 @@ impl Config {
     }
 
     pub fn place(&mut self, s: Sys, tab: Option<u64>) {
+        if self.fences.iter().flat_map(|f| &f.tabs).any(|t| Some(t.id) == tab && t.note.is_some()) {
+            return;
+        }
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {
             t.system.retain(|x| *x != s);
             if Some(t.id) == tab {
@@ -84,6 +87,14 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_tab_never_takes_a_system_icon() {
+        let mut c: Config =
+            serde_json::from_str(r#"{"fences":[{"id":1,"tabs":[{"id":1,"system":["RecycleBin"]},{"id":3,"note":"hi"}]}]}"#).unwrap();
+        c.place(Sys::RecycleBin, Some(3));
+        assert_eq!((c.tab(1, 1).unwrap().system.clone(), c.tab(1, 3).unwrap().system.clone()), (vec![Sys::RecycleBin], vec![]));
+    }
 
     #[test]
     fn system_icons_live_in_one_tab() {

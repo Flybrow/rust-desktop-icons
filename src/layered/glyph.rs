@@ -27,6 +27,9 @@ pub const POWER: char = '\u{E7E8}';
 pub const SYNC: char = '\u{E895}';
 pub const REFRESH: char = '\u{E72C}';
 pub const INFO: char = '\u{E946}';
+pub const CHEVRON_DOWN: char = '\u{E70D}';
+pub const CHEVRON_RIGHT: char = '\u{E76C}';
+pub const LAYERS: char = '\u{E81E}';
 pub const SPEED: char = '\u{EC4A}';
 pub const SORT: char = '\u{E8CB}';
 pub const CHECK: char = '\u{E73E}';
@@ -53,6 +56,11 @@ pub const BOLT: char = '\u{E945}';
 pub const REPAIR: char = '\u{E90F}';
 pub const FULL: char = '\u{E740}';
 pub const MOUSE: char = '\u{E962}';
+pub const CUT: char = '\u{E8C6}';
+pub const COPY: char = '\u{E8C8}';
+pub const MORE: char = '\u{E712}';
+pub const OPEN: char = '\u{E8E5}';
+pub const OPEN_WITH: char = '\u{E7AC}';
 
 pub fn bitmap(font: HFONT, ch: char, px: i32, color: u32) -> Option<HBITMAP> {
     let mut f = Frame::new(px, px)?;

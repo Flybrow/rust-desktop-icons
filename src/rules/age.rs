@@ -1,5 +1,5 @@
-use super::{movable, put};
-use crate::{app::with, domain::matching::expired, fence, i18n::T, keep, report, store, tray};
+use super::{batch::Batch, movable};
+use crate::{app::with, domain::matching::expired, i18n::T, keep, report, store, tray};
 use std::{
     cell::RefCell,
     collections::HashSet,
@@ -43,7 +43,7 @@ fn age(p: &Path) -> Option<u64> {
 }
 
 pub fn run() {
-    crate::undo::step(|| {
+    crate::undo::apart(|| {
         expire();
         super::games::recheck();
     });
@@ -53,7 +53,7 @@ fn expire() {
     tray::timers::set(TIMER, Some(every(EVERY_MS)));
     let Some(cfg) = with(|a| a.cfg.clone()) else { return };
     let keep = cfg.keep_on_desktop && keep::live();
-    let (mut moved, mut errors) = (false, vec![]);
+    let (mut batch, mut errors) = (Batch::new(keep), vec![]);
     for (f, t, e) in cfg.due() {
         let Some(tab) = cfg.tab(f, t) else { continue };
         let items: Vec<PathBuf> = if keep {
@@ -62,16 +62,15 @@ fn expire() {
             fs::read_dir(store::tab_dir(tab)).into_iter().flatten().flatten().map(|e| e.path()).collect()
         };
         for p in items.into_iter().filter(|p| movable(p) && age(p).is_some_and(|a| expired(a, e.days))) {
-            match put(&cfg, &p, (e.fence, e.tab), keep).map_err(|(e, _)| e) {
-                Ok(m) => moved |= m,
+            match batch.put(&cfg, &p, (e.fence, e.tab)).map_err(|(e, _)| e) {
+                Ok(true) => batch.from(f),
+                Ok(false) => {}
                 Err(x) if FAILED.with(|f| f.borrow_mut().insert(p.clone())) => errors.push(x),
                 Err(x) => report::log(&x),
             }
         }
     }
-    if moved {
-        fence::reload_all();
-    }
+    errors.extend(batch.finish());
     report::failures(T::ErrMove, &errors);
 }
 

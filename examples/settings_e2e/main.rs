@@ -1,5 +1,6 @@
 mod appearance;
 mod behavior;
+mod fence;
 mod general;
 mod rules;
 #[path = "../support/mod.rs"]
@@ -14,12 +15,6 @@ use windows::Win32::{
 };
 
 const TOP: i32 = 56;
-const SIDE: i32 = 190;
-const HEADER: i32 = 46;
-const NOTE: i32 = 92;
-const ROW: i32 = 44;
-const DESCRIBED: i32 = 66;
-const RESET: i32 = 22;
 const SETTINGS: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10];
 const HIDE: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F9];
 const NEW: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F8];
@@ -40,31 +35,22 @@ impl Ui {
         v * unsafe { GetDpiForWindow(self.h) } as i32 / 96
     }
 
-    fn page(&self, i: i32) {
+    fn entry(&self, i: i32) {
         let r = rect(self.h);
         click((r.left + self.s(60), r.top + self.s(TOP + 12 + 40 * i + 20)));
         thread::sleep(Duration::from_millis(300));
     }
 
-    fn row_at(&self, heights: &[i32], i: usize, dy: i32) {
-        let r = rect(self.h);
-        let (x, view) = (r.left + self.s(SIDE + 150), r.bottom - r.top);
-        let y = self.s(TOP + heights[..i].iter().sum::<i32>() + dy);
-        let max = (self.s(TOP + 16 + heights.iter().sum::<i32>()) - view).max(0);
-        let scroll = if y + self.s(24) > view { max } else { 0 };
-        support::point((x, r.top + view / 2));
-        (0..12).for_each(|_| support::wheel(scroll == 0));
-        thread::sleep(Duration::from_millis(200));
-        click((x, r.top + y - scroll));
-        thread::sleep(Duration::from_millis(400));
+    fn page(&self, p: i32) {
+        self.entry(p + [0, 1, 2][usize::from(p >= 1) + usize::from(p >= 4)]);
     }
 
-    fn row(&self, heights: &[i32], i: usize) {
-        self.row_at(heights, i, 20);
+    fn row(&self, label: &str) {
+        support::settings::row(self.h, &self.data, label, false);
     }
 
-    fn reset(&self, heights: &[i32], i: usize) {
-        self.row_at(heights, i, heights[i] - RESET / 2);
+    fn reset(&self, label: &str) {
+        support::settings::row(self.h, &self.data, label, true);
     }
 
     fn cfg(&self) -> Value {
@@ -76,7 +62,7 @@ impl Ui {
     }
 
     fn pick(&self, path: &[&str]) -> bool {
-        menu::open() && menu::pick(path)
+        (path.len() == 1 && support::settings::choose(self.pid, &self.data, path[0])) || (menu::open() && menu::pick(path))
     }
 }
 
@@ -123,10 +109,12 @@ fn main() {
     appearance::look(&mut u);
     appearance::bar(&mut u);
     behavior::behave(&mut u);
+    behavior::short(&mut u);
     behavior::desk(&mut u);
     behavior::keys(&mut u);
     rules::rules(&mut u);
     rules::privacy(&mut u);
+    fence::fence(&mut u);
     general::general(&mut u, &export);
 
     chord(&[VK_ESCAPE]);

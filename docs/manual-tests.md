@@ -9,8 +9,8 @@ These need real hardware the Sandbox does not have. Tick them on the release bui
 - [ ] Settings, search, what's new and the update popup open on the screen under the mouse, at the right size; moving them
       to the other screen re-fits them (no cut-off text).
 - [ ] Unplug the second screen: its fences come to the main screen. Plug it back: they return where they were.
-- [ ] Same with Settings → Desktop → When the screen changes = Keep: fences of the unplugged screen still come to the main screen.
-- [ ] Change the resolution or the scaling of one screen: fences follow (Settings → Desktop → When the screen changes).
+- [ ] Same with Settings → Behavior → Desktop → When the screen changes = **Don't adjust**: fences of the unplugged screen still come to the main screen.
+- [ ] Change the resolution or the scaling of one screen: fences follow (Settings → Behavior → Desktop → When the screen changes).
 - [ ] Right-click menus and submenus of a fence on the second screen open above other windows.
 
 ## Windows 10 (22H2)
@@ -26,6 +26,8 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the display
 - [ ] Ctrl+wheel through every icon size: icons stay sharp (no blur, no jagged edges) at every step.
 - [ ] Ctrl+F in a fence: the search field, its hint, the caret and ✕ are aligned in the title bar; the caret blinks.
 - [ ] A rolled fence with Large corners: all four corners are round, nothing square shows behind them.
+- [ ] A small screen with a high scaling (1366x768 at 125 %, 1920x1080 at 175 %): the settings window fits the screen, every
+      page of its side menu shows and opens on a click anywhere on its line, and long pages scroll with the wheel and the keys.
 
 ## Mode Automatic
 - [ ] Switch Windows between light and dark mode (Settings → Personalization → Colors): the settings window, menus and
@@ -58,6 +60,13 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the display
 ## Opening items like File Explorer
 - [ ] File Explorer → Folder options → "Single-click to open an item": a fence set to "Like Windows" opens icons with one
       click; switching the option back to double-click applies without restarting the app.
+
+## Short context menu and pinned commands (the Sandbox has no third-party shell extension)
+- [ ] With Notepad++ (or 7-Zip) installed: **More options…** → right-click **Edit with Notepad++** → **Pin to the short menu**;
+      the short menu then opens the file in Notepad++, and an entry inside a submenu (7-Zip → Extract here) works too.
+- [ ] A PC with a very long Windows menu: the short menu opens without the delay of the full one.
+- [ ] A PC with an NVIDIA driver: right-clicking a shortcut or an exe in a fence opens the Windows menu as fast as on the desktop
+      (`assets/app.manifest`; `RDI_PERF=1` logs `menu.ready`).
 
 ## Side bars with Chinese, Japanese or Korean titles (the Sandbox has no CJK font)
 - [ ] A vertical fence titled e.g. "文件夹" shows upright characters, top to bottom, none overlapping; "Tools" stays rotated.

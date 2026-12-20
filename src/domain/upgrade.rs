@@ -156,4 +156,10 @@ fn v1_6_click_modes_and_locked_icons_survive() {
     assert_eq!((c.look.click, locked.look.click, locked.lock_items), (Click::Double, Click::Single, true));
     assert_eq!((plain.look.click, plain.lock_items, custom(locked)), (Click::Double, false, vec![Field::Click]));
     assert_eq!((load("1.5.0").look.click, load("1.5.0").cloud_asked, c.cloud_asked), (Click::System, false, true));
+    use super::{order::Gap, short::Entry};
+    assert!(c.type_filter && c.short.on && !load("1.5.0").type_filter && !load("1.5.0").short.on);
+    assert_eq!((c.short.hidden.clone(), c.short.pins.len(), c.short.pins[0].label()), (vec![Entry::Properties], 1, "Edit with Notepad++"));
+    assert_eq!(c.face(std::path::Path::new(r"c:\fences\1\game.lnk")).map(|f| f.index), Some(3));
+    let gaps: Vec<Option<Gap>> = locked.tabs[0].order.iter().map(|n| super::order::gap(n)).collect();
+    assert_eq!(gaps, [None, Some(Gap::Space), None, Some(Gap::Line)]);
 }

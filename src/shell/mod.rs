@@ -14,6 +14,7 @@ pub mod system;
 mod task;
 pub mod thumb;
 pub mod vdesk;
+mod verbs;
 pub mod vwatch;
 mod watch;
 
@@ -26,6 +27,7 @@ pub use link::{folder_target, link_info, link_into};
 pub use ops::{delete, transfer, transfer_to};
 pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine, set_desktop_verbs};
 use std::path::{Path, PathBuf};
+pub use verbs::{face, locate, open_with, pick_icon, properties};
 pub use watch::{Watch, notify_moved};
 use windows::{
     Win32::{
@@ -82,8 +84,20 @@ pub fn desktop() -> Option<PathBuf> {
     known(&FOLDERID_Desktop)
 }
 
+pub fn remote(path: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    const DRIVE_REMOTE: u32 = 4;
+    let root = format!("{}\\", path.get(..2).unwrap_or_default());
+    path.starts_with(r"\\")
+        || (path.get(1..2) == Some(":") && unsafe { GetDriveTypeW(PCWSTR(crate::win::wide(&root).as_ptr())) } == DRIVE_REMOTE)
+}
+
 pub fn desktops() -> Vec<PathBuf> {
     [known(&FOLDERID_Desktop), known(&FOLDERID_PublicDesktop)].into_iter().flatten().collect()
+}
+
+pub fn desktop_of(dir: &Path) -> Option<PathBuf> {
+    desktops().into_iter().find(|d| same_path(d, dir))
 }
 
 pub fn listed(dirs: &[PathBuf]) -> std::result::Result<Vec<PathBuf>, String> {

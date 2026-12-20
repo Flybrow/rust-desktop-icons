@@ -3,7 +3,7 @@ use crate::{
     app::with,
     domain::{Tab, system::Sys},
     i18n::T,
-    keep, report, shell,
+    keep, report,
     shell::menu::OWN,
     win::*,
 };
@@ -34,10 +34,8 @@ pub(super) fn run(h: HWND, paths: Vec<PathBuf>, target: Target) {
     match target {
         Target::Tab(fence, tab) => drop::put(h, fence, &tab, paths, true),
         Target::Desktop => {
-            let errors = keep::release(&paths, cursor_pos());
-            let names: Vec<PathBuf> =
-                shell::desktop().map_or(vec![], |d| paths.iter().filter_map(|p| p.file_name()).map(|n| d.join(n)).collect());
-            crate::rules::uncover(&names);
+            let (moved, errors) = keep::release(&paths, cursor_pos());
+            crate::rules::uncover_soon(moved);
             items::reload_all();
             report::failures(T::ErrMove, &errors);
         }

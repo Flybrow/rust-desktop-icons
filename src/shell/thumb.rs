@@ -16,6 +16,7 @@ pub struct Thumb {
     pub w: i32,
     pub h: i32,
     pub px: Vec<u32>,
+    pub stamp: (u64, u64, i32),
 }
 
 pub fn thumbnail(p: &Path, size: i32) -> Option<Thumb> {
@@ -53,6 +54,6 @@ pub fn thumbnail(p: &Path, size: i32) -> Option<Thumb> {
         let k = size as f32 / w.max(h).max(1) as f32;
         let (dw, dh) = if k < 1. { (((w as f32 * k).round() as i32).max(1), ((h as f32 * k).round() as i32).max(1)) } else { (w, h) };
         let px = if (dw, dh) == (w, h) { px } else { crate::render::shrink(&px, (w, h), (dw, dh)) };
-        (lines == h).then_some(Thumb { w: dw, h: dh, px })
+        (lines == h).then_some(Thumb { w: dw, h: dh, px, stamp: (0, 0, size) })
     }
 }

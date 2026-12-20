@@ -30,8 +30,37 @@ pub fn flat(c: u32) -> (u32, u32) {
     (c, c)
 }
 
-fn coverage((px, py): (f32, f32), (x0, y0, x1, y1): (f32, f32, f32, f32), r: f32) -> f32 {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Radii(pub [f32; 4]);
+
+impl From<f32> for Radii {
+    fn from(r: f32) -> Self {
+        Radii([r; 4])
+    }
+}
+
+impl Radii {
+    pub fn px(r: [i32; 4], s: impl Fn(i32) -> i32) -> Self {
+        Radii(r.map(|v| s(v) as f32))
+    }
+
+    fn at(self, left: bool, top: bool) -> f32 {
+        self.0[match (top, left) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, false) => 2,
+            (false, true) => 3,
+        }]
+    }
+
+    fn inner(self) -> Self {
+        Radii(self.0.map(|r| (r - 1.).max(0.)))
+    }
+}
+
+fn coverage((px, py): (f32, f32), (x0, y0, x1, y1): (f32, f32, f32, f32), r: impl Into<Radii>) -> f32 {
     let (hw, hh) = ((x1 - x0) / 2., (y1 - y0) / 2.);
+    let r = r.into().at(px < x0 + hw, py < y0 + hh);
     let (qx, qy) = ((px - x0 - hw).abs() - hw + r, (py - y0 - hh).abs() - hh + r);
     let d = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - r;
     (0.5 - d).clamp(0., 1.)
@@ -44,25 +73,33 @@ pub struct Canvas<'a> {
 }
 
 impl Canvas<'_> {
-    pub fn rrect(&mut self, rect: (i32, i32, i32, i32), r: f32, (top, bottom): (u32, u32), rows: (i32, i32), stroke: bool) {
+    pub fn rrect(&mut self, rect: (i32, i32, i32, i32), r: impl Into<Radii>, (top, bottom): (u32, u32), rows: (i32, i32), stroke: bool) {
         let span = (rect.3 - rect.1).max(1);
         self.rrect_with(rect, r, rows, stroke, |_, y| lerp(top, bottom, ((y - rect.1) * 255 / span) as u32));
     }
 
-    pub fn rrect_with(&mut self, rect: (i32, i32, i32, i32), r: f32, rows: (i32, i32), stroke: bool, paint: impl Fn(i32, i32) -> u32) {
-        let f = (rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32);
+    pub fn rrect_with(
+        &mut self,
+        rect: (i32, i32, i32, i32),
+        r: impl Into<Radii>,
+        rows: (i32, i32),
+        stroke: bool,
+        paint: impl Fn(i32, i32) -> u32,
+    ) {
+        let (r, f) = (r.into(), (rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32));
+        let (top, bottom) = (r.0[0].max(r.0[1]), r.0[2].max(r.0[3]));
         let inner = (f.0 + 1., f.1 + 1., f.2 - 1., f.3 - 1.);
         let (x0, x1) = (rect.0.max(0), rect.2.min(self.w));
         for y in rows.0.max(rect.1).max(0)..rows.1.min(rect.3).min(self.h) {
             let cy = y as f32 + 0.5;
-            let straight = cy >= f.1 + r + 1. && cy <= f.3 - r - 1.;
+            let straight = cy >= f.1 + top + 1. && cy <= f.3 - bottom - 1.;
             let a = (rect.0 + 2).clamp(x0, x1.max(x0));
             let b = (rect.2 - 2).clamp(a, x1.max(a));
             let row = (y * self.w) as usize;
             let (left, right) = if straight { (x0..a, b..x1) } else { (x0..x1, x1..x1) };
             for x in left.chain(right) {
                 let p = (x as f32 + 0.5, cy);
-                let c = coverage(p, f, r) - if stroke { coverage(p, inner, (r - 1.).max(0.)) } else { 0. };
+                let c = coverage(p, f, r) - if stroke { coverage(p, inner, r.inner()) } else { 0. };
                 if c > 0. {
                     let i = row + x as usize;
                     self.px[i] = over(self.px[i], fade(paint(x, y), (c * 255.) as u32));
@@ -128,7 +165,7 @@ mod tests {
 
     #[test]
     fn fast_rrect_matches_reference() {
-        let reference = |rect: (i32, i32, i32, i32), r: f32, stroke: bool| {
+        let reference = |rect: (i32, i32, i32, i32), r: Radii, stroke: bool| {
             let mut px = vec![0u32; 40 * 40];
             let f = (rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32);
             let inner = (f.0 + 1., f.1 + 1., f.2 - 1., f.3 - 1.);
@@ -136,7 +173,7 @@ mod tests {
                 let color = lerp(0xFF_20_40_60, 0xFF_20_40_60, ((y - rect.1) * 255 / (rect.3 - rect.1).max(1)) as u32);
                 for x in rect.0.max(0)..rect.2.min(40) {
                     let p = (x as f32 + 0.5, y as f32 + 0.5);
-                    let c = coverage(p, f, r) - if stroke { coverage(p, inner, (r - 1.).max(0.)) } else { 0. };
+                    let c = coverage(p, f, r) - if stroke { coverage(p, inner, r.inner()) } else { 0. };
                     if c > 0. {
                         px[(y * 40 + x) as usize] = over(0, fade(color, (c * 255.) as u32));
                     }
@@ -144,11 +181,19 @@ mod tests {
             }
             px
         };
-        for (rect, r) in [((0, 0, 40, 40), 6.), ((3, 5, 30, 38), 8.), ((-4, -2, 44, 20), 0.), ((10, 10, 13, 13), 2.)] {
+        let cases = [
+            ((0, 0, 40, 40), Radii::from(6.)),
+            ((3, 5, 30, 38), 8f32.into()),
+            ((-4, -2, 44, 20), 0f32.into()),
+            ((10, 10, 13, 13), 2f32.into()),
+            ((0, 0, 40, 40), Radii([0., 12., 4., 16.])),
+            ((3, 5, 30, 38), Radii([16., 0., 0., 8.])),
+        ];
+        for (rect, r) in cases {
             for stroke in [false, true] {
                 let mut px = vec![0u32; 40 * 40];
                 Canvas { px: &mut px, w: 40, h: 40 }.rrect(rect, r, flat(0xFF_20_40_60), (0, 40), stroke);
-                assert_eq!(px, reference(rect, r, stroke), "{rect:?} r={r} stroke={stroke}");
+                assert_eq!(px, reference(rect, r, stroke), "{rect:?} r={r:?} stroke={stroke}");
             }
         }
     }
@@ -161,6 +206,15 @@ mod tests {
             assert!(near(coverage((o + 0.5, o + 0.5), r, 6.), 0.) && near(coverage((o + 10.5, o + 0.5), r, 6.), 1.));
             assert!(near(coverage((o + 18.5, o + 17.5), r, 6.), 0.799) && near(coverage((o + 25.5, o + 10.5), r, 6.), 0.));
         }
+    }
+
+    #[test]
+    fn each_corner_takes_its_own_radius() {
+        let mut px = vec![0u32; 40 * 40];
+        Canvas { px: &mut px, w: 40, h: 40 }.rrect((0, 0, 40, 40), Radii([0., 12., 4., 16.]), flat(0xFF_FF_FF_FF), (0, 40), false);
+        let at = |x: usize, y: usize| px[y * 40 + x];
+        assert_eq!((at(0, 0), at(39, 0), at(39, 39), at(0, 39)), (0xFF_FF_FF_FF, 0, 0, 0), "only the square corner is filled");
+        assert_eq!((at(38, 1), at(38, 37), at(3, 36)), (0, 0xFF_FF_FF_FF, 0), "each curve has its own size");
     }
 
     #[test]

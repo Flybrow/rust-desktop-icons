@@ -27,7 +27,7 @@ fn click(p: (i32, i32)) {
 }
 
 fn start(root: &Path, fake: bool) -> Child {
-    support::app(root, if fake { &[("RDI_FAKE_VERSION", "0.0.1")] } else { &[] }, &[])
+    support::app(root, if fake { &[("RDI_FAKE_VERSION", "0.0.1"), ("RDI_PERF", "1")] } else { &[("RDI_PERF", "1")] }, &[])
 }
 
 fn stop(mut app: Child) {
@@ -103,6 +103,34 @@ fn main() {
         thread::sleep(Duration::from_millis(500));
         check(dialog(pid).is_some(), "the popup stays open with the installing progress");
         shot(&support::rect(h), "installing");
+        let t0 = support::perf::now();
+        thread::sleep(Duration::from_millis(2000));
+        let span = (t0, support::perf::now());
+        stop(app);
+        let full = support::perf::count(&support::perf::log(&data), "dialog", Some(h.0 as isize), span);
+        check(full <= 2, &format!("the installing animation does not redraw the whole popup ({full} full renders in 2 s)"));
+    } else {
+        stop(app);
+    }
+
+    let log = data.join("errors.log");
+    let _ = fs::remove_file(&log);
+    let app = start(&root, true);
+    let pid = app.id();
+    if let Some(h) = poll(40, || dialog(pid)) {
+        thread::sleep(Duration::from_millis(500));
+        click(button(&support::rect(h), k));
+        thread::sleep(Duration::from_millis(300));
+        support::close(h);
+        let ended =
+            poll(90, || fs::read_to_string(&log).ok().filter(|l| l.contains("update download cancelled") || l.contains("not installing")));
+        check(
+            ended.is_some_and(|l| l.contains("update download cancelled") && !l.contains("not installing")),
+            "closing the popup (Alt+F4) during the download cancels the install",
+        );
+        check(!support::wait(5, || dialog(pid).is_some()), "a cancelled download shows no failure notice");
+    } else {
+        check(false, "the offer shows again for the cancel check");
     }
     stop(app);
     let _ = fs::remove_dir_all(&root);

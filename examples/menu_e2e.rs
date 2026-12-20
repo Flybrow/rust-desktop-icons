@@ -2,7 +2,7 @@ mod support;
 
 use serde_json::json;
 use std::{env, fs, thread, time::Duration};
-use support::{app, chord, fences, quit, right_click, wait, windows, work};
+use support::{app, chord, fences, poll, quit, right_click, wait, windows, work};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -60,17 +60,16 @@ fn main() {
     blocker(RECT { left: f.right + 2, top: w.top, right: w.right, bottom: w.bottom });
     thread::sleep(Duration::from_millis(600));
     right_click((f.right - 20, f.top + 200));
-    check(wait(3, || windows(0, "#32768").len() == 1), "the fence menu opens");
-    let menu = windows(0, "#32768")[0];
-    let hmenu = HMENU(unsafe { SendMessageW(menu, MN_GETHMENU, None, None) }.0 as _);
-    let sort = (0..unsafe { GetMenuItemCount(Some(hmenu)) }).find(|&i| !unsafe { GetSubMenu(hmenu, i) }.is_invalid()).unwrap_or(0);
-    let mut r = RECT::default();
-    let _ = unsafe { GetMenuItemRect(None, hmenu, sort as u32, &mut r) };
+    check(wait(3, || support::menu::drawn_windows().len() == 1), "the fence menu opens");
+    let r = poll(3, support::menu::first_sub).unwrap_or_default();
     let at = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
     support::glide((at.0 - 30, at.1), at);
-    thread::sleep(Duration::from_millis(900));
-    let menus = windows(0, "#32768");
+    let opened = support::waited(2, || support::menu::drawn_windows().len() >= 2);
+    check(opened.is_some_and(|ms| ms < 150), &format!("hovering an entry with a submenu opens it at once ({opened:?} ms)"));
+    thread::sleep(Duration::from_millis(300));
+    let menus = support::menu::drawn_windows();
     check(menus.len() >= 2, &format!("a submenu opens ({} menus)", menus.len()));
+    check(menus.iter().all(|m| support::drawn(*m)), "every menu level is drawn");
     for m in menus.iter().filter(|m| !on_top(**m)) {
         let r = support::rect(*m);
         let c = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
@@ -96,9 +95,16 @@ fn main() {
         });
         support::capture(&r, &std::path::Path::new(&dir).join("menu.bmp"));
     }
+    let plain = support::menu::first_plain().unwrap_or_default();
+    let to = ((plain.left + plain.right) / 2, (plain.top + plain.bottom) / 2);
+    support::glide(at, to);
+    let moved = wait(1, || support::menu::drawn_windows().len() == 1 && support::menu::lit().len() == 1);
+    check(moved, &format!("moving to another entry closes the submenu and lights only that entry ({:?})", support::menu::lit()));
+    support::glide(to, at);
+    wait(1, || support::menu::drawn_windows().len() >= 2);
     chord(&[VK_ESCAPE]);
     chord(&[VK_ESCAPE]);
-    wait(3, || windows(0, "#32768").is_empty());
+    check(wait(3, || support::menu::drawn_windows().is_empty()), "Escape closes the submenu, then the menu");
     right_click((f.left + 60, f.top + 80));
     let shell = wait(3, || windows(0, "#32768").len() == 1).then(|| windows(0, "#32768")[0]);
     let entries = shell.map_or(0, |m| unsafe { GetMenuItemCount(Some(HMENU(SendMessageW(m, MN_GETHMENU, None, None).0 as _))) });

@@ -5,7 +5,9 @@ use std::{
     time::SystemTime,
 };
 use windows::{
-    Win32::Storage::FileSystem::{COPY_FILE_FAIL_IF_EXISTS, CopyFileExW, FILE_SHARE_READ, MOVE_FILE_FLAGS, MoveFileExW},
+    Win32::Storage::FileSystem::{
+        COPY_FILE_FAIL_IF_EXISTS, CopyFileExW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, MOVE_FILE_FLAGS, MoveFileExW, SetFileAttributesW,
+    },
     core::PCWSTR,
 };
 
@@ -48,7 +50,11 @@ pub fn put_new(dir: &Path, name: &OsStr, mut put: impl FnMut(&Path) -> io::Resul
 
 fn long(p: &Path) -> io::Result<Vec<u16>> {
     use std::os::windows::ffi::OsStrExt;
-    let abs: Vec<u16> = std::path::absolute(p)?.as_os_str().encode_wide().collect();
+    let full = match (p.parent().filter(|d| !d.as_os_str().is_empty()), p.file_name()) {
+        (Some(dir), Some(name)) => std::path::absolute(dir)?.join(name),
+        _ => std::path::absolute(p)?,
+    };
+    let abs: Vec<u16> = full.as_os_str().encode_wide().collect();
     let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
     let mut out = if abs.starts_with(&w(r"\\?\")) {
         abs
@@ -95,6 +101,7 @@ struct Copied {
     files: Vec<(PathBuf, PathBuf, u64, Option<SystemTime>)>,
     dirs: Vec<PathBuf>,
     kept: Vec<PathBuf>,
+    attrs: Vec<(PathBuf, u32)>,
 }
 
 fn copy_all(src: &Path, dst: &Path, c: &mut Copied) -> io::Result<()> {
@@ -116,12 +123,33 @@ fn copy_all(src: &Path, dst: &Path, c: &mut Copied) -> io::Result<()> {
         let e = e?;
         copy_all(&e.path(), &dst.join(e.file_name()), c)?;
     }
+    let attrs = std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x7;
+    if attrs != 0 {
+        c.attrs.push((dst.to_path_buf(), attrs));
+    }
     Ok(())
+}
+
+pub(super) fn copying(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::AlreadyExists { io::Error::other(e) } else { e }
+}
+
+fn rmdir(p: &Path) -> io::Result<()> {
+    fs::remove_dir(p).or_else(|e| {
+        let mut perm = fs::symlink_metadata(p)?.permissions();
+        if !perm.readonly() || fs::read_dir(p)?.next().is_some() {
+            return Err(e);
+        }
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        fs::set_permissions(p, perm)?;
+        fs::remove_dir(p)
+    })
 }
 
 fn unmake(made: &[PathBuf]) {
     for p in made.iter().rev() {
-        let _ = if p.is_dir() { fs::remove_dir(p) } else { delete(p) };
+        let _ = if p.is_dir() { rmdir(p) } else { delete(p) };
     }
 }
 
@@ -137,7 +165,7 @@ pub(super) fn relocate(src: &Path, dst: &Path) -> io::Result<()> {
         return Err(io::ErrorKind::Unsupported.into());
     }
     let (tmp, mut c) = (staged(dst)?, Copied::default());
-    if let Err(e) = copy_all(src, &tmp, &mut c).and_then(|_| rename_new(&tmp, dst)) {
+    if let Err(e) = copy_all(src, &tmp, &mut c).map_err(copying).and_then(|_| rename_new(&tmp, dst)) {
         unmake(&c.made);
         return Err(e);
     }
@@ -152,16 +180,22 @@ pub(super) fn relocate(src: &Path, dst: &Path) -> io::Result<()> {
         }
     }
     for d in c.dirs.iter().rev() {
-        let _ = fs::remove_dir(d);
+        let _ = rmdir(d);
     }
     if c.kept.is_empty() && fs::read_dir(src).is_ok_and(|mut r| r.next().is_some()) {
         c.kept.push(src.to_path_buf());
     }
     if c.kept.is_empty() {
+        for (d, a) in &c.attrs {
+            let _ = unsafe { SetFileAttributesW(PCWSTR(crate::win::wide_path(&real(d)).as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(*a)) };
+        }
         return Ok(());
     }
     for p in c.made.iter().rev().filter(|p| p.is_dir()) {
-        let _ = fs::remove_dir(p);
+        let _ = rmdir(p);
+    }
+    if dst.exists() {
+        crate::undo::forget();
     }
     let names: Vec<String> = c.kept.iter().map(|p| super::name(p)).collect();
     Err(io::Error::other(format!("kept in place, changed or linked: {}", names.join(", "))))
@@ -196,10 +230,11 @@ pub fn move_named(src: &Path, dir: &Path, name: &OsStr) -> io::Result<PathBuf> {
     })?;
     crate::shell::notify_moved(src, &dst);
     crate::undo::moved(src, &dst);
+    crate::app::refaced(src, &dst);
     Ok(dst)
 }
 
-pub fn evacuate(dir: &Path, to: &Path) -> (Vec<PathBuf>, Vec<String>) {
+pub fn evacuate(dir: &Path, to: &Path) -> (Vec<(PathBuf, PathBuf)>, Vec<String>) {
     let (mut moved, mut errors) = (vec![], vec![]);
     let entries = match fs::read_dir(dir) {
         Ok(r) => r,
@@ -209,14 +244,14 @@ pub fn evacuate(dir: &Path, to: &Path) -> (Vec<PathBuf>, Vec<String>) {
     for e in entries {
         match e.map(|e| e.path()) {
             Ok(p) => match move_into(&p, to) {
-                Ok(p) => moved.push(p),
+                Ok(n) => moved.push((p, n)),
                 Err(err) => errors.push(format!("{} ({err})", super::name(&p))),
             },
             Err(err) => errors.push(format!("{} ({err})", dir.display())),
         }
     }
     if errors.is_empty() {
-        let _ = fs::remove_dir(dir);
+        let _ = rmdir(dir);
     }
     (moved, errors)
 }

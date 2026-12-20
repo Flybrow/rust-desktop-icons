@@ -1,16 +1,41 @@
+fn divider(d: u32) -> impl Fn(u32) -> u8 {
+    let m = 65536_u32.div_ceil(d);
+    move |sum| if d <= 15 { ((sum * m) >> 16) as u8 } else { (sum / d) as u8 }
+}
+
 pub(super) fn pass(src: &[u8], dst: &mut [u8], (lines, len, line_step, step): (usize, usize, usize, usize), r: usize) {
-    let d = 2 * r as u32 + 1;
+    let div = divider(2 * r as u32 + 1);
+    if line_step == 1 && step != 1 {
+        return columns(src, dst, (lines, len, step), r, &div);
+    }
     for l in 0..lines {
         let at = |i: usize| l * line_step + i * step;
         let mut sum: u32 = (0..=r.min(len - 1)).map(|i| src[at(i)] as u32).sum();
         for i in 0..len {
-            dst[at(i)] = (sum / d) as u8;
+            dst[at(i)] = div(sum);
             if i + r + 1 < len {
                 sum += src[at(i + r + 1)] as u32;
             }
             if i >= r {
                 sum -= src[at(i - r)] as u32;
             }
+        }
+    }
+}
+
+fn columns(src: &[u8], dst: &mut [u8], (w, h, stride): (usize, usize, usize), r: usize, div: &impl Fn(u32) -> u8) {
+    let row = |y: usize| &src[y * stride..y * stride + w];
+    let mut sums = vec![0u32; w];
+    for y in 0..=r.min(h - 1) {
+        sums.iter_mut().zip(row(y)).for_each(|(s, p)| *s += *p as u32);
+    }
+    for y in 0..h {
+        dst[y * stride..y * stride + w].iter_mut().zip(&sums).for_each(|(d, s)| *d = div(*s));
+        if y + r + 1 < h {
+            sums.iter_mut().zip(row(y + r + 1)).for_each(|(s, p)| *s += *p as u32);
+        }
+        if y >= r {
+            sums.iter_mut().zip(row(y - r)).for_each(|(s, p)| *s -= *p as u32);
         }
     }
 }
@@ -38,6 +63,35 @@ pub fn blur(src: &[u32], w: i32, h: i32, r: i32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn slow(src: &[u8], (lines, len, line_step, step): (usize, usize, usize, usize), r: usize) -> Vec<u8> {
+        let mut dst = vec![0; src.len()];
+        for l in 0..lines {
+            for i in 0..len {
+                let (lo, hi) = (i.saturating_sub(r), (i + r).min(len - 1));
+                let sum: u32 = (lo..=hi).map(|j| src[l * line_step + j * step] as u32).sum();
+                dst[l * line_step + i * step] = (sum / (2 * r as u32 + 1)) as u8;
+            }
+        }
+        dst
+    }
+
+    #[test]
+    fn fast_passes_give_the_exact_box_average() {
+        for d in (1..=41).step_by(2) {
+            let div = divider(d);
+            assert!((0..=255 * d).all(|s| div(s) == (s / d) as u8), "divider {d}");
+        }
+        let (w, h) = (37, 23);
+        let src: Vec<u8> = (0..w * h).map(|i| ((i * 7919 + i / 3 * 104_729) % 256) as u8).collect();
+        for r in [0, 1, 2, 3, 6, 9] {
+            for shape in [(h, w, w, 1), (w, h, 1, w)] {
+                let mut dst = vec![0; src.len()];
+                pass(&src, &mut dst, shape, r);
+                assert_eq!(dst, slow(&src, shape, r), "r {r} shape {shape:?}");
+            }
+        }
+    }
 
     #[test]
     fn box_blur() {

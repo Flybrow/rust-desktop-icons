@@ -34,7 +34,7 @@ impl Target {
 
     fn hover(&self, pt: &POINTL) {
         peek::enter(self.h());
-        if let Some(i) = tabs::at(self.h(), to_client(self.h(), (pt.x, pt.y))) {
+        if let Some(i) = tabs::at(self.h(), to_client(self.h(), (pt.x, pt.y))).filter(|_| super::browse::current(self.h()).is_none()) {
             tabs::select(self.h(), i);
         }
     }
@@ -73,6 +73,7 @@ impl Target {
             return *ok;
         }
         let ok = Sys::of(p).is_none()
+            && !super::loader::gap(p)
             && self
                 .data
                 .borrow()
@@ -96,6 +97,9 @@ impl Target {
             self.leave_inner();
             item.is_some_and(|p| self.enter_item(p, keys, pt, effect))
         };
+        if !delegated && tabs::at(self.h(), at).is_none() && !drop::bin(self.h(), at) {
+            super::slide::over(self.h(), at);
+        }
         items::hover(self.h(), if delegated { items::index_at(self.h(), at) } else { None });
         delegated
     }
@@ -121,6 +125,9 @@ impl IDropTarget_Impl for Target_Impl {
             let internal = !files.is_empty() && files.iter().all(ours);
             let sys = with(|a| !a.sys_drag.is_empty()) == Some(true) || !shell::system::in_data(d).is_empty();
             self.usable.set(!files.is_empty() || sys);
+            if internal && drop::reorders(self.h(), &files) {
+                super::slide::begin(self.h(), &files);
+            }
             (d.clone(), files, internal)
         });
         if !self.aim(keys, pt, effect) {
@@ -141,6 +148,7 @@ impl IDropTarget_Impl for Target_Impl {
     }
 
     fn DragLeave(&self) -> Result<()> {
+        super::slide::cancel(self.h());
         self.leave_inner();
         self.data.borrow_mut().take();
         items::hover(self.h(), None);
@@ -163,15 +171,25 @@ impl Target_Impl {
         let inner = self.inner.borrow_mut().take().and_then(|(_, t)| t);
         self.data.borrow_mut().take();
         items::hover(self.h(), None);
+        let at = to_client(self.h(), (pt.x, pt.y));
+        let on_bin = drop::bin(self.h(), at);
+        if inner.is_none() && tabs::at(self.h(), at).is_none() && !on_bin && super::slide::commit(self.h()) {
+            unsafe { *effect = DROPEFFECT_NONE };
+            return Ok(());
+        }
+        super::slide::cancel(self.h());
         if let (Some(t), Some(d)) = (inner, data.as_ref()) {
+            let dragged = shell::files(d);
             let _ = unsafe { t.Drop(d, keys, *pt, effect) };
+            if unsafe { *effect }.0 & DROPEFFECT_MOVE.0 != 0 || dragged.iter().any(|p| !p.exists()) {
+                crate::undo::forget();
+            }
             items::reload_all();
             return Ok(());
         }
         unsafe { *effect = DROPEFFECT_NONE };
-        let at = to_client(self.h(), (pt.x, pt.y));
         if !system::dropped(self.h(), data.as_ref(), at) {
-            drop::files(self.h(), data.as_ref().map(shell::files).unwrap_or_default(), at);
+            drop::files(self.h(), data.as_ref().map(shell::files).unwrap_or_default(), at, on_bin);
         }
         Ok(())
     }

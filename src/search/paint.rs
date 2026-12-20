@@ -30,7 +30,8 @@ pub(super) fn render(h: HWND) {
             let input = RECT { left: s(54), top: 0, right: w - pad, bottom: top };
             let row = |i: usize| top + s(6) + i as i32 * s(ROW);
             if !st.query.is_empty() {
-                frame.text(big, &st.query, input, left);
+                let wide = crate::layered::line_width(big, &st.query.encode_utf16().collect::<Vec<_>>()) > input.right - input.left;
+                frame.text(big, &st.query, input, if wide { DT_RIGHT | DT_VCENTER | DT_SINGLELINE } else { left });
             }
             for (i, &k) in st.shown.iter().enumerate() {
                 let y = row(i);

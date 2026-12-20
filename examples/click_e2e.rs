@@ -209,17 +209,19 @@ fn locked(t: &mut Run, h: HWND, other: HWND) {
     drag(icon(other), ((rect(h).left + rect(h).right) / 2, rect(h).bottom - 30));
     t.check(wait(5, || t.dir(3).join("incoming.txt").exists()), "locked icons: new files can still be dropped in");
     right_click(empty(h));
-    let off = menu::open() && menu::pick(&["Behavior", "Lock icons"]);
-    t.check(off && wait(3, || t.fence(3)["lock_items"] == false), "Behavior > Lock icons turns the lock off");
+    let off = menu::open() && menu::pick(&["Lock icons"]);
+    t.check(off && wait(3, || t.fence(3)["lock_items"] == false), "Lock icons turns the lock off");
 }
 
 fn menus(t: &mut Run, other: HWND) {
     right_click(empty(other));
-    let picked = menu::open() && menu::pick(&["Behavior", "Open items", "Single click"]);
-    t.check(picked && wait(3, || t.fence(4)["click"] == "Single"), "Behavior > Open items > Single click is saved per fence");
+    let picked = menu::open()
+        && menu::pick(&["Customize"])
+        && support::settings::set(t.pid, &t.data, ("Opening", "Open items"), Some("Single click"));
+    t.check(picked && wait(3, || t.fence(4)["click"] == "Single"), "Customize… → Open items → Single click is saved per fence");
     right_click(empty(other));
-    let picked = menu::open() && menu::pick(&["Behavior", "Lock icons"]);
-    t.check(picked && wait(3, || t.fence(4)["lock_items"] == true), "Behavior > Lock icons is saved per fence");
+    let picked = menu::open() && menu::pick(&["Lock icons"]);
+    t.check(picked && wait(3, || t.fence(4)["lock_items"] == true), "Lock icons is saved per fence");
 }
 
 fn main() {

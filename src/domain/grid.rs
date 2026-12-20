@@ -61,6 +61,13 @@ impl Flow {
         Some((row * cols(self.w, self.cw) + col) as usize)
     }
 
+    pub fn slot(&self, (x, y): (i32, i32)) -> Option<usize> {
+        let last = self.n.checked_sub(1)?;
+        let (lx, ly) = self.origin(last);
+        let after = y >= ly + self.cell || (y >= ly && x >= lx + self.cw);
+        self.index_at((x, y)).or((after && y >= 0).then_some(last))
+    }
+
     pub fn in_rect(&self, (x0, y0, x1, y1): (i32, i32, i32, i32)) -> Vec<usize> {
         let (l, r, t, b) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
         (0..self.n)

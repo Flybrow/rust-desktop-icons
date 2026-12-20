@@ -102,16 +102,28 @@ fn placed(w: i32, s: &impl Fn(i32) -> i32) -> (Vec<(Tool, Rect)>, i32) {
 }
 
 pub(in crate::fence) fn height(h: HWND, w: i32, palette: bool) -> i32 {
-    let s = |v| scale(h, v);
-    s(ROW) * (placed(w, &s).1 + palette as i32)
+    height_with(w, palette, &|v| scale(h, v))
+}
+
+fn height_with(w: i32, palette: bool, s: &impl Fn(i32) -> i32) -> i32 {
+    s(ROW) * (placed(w, s).1 + if palette { swatch_rows(w, s) } else { 0 })
+}
+
+fn per_row(w: i32, s: &impl Fn(i32) -> i32) -> usize {
+    ((w - s(10)) / (s(SWATCH) + s(10))).max(1) as usize
+}
+
+fn swatch_rows(w: i32, s: &impl Fn(i32) -> i32) -> i32 {
+    PALETTE.len().div_ceil(per_row(w, s)) as i32
 }
 
 pub(in crate::fence) fn tools(w: i32, palette: bool, s: &impl Fn(i32) -> i32) -> Vec<(Tool, Rect)> {
     let (mut out, rows) = placed(w, s);
     if palette {
-        let (d, y) = (s(SWATCH), rows * s(ROW) + (s(ROW) - s(SWATCH)) / 2);
+        let (d, per) = (s(SWATCH), per_row(w, s));
         for (i, c) in PALETTE.into_iter().enumerate() {
-            let x = s(10) + i as i32 * (d + s(10));
+            let (col, line) = ((i % per) as i32, (rows + (i / per) as i32));
+            let (x, y) = (s(10) + col * (d + s(10)), line * s(ROW) + (s(ROW) - d) / 2);
             out.push((Tool::Swatch(c), (x, y, x + d, y + d)));
         }
     }
@@ -219,4 +231,22 @@ pub(in crate::fence) fn paint(
     tb.text_layers_with(fg, shade, s(1), (0, ht));
     let c = main.canvas();
     blend(c.px, c.w, tb.canvas.px(), w, (x0, y0));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_color_swatch_fits_in_a_narrow_note() {
+        let s = |v: i32| v;
+        for w in [120, 160, 240, 400] {
+            let swatches: Vec<Rect> =
+                tools(w, true, &s).into_iter().filter(|(t, _)| matches!(t, Tool::Swatch(_))).map(|(_, r)| r).collect();
+            assert_eq!(swatches.len(), PALETTE.len());
+            assert!(swatches.iter().all(|r| r.2 <= w), "{w} px: {swatches:?}");
+            let bottom = swatches.iter().map(|r| r.3).max().unwrap_or(0);
+            assert!(bottom <= height_with(w, true, &s), "{w} px: the toolbar is tall enough for every row of swatches");
+        }
+    }
 }

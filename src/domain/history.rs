@@ -6,7 +6,7 @@ pub const CAP: usize = 20;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     Moved(PathBuf, PathBuf),
-    Created(PathBuf),
+    Created(PathBuf, u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +25,27 @@ pub struct History {
     open: Option<(Step, usize)>,
 }
 
+pub fn keep_tabs(mut before: Config, now: &Config) -> Config {
+    for f in &mut before.fences {
+        let shown = now.fences.iter().find(|n| n.id == f.id).map(|n| n.active().id);
+        if let Some(i) = shown.and_then(|id| f.tabs.iter().position(|t| t.id == id)) {
+            f.tab = i;
+        }
+    }
+    before
+}
+
+fn changed(before: &Config, now: &Config) -> bool {
+    if before == now {
+        return false;
+    }
+    let mut same_tabs = before.clone();
+    for (f, n) in same_tabs.fences.iter_mut().zip(&now.fences).filter(|(f, n)| f.id == n.id) {
+        f.tab = n.tab;
+    }
+    same_tabs != *now
+}
+
 impl History {
     pub fn begin(&mut self, now: impl FnOnce() -> Option<Config>) -> bool {
         match &mut self.open {
@@ -37,6 +58,19 @@ impl History {
         true
     }
 
+    pub fn suspend(&mut self) -> Option<(Step, usize)> {
+        self.open.take()
+    }
+
+    pub fn resume(&mut self, held: Option<(Step, usize)>, recorded: bool, now: Option<Config>) {
+        self.open = held.map(|(mut step, depth)| {
+            if let Some(now) = now.filter(|_| recorded) {
+                step.before = now;
+            }
+            (step, depth)
+        });
+    }
+
     pub fn note(&mut self, op: Op) {
         if let Some((step, _)) = &mut self.open {
             step.ops.push(op);
@@ -47,7 +81,7 @@ impl History {
         let Some((step, depth)) = self.open.take() else { return false };
         if depth > 1 {
             self.open = Some((step, depth - 1));
-        } else if !step.ops.is_empty() || now().as_ref() != Some(&step.before) {
+        } else if !step.ops.is_empty() || now().is_none_or(|now| changed(&step.before, &now)) {
             self.steps.push(step);
             self.trim();
             return true;
@@ -97,6 +131,16 @@ impl History {
         self.steps.pop()
     }
 
+    #[cfg(test)]
+    pub fn held(&self) -> Option<&Config> {
+        self.open.as_ref().map(|(s, _)| &s.before)
+    }
+
+    #[cfg(test)]
+    pub fn count(&self) -> usize {
+        self.steps.len()
+    }
+
     pub fn any(&self) -> bool {
         !self.steps.is_empty()
     }
@@ -107,10 +151,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_timer_running_during_a_menu_gets_its_own_step() {
+        let (a, b) = (Config::default(), Config { lang: Some("fr".into()), ..Config::default() });
+        let mut h = History::default();
+        assert!(h.begin(|| Some(a.clone())));
+        let held = h.suspend();
+        assert!(h.begin(|| Some(a.clone())) && h.end(|| Some(b.clone())), "the automatic sort is a step of its own");
+        h.resume(held, true, Some(b.clone()));
+        h.note(Op::Created("menu.lnk".into(), 0));
+        assert!(h.end(|| Some(b.clone())));
+        assert_eq!(h.steps.len(), 2, "Ctrl+Z undoes the menu action alone, then the sort");
+        assert_eq!(h.steps[1].before, b, "undoing the menu action keeps what the sort changed");
+    }
+
+    #[test]
+    fn undo_finds_the_shown_tab_by_its_id() {
+        use crate::domain::{Fence, Look, Tab};
+        let mut f = Fence::new(1, "A", (0, 0, 9, 9), Look::default());
+        f.tabs.push(Tab { id: 2, title: "B".into(), ..Tab::default() });
+        let before = Config { fences: vec![f], ..Config::default() };
+        let mut now = before.clone();
+        now.fences[0].tabs.swap(0, 1);
+        now.fences[0].tab = 1;
+        let back = keep_tabs(before, &now);
+        assert_eq!(back.fences[0].active().id, 1, "the tab shown before and after the move stays shown");
+    }
+
+    #[test]
+    fn undo_keeps_the_tab_each_fence_shows_now() {
+        use crate::domain::{Fence, Look, Tab};
+        let mut f = Fence::new(1, "A", (0, 0, 9, 9), Look::default());
+        f.tabs.push(Tab { id: 2, title: "B".into(), ..Tab::default() });
+        let before = Config { fences: vec![f], ..Config::default() };
+        let mut now = before.clone();
+        now.fences[0].tab = 1;
+        now.fences[0].tabs[0].title = "Renamed".into();
+        let back = keep_tabs(before, &now);
+        assert_eq!((back.fences[0].tab, back.fences[0].tabs[0].title.as_str()), (1, "A"), "the rename is undone, the tab switch is not");
+    }
+
+    #[test]
+    fn switching_tabs_is_not_an_undo_step() {
+        use crate::domain::{Fence, Look, Tab};
+        let mut f = Fence::new(1, "A", (0, 0, 9, 9), Look::default());
+        f.tabs.push(Tab { id: 2, title: "B".into(), ..Tab::default() });
+        let before = Config { fences: vec![f], ..Config::default() };
+        let mut h = History::default();
+        let mut switched = before.clone();
+        switched.fences[0].tab = 1;
+        assert!(h.begin(|| Some(before.clone())) && !h.end(|| Some(switched.clone())), "Ctrl+Tab records nothing");
+        let mut renamed = switched.clone();
+        renamed.fences[0].tabs[1].title = "C".into();
+        assert!(h.begin(|| Some(before.clone())) && h.end(|| Some(renamed)), "a real change with a tab switch is recorded");
+    }
+
+    #[test]
     fn a_step_needs_a_real_snapshot() {
         let mut h = History::default();
         assert!(!h.begin(|| None));
-        h.note(Op::Created("z".into()));
+        h.note(Op::Created("z".into(), 0));
         h.end(|| Some(Config::default()));
         assert!(!h.any());
         assert!(h.begin(|| Some(Config::default())) && h.begin(|| None));
@@ -133,7 +232,7 @@ mod tests {
         h.end(|| Some(b.clone()));
         let s = h.pop().unwrap();
         assert_eq!((s.before, s.ops), (a.clone(), vec![Op::Moved("x".into(), "y".into())]));
-        h.note(Op::Created("z".into()));
+        h.note(Op::Created("z".into(), 0));
         assert!(!h.any());
         for _ in 0..CAP + 5 {
             h.begin(|| Some(a.clone()));
@@ -142,7 +241,7 @@ mod tests {
         assert_eq!(h.steps.len(), CAP);
         let mut h = History::default();
         h.begin(|| Some(a.clone()));
-        h.note(Op::Created("z".into()));
+        h.note(Op::Created("z".into(), 0));
         h.rebase(&b);
         h.end(|| Some(b.clone()));
         assert!(!h.any());
@@ -184,7 +283,7 @@ mod tests {
         assert_eq!(befores, (3..CAP as u32 + 3).rev().collect::<Vec<_>>());
         h.begin(|| Some(cfg(1)));
         h.rebase(&cfg(5));
-        h.note(Op::Created("a".into()));
+        h.note(Op::Created("a".into(), 0));
         h.end(|| Some(cfg(5)));
         assert_eq!(h.pop().map(|s| (s.before.roll_ms, s.ops.len())), Some((5, 1)));
     }
@@ -196,7 +295,7 @@ mod tests {
         h.begin(|| Some(a.clone()));
         h.end(|| Some(b.clone()));
         h.begin(|| Some(b.clone()));
-        h.note(Op::Created("z".into()));
+        h.note(Op::Created("z".into(), 0));
         h.clear(Some(&a));
         h.end(|| Some(a.clone()));
         assert!(!h.any());
@@ -215,10 +314,10 @@ mod tests {
         assert!(!h.any());
         h.begin(|| Some(c.clone()));
         h.begin(|| Some(c.clone()));
-        h.note(Op::Created("a".into()));
+        h.note(Op::Created("a".into(), 0));
         h.end(|| Some(c.clone()));
         assert!(!h.any());
-        h.note(Op::Created("b".into()));
+        h.note(Op::Created("b".into(), 0));
         h.end(|| Some(c.clone()));
         assert!(h.any());
         assert_eq!(h.pop().unwrap().ops.len(), 2);

@@ -20,15 +20,27 @@ pub(super) fn tab(h: HWND, tab: Tab) -> Tab {
 
 pub(super) fn open(h: HWND, p: &Path, ctrl: bool) {
     super::press::cancel(h);
+    if super::loader::gap(p) {
+        return;
+    }
     match folder(p).filter(|_| !ctrl && read(h, |f| f.look.browse) == Some(true)) {
         Some(dir) => enter(h, &dir),
-        None => shell::open(p),
+        None => {
+            shell::open(p);
+            super::select::clear(h);
+        }
     }
 }
 
 pub(super) fn enter(h: HWND, p: &Path) {
+    let tab = read(h, |f| f.active().id);
     view(h, |v| {
         super::filter::clear(v);
+        if let Some(id) = tab.filter(|id| v.browse.is_empty() && v.shown == Some((*id, None))) {
+            let own = super::loader::bare(v.all().to_vec());
+            v.cache.retain(|(t, _)| *t != id);
+            v.cache.push((id, own));
+        }
         v.browse.push(p.to_path_buf())
     });
     bind(h);
@@ -38,11 +50,14 @@ pub(super) fn forget(h: HWND) {
     view(h, |v| v.browse.clear());
 }
 
-pub(super) fn left(h: HWND, to: HWND) {
+pub(super) fn away(h: HWND, to: HWND) -> bool {
     let mut pid = 0;
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(to, Some(&mut pid)) };
-    let away = pid != std::process::id() || (to != h && super::hwnds().contains(&to));
-    if away && super::read(h, |f| f.look.home) == Some(true) {
+    pid != std::process::id() || (to != h && super::hwnds().contains(&to))
+}
+
+pub(super) fn left(h: HWND, to: HWND) {
+    if away(h, to) && super::read(h, |f| f.look.home) == Some(true) {
         home(h);
     }
 }
@@ -74,7 +89,8 @@ pub(super) fn back(h: HWND) -> bool {
 }
 
 pub(super) fn watch(h: HWND, active: usize) -> Option<shell::Watch> {
-    shell::Watch::new(h, &current(h).filter(|_| active < TABS)?, WM_CHANGED + active as u32)
+    let dir = current(h).filter(|d| active < TABS && !shell::remote(&d.to_string_lossy()))?;
+    shell::Watch::new(h, &dir, WM_CHANGED + active as u32)
 }
 
 pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {

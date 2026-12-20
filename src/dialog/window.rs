@@ -40,9 +40,9 @@ pub(super) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         }
         WM_TIMER if wp.0 == ANIM => {
             with(|a| a.dialog.as_mut().map(|d| d.phase = d.phase.wrapping_add(1)));
-            paint::render(h, &current(h));
+            paint::spin(h, &current(h));
         }
-        WM_KEYDOWN if wp.0 as u16 == VK_ESCAPE.0 => {
+        WM_KEYDOWN | WM_CLOSE if m == WM_CLOSE || wp.0 as u16 == VK_ESCAPE.0 => {
             if let Some(f) = with(|a| a.dialog.as_ref().map(|d| d.spec.dismiss)).flatten() {
                 f();
             }

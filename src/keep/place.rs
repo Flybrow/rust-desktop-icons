@@ -30,8 +30,8 @@ pub fn place(paths: &[PathBuf], fence: u64, tab: u64) -> Vec<String> {
     errors
 }
 
-pub fn release(paths: &[PathBuf], at: (i32, i32)) -> Vec<String> {
-    let Some(desk) = shell::desktop() else { return vec!["Desktop".into()] };
+pub fn release(paths: &[PathBuf], at: (i32, i32)) -> (Vec<PathBuf>, Vec<String>) {
+    let Some(desk) = shell::desktop() else { return (vec![], vec!["Desktop".into()]) };
     let (mut out, mut errors) = (vec![], vec![]);
     for p in paths.iter().filter(|p| crate::domain::system::Sys::of(p).is_none()) {
         match if shell::on_desktop(p).is_some() { Ok(p.clone()) } else { store::move_into(p, &desk).map_err(|e| e.to_string()) } {
@@ -42,19 +42,20 @@ pub fn release(paths: &[PathBuf], at: (i32, i32)) -> Vec<String> {
     out.iter().cloned().for_each(rules::ignore);
     change(|c| c.unpin(&out));
     if live() {
-        super::keeper::reveal(out, at);
+        super::keeper::reveal(out.clone(), at);
     }
-    errors
+    (out, errors)
 }
 
-pub fn paste(h: HWND, files: &[PathBuf], cut: bool, fence: u64, tab: u64) -> bool {
-    let Some(desk) = shell::desktop() else { return false };
+pub fn paste(h: HWND, files: &[PathBuf], cut: bool, fence: u64, tab: u64) -> (bool, bool) {
+    let Some(desk) = shell::desktop() else { return (false, false) };
     let (local, other): (Vec<PathBuf>, Vec<PathBuf>) = files.iter().cloned().partition(|p| cut && shell::on_desktop(p).is_some());
-    if !local.is_empty() {
+    let here = !local.is_empty();
+    if here {
         commit(fence, tab, local);
     }
     if other.is_empty() {
-        return true;
+        return (true, here);
     }
     let mut dests: Vec<PathBuf> = vec![];
     for p in &other {
@@ -62,9 +63,11 @@ pub fn paste(h: HWND, files: &[PathBuf], cut: bool, fence: u64, tab: u64) -> boo
         let dst = store::unique_by(&desk, name, |d| d.exists() || dests.iter().any(|x| x == d));
         dests.push(dst);
     }
-    if !shell::transfer_to(h, &other, &dests, cut) {
-        return false;
-    }
-    commit(fence, tab, dests.into_iter().filter(|d| d.exists()).collect());
-    true
+    rules::held(|| {
+        let ok = shell::transfer_to(h, &other, &dests, cut);
+        let arrived: Vec<PathBuf> = dests.into_iter().filter(|d| d.exists()).collect();
+        let any = here || !arrived.is_empty();
+        commit(fence, tab, arrived);
+        (ok, any)
+    })
 }

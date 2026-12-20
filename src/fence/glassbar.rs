@@ -2,7 +2,7 @@ use super::header::{room, segment, strip, title_align as align};
 use crate::{
     domain::{Fence, color, vertical},
     layered::Frame,
-    render::{Canvas, flat, premul},
+    render::{Canvas, Radii, flat, premul},
 };
 use windows::Win32::{
     Foundation::RECT,
@@ -38,10 +38,16 @@ pub(super) fn text(
     }
 }
 
-pub(super) fn shapes(c: &mut Canvas, f: &Fence, (active, plain): (Option<usize>, bool), edge: (bool, i32), s: &impl Fn(i32) -> i32) {
-    let (cy, t, r) = (c.h / 2, c.h, f.look.corner.px());
+pub(super) fn shapes(
+    c: &mut Canvas,
+    f: &Fence,
+    (active, plain): (Option<usize>, bool),
+    (edge, radii): ((bool, i32), [i32; 4]),
+    s: &impl Fn(i32) -> i32,
+) {
+    let (cy, t, r) = (c.h / 2, c.h, f.look.radius());
     if let Some(col) = f.look.bar_color {
-        c.rrect(strip((c.w, t), edge, s), s(r) as f32, flat(premul(col, (f.look.alpha as u32 * 4 / 5) as u8)), (0, t), false);
+        c.rrect(strip((c.w, t), edge, s), Radii::px(radii, s), flat(premul(col, (f.look.alpha as u32 * 4 / 5) as u8)), (0, t), false);
     }
     let Some((x0, x1)) = active.filter(|_| plain).and_then(|i| tabs(f, c.w).get(i).copied()) else { return };
     let fill = if color::ink(f.look.bar()) == 0 { premul(0, 16) } else { premul(0xFF_FFFF, 26) };

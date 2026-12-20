@@ -43,7 +43,7 @@ fn set_order(h: HWND, sort: Sort, order: Option<Vec<String>>) {
         let t = f.active_mut();
         (t.sort, t.desc) = (sort, false);
         if let Some(order) = order {
-            t.order = order;
+            t.order = order::keep_gaps(&t.order, order);
         }
     });
     reload(h);
@@ -65,6 +65,26 @@ pub(super) fn handle(h: HWND, id: usize) -> bool {
         _ => return false,
     }
     true
+}
+
+pub(super) fn add_gap(h: HWND, kind: order::Gap, before: Option<&std::path::Path>) {
+    let before = before.map(store::name);
+    let Some(all) = names(h).and_then(|n| super::read(h, |f| order::insert_gap(&f.active().order, n, kind, before.as_deref()))) else {
+        return;
+    };
+    set_order(h, Sort::Custom, Some(all));
+}
+
+pub(super) fn drop_gaps(h: HWND, gone: &[PathBuf]) {
+    let gone: Vec<String> = gone.iter().map(|p| store::name(p)).filter(|n| order::gap(n).is_some()).collect();
+    if !gone.is_empty() {
+        update(h, |f| f.active_mut().order.retain(|n| !gone.contains(n)));
+        reload(h);
+    }
+}
+
+pub(super) fn keep(h: HWND) {
+    set_order(h, Sort::Custom, names(h));
 }
 
 pub(super) fn move_within(h: HWND, moved: &[PathBuf], before: Option<PathBuf>) {

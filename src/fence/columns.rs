@@ -26,7 +26,8 @@ thread_local! {
 fn hit(h: HWND, (x, y): (i32, i32)) -> Option<(Vec<Span>, i32)> {
     let g = layout::geo_now(h);
     let (x0, y0, x1, y1) = g.head_rect();
-    (g.head > 0 && (x0..x1).contains(&x) && (y0..y1).contains(&y)).then(|| (modes::spans(h, g.grid_w()), x - x0))
+    let details = g.head > 0 && modes::mode(h) == crate::domain::columns::Mode::Details && !super::note::editing(h);
+    (details && (x0..x1).contains(&x) && (y0..y1).contains(&y)).then(|| (modes::spans(h, g.grid_w()), x - x0))
 }
 
 fn edge(h: HWND, p: (i32, i32)) -> Option<(usize, Vec<Span>)> {
@@ -43,7 +44,7 @@ pub(super) fn down(h: HWND, p: (i32, i32)) -> bool {
         return true;
     }
     let Some((spans, x)) = hit(h, p) else { return false };
-    if let Some(col) = columns::at(&spans, x) {
+    if let Some(col) = columns::at(&spans, x).filter(|_| super::browse::current(h).is_none()) {
         update(h, |f| {
             let t = f.active_mut();
             (t.sort, t.desc) = columns::click((t.sort, t.desc), col);

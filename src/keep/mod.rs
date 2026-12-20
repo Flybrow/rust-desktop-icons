@@ -14,8 +14,8 @@ use crate::{
 };
 pub use cloud::offer as offer_cloud;
 pub use inject::reply;
-pub use keeper::{SOON, TICK, apply, restore, soon};
-pub use migrate::{WM_KEEP, finish, sync};
+pub use keeper::{SOON, TICK, apply, restore, shutdown, soon, tick};
+pub use migrate::{WM_KEEP, drain, finish, sync};
 pub use place::{paste, place, release};
 use std::{cell::RefCell, path::PathBuf};
 

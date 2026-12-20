@@ -4,7 +4,7 @@ use crate::{
     app::with,
     domain::{self, color, columns::Mode, grid},
     layered::{Dib, Frame},
-    render::{blit_fit, fade, flat, frost, opaque_if_flat, premul, tint},
+    render::{Radii, blit_fit, fade, flat, frost, opaque_if_flat, premul, tint},
     shell,
     win::*,
 };
@@ -67,8 +67,12 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
             None => grid::max_scroll(v.items.len(), shape.span(gw), view_h, cell, tail),
         };
         v.scroll = v.scroll.clamp(0, max);
+        if !rolled {
+            v.max_scroll = max;
+        }
+        let now = crate::win::now_ms();
         let cells: Vec<(usize, i32, i32)> = (0..if rolled { 0 } else { v.items.len() })
-            .map(|i| (i, flow.origin(i)))
+            .map(|i| (i, super::super::slide::at(v, i, flow.origin(i), now)))
             .map(|(i, (x, y))| (i, g.cell((x, y - v.scroll), (shape.w, shape.h))))
             .map(|(i, (x, y))| (i, x, y))
             .filter(|&(_, x, y)| y + shape.h > ry0 && y < ry1 && x + shape.w > rx0 && x < rx1)
@@ -112,7 +116,8 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         }
         frame.target(&icons);
         let thumb = |i: usize| v.items[i].thumb.as_ref().filter(|_| f.look.thumbs);
-        for &(i, x, y) in cells.iter().filter(|c| !mask.icons && thumb(c.0).is_none()) {
+        let solid: Vec<(usize, i32, i32)> = cells.iter().copied().filter(|c| v.items[c.0].icon >= 0).collect();
+        for &(i, x, y) in solid.iter().filter(|c| !mask.icons && thumb(c.0).is_none()) {
             shell::draw_icon(frame.dc(), v.items[i].icon, cell::icon_at((x, y), shape, icon, s), icon);
         }
         frame.target(&frame.mask);
@@ -122,7 +127,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
             frame.flush()
         }
         dims.iter().for_each(|r| frame.dim(*r, 150));
-        for &(i, x, y) in cells.iter().filter(|_| !mask.icons) {
+        for &(i, x, y) in solid.iter().filter(|_| !mask.icons) {
             let (ix, iy) = cell::icon_at((x, y), shape, icon, s);
             match thumb(i) {
                 Some(t) => blit_fit(icons.px(), w, &t.px, (t.w, t.h), (ix, iy), icon),
@@ -135,22 +140,23 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let under = f.look.color;
         let (body, (fg, shade), ink) = (f.look.alpha, color::text_on(under), color::ink(under));
         let bar = if g.over { g.bar > 0 } else { !(f.look.bar_hover && !f.rolled && !v.inside) };
-        let (full, rad, all) = (if bar { (0, 0, w, ht) } else { (bx0, by0, bx1, by1) }, s(f.look.corner.px()) as f32, (0, ht));
+        let (full, rad, all) = (if bar { (0, 0, w, ht) } else { (bx0, by0, bx1, by1) }, s(f.look.radius()) as f32, (0, ht));
+        let round = Radii::px(f.look.radii(), s);
         let tone = |k, a: u8| premul(color::shade(f.look.color, k), a);
         let mut c = frame.canvas();
         if f.look.glass {
             match frost {
                 Some((fr, (ox, oy))) => {
                     let k = frost::veil(body);
-                    c.rrect_with(full, rad, all, false, |x, y| fade(fr.at(x + ox, y + oy), k))
+                    c.rrect_with(full, round, all, false, |x, y| fade(fr.at(x + ox, y + oy), k))
                 }
-                None => c.rrect(full, rad, (tone(16, body), tone(0, (body as u32 * 3 / 5) as u8)), all, false),
+                None => c.rrect(full, round, (tone(16, body), tone(0, (body as u32 * 3 / 5) as u8)), all, false),
             }
             if ink != 0 {
-                c.rrect(full, rad, flat(premul(0xFF_FFFF, 14)), all, false);
+                c.rrect(full, round, flat(premul(0xFF_FFFF, 14)), all, false);
             }
         } else {
-            c.rrect(full, rad, (tone(10, body), tone(-14, body.saturating_add(20))), all, false);
+            c.rrect(full, round, (tone(10, body), tone(-14, body.saturating_add(20))), all, false);
         }
         if g.head > 0 && !rolled && note.is_none() {
             columns::shapes(&mut c, head, &spans, ink, s);
@@ -158,13 +164,15 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let glass = f.look.glass.then_some(ink == 0);
         let k = marks::Ctx { shape, icon, ink, rad, glass, rows: (ry0, ry1), s: &s };
         marks::highlights(&mut c, &cells, v, (fi, f.look.labels), &k);
-        marks::masks(&mut c, &cells, mask, named, &k);
+        marks::masks(&mut c, &solid, mask, named, &k);
+        marks::gaps(&mut c, &cells, v, &k);
         marks::band(&mut c, &g, v, &k);
         if let Some(b) = &note {
             note::under(&mut c, b, v.scroll, v.note.as_ref(), (ink, f.look.glass), (ry0, ry1));
         }
         c.layer(icons.px(), (0, 0), None, (ry0, ry1));
-        marks::scrollbar(&mut c, &g, (v.scroll, max, gw), &k);
+        let shown = if g.side.scrolls_up(false) && note.is_some() { max - v.scroll } else { v.scroll };
+        marks::scrollbar(&mut c, &g, (shown, max, gw), &k);
         let labels = cached.or_else(|| key.map(|k| frame.labels(k, s(2))));
         let (lfg, lshade) = match f.look.glass {
             true => color::glass_text(under),
@@ -179,14 +187,19 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         }
         v.labels = labels.filter(|_| v.inside || v.filter.is_some() || v.note.is_some());
         let field = super::super::filter::field(h, v, empty);
-        let hint = v.hover.filter(|_| !named && !mask.names).and_then(|i| v.items.get(i)).map(|it| String::from_utf16_lossy(&it.name));
+        let hint = v
+            .hover
+            .filter(|_| !named && !mask.names)
+            .and_then(|i| v.items.get(i))
+            .map(|it| String::from_utf16_lossy(&it.name))
+            .filter(|n| !n.is_empty());
         let hint =
             hint.or_else(|| v.browse.last().map(|p| format!("←  {}", if mask.names { "•••".into() } else { crate::store::name(p) })));
         if bar
             && g.over
             && let Some((fr, (ox, oy))) = frost
         {
-            frame.canvas().rrect_with(g.bar_rect(), rad, all, false, |x, y| fr.at(x + ox, y + oy));
+            frame.canvas().rrect_with(g.bar_rect(), round, all, false, |x, y| fr.at(x + ox, y + oy));
         }
         if bar {
             let loupe = (v.inside && !rolled && f.active().portal.is_some()).then_some(!v.browse.is_empty());
@@ -203,12 +216,12 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         if f.look.glass {
             let light = ink == 0;
             if light {
-                c.rrect(full, rad, flat(premul(0, 14)), all, true);
+                c.rrect(full, round, flat(premul(0, 14)), all, true);
             }
-            let top = (full.0 + rad as i32, full.1 + 1, full.2 - rad as i32, full.1 + 2);
+            let top = (full.0 + round.0[0] as i32, full.1 + 1, full.2 - round.0[1] as i32, full.1 + 2);
             c.rrect(top, 0., flat(premul(0xFF_FFFF, if light { 150 } else { 18 })), all, false);
         } else {
-            c.rrect(full, rad, flat(premul(ink, 48)), all, true);
+            c.rrect(full, round, flat(premul(ink, 48)), all, true);
         }
         #[cfg(debug_assertions)]
         if !open {

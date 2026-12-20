@@ -90,10 +90,19 @@ fn main() {
     chord(&[VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10]);
     if let Some(s) = poll(3, || windows(pid, "RustDesktopIcons.Settings").first().copied()) {
         let (r, k) = (rect(s), unsafe { GetDpiForWindow(s) } as i32);
-        click((r.left + 60 * k / 96, r.top + (56 + 12 + 40 * 5 + 20) * k / 96));
+        click((r.left + 60 * k / 96, r.top + (56 + 12 + 40 * 10 + 20) * k / 96));
         thread::sleep(Duration::from_millis(400));
-        click((r.left + (190 + 150) * k / 96, r.top + (56 + 46 + 66 * 4 + 20) * k / 96));
-        check(wait(5, || landed(&names[3], 1)), "Sort the desktop now applies the rules to files already on the desktop");
+        support::settings::row(s, &data, "Sort the desktop now", false);
+        let sorted = wait(5, || landed(&names[3], 1));
+        if !sorted {
+            println!(
+                "      app alive: {:?}, fences {}, settings {}",
+                child.try_wait(),
+                fences(pid).len(),
+                windows(pid, "RustDesktopIcons.Settings").len()
+            );
+        }
+        check(sorted, "Sort the desktop now applies the rules to files already on the desktop");
     } else {
         check(false, "the settings window opens");
     }

@@ -34,7 +34,7 @@ fn sample(rect: Rect) -> Option<u32> {
 }
 
 fn spot(h: HWND, f: &Fence) -> Rect {
-    layout::area(h, f, (f.w, f.h))
+    layout::rest(h, f)
 }
 
 fn color(h: HWND, f: &Fence) -> Option<u32> {

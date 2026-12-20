@@ -113,12 +113,12 @@ impl App {
     pub fn entry(&mut self, m: HMENU, id: usize, k: T, checked: bool, ch: char) {
         let b = self.glyph(ch);
         item(m, id, self.t(k), checked);
-        icon(m, id as u32, false, b);
+        icon(m, id as u32, false, (b, ch));
     }
 
     pub fn sub(&mut self, m: HMENU, k: T, child: HMENU, ch: char) {
         let b = self.glyph(ch);
         submenu(m, self.t(k), child);
-        icon(m, unsafe { GetMenuItemCount(Some(m)) }.max(1) as u32 - 1, true, b);
+        icon(m, unsafe { GetMenuItemCount(Some(m)) }.max(1) as u32 - 1, true, (b, ch));
     }
 }

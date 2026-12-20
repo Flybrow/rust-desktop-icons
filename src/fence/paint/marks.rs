@@ -26,8 +26,12 @@ pub(super) fn highlights(c: &mut Canvas, cells: &Cells, v: &View, (font, labels)
         if !(sel || hot) {
             continue;
         }
-        let label = if labels { measure(font, &v.items[i].name, cell::label_width(k.shape, s), k.shape.flags()) } else { 0 };
-        let r = cell::tile((x, y), k.shape, k.icon, label, s);
+        let r = if v.items[i].icon < 0 {
+            cell::gap_tile((x, y), k.shape, k.icon, s)
+        } else {
+            let label = if labels { measure(font, &v.items[i].name, cell::label_width(k.shape, s), k.shape.flags()) } else { 0 };
+            cell::tile((x, y), k.shape, k.icon, label, s)
+        };
         let (fill, line) = match (k.glass, sel) {
             (Some(_), true) => (premul(ACCENT, 46), 0),
             (Some(true), false) => (premul(0xFF_FFFF, 110), 0),
@@ -54,6 +58,19 @@ pub(super) fn masks(c: &mut Canvas, cells: &Cells, mask: Mask, named: bool, k: &
             let (pad, top) = ((r.right - r.left) / 5, r.top + s(4));
             c.rrect((r.left + pad, top, r.right - pad, top + s(8)), s(4) as f32, flat(premul(k.ink, 70)), k.rows, false);
         }
+    }
+}
+
+pub(super) fn gaps(c: &mut Canvas, cells: &Cells, v: &View, k: &Ctx) {
+    let s = k.s;
+    let line = |i: usize| crate::domain::order::gap(&crate::store::name(&v.items[i].path)) == Some(crate::domain::order::Gap::Line);
+    for &(_, x, y) in cells.iter().filter(|c| v.items[c.0].icon < 0 && line(c.0)) {
+        let (w, h) = (k.shape.w, k.shape.h);
+        let r = match k.shape.mode {
+            crate::domain::columns::Mode::Icons => (x + w / 2 - s(1), y + s(10), x + w / 2 + s(1), y + h - s(10)),
+            _ => (x + s(8), y + h / 2 - s(1), x + w - s(8), y + h / 2 + s(1)),
+        };
+        c.rrect(r, s(1) as f32, flat(premul(k.ink, 90)), k.rows, false);
     }
 }
 

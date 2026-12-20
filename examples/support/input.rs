@@ -125,6 +125,11 @@ pub fn wheel(up: bool) {
     thread::sleep(Duration::from_millis(60));
 }
 
+pub fn wheels(up: bool, n: usize) {
+    send(&vec![wheel_input(up); n]);
+    thread::sleep(Duration::from_millis(60));
+}
+
 pub fn ctrl_wheel(up: bool) {
     send(&[key(VK_CONTROL, 0, KEYBD_EVENT_FLAGS(0))]);
     send(&[wheel_input(up)]);

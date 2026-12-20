@@ -92,6 +92,16 @@ fn main() {
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);
 
+    let root = env::temp_dir().join(format!("rdi-fresh-{tag}"));
+    let data = root.join("RustDesktopIcons");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
+    wait(10, || !support::trays(child.id()).is_empty());
+    quit(&mut child);
+    check(saved(&data)["keep_on_desktop"] == true, "a new install keeps files on the desktop by default");
+    let _ = fs::remove_dir_all(&root);
+
     let root = env::temp_dir().join(format!("rdi-cloud-{tag}"));
     let data = root.join("RustDesktopIcons");
     fs::create_dir_all(&data).unwrap();

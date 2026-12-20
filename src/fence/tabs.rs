@@ -9,37 +9,58 @@ use std::path::PathBuf;
 use windows::Win32::{Foundation::*, UI::Input::KeyboardAndMouse::DragDetect};
 
 pub fn bind(h: HWND) {
-    let Some((tabs, keep)) = with(|a| Some((a.fence_of(h)?.tabs.clone(), a.cfg.keep_on_desktop))).flatten() else { return };
+    let Some(tabs) = read(h, |f| f.tabs.clone()) else { return };
     layout::orient(h);
     view(h, |v| {
-        v.watches.clear();
+        v.scroll = 0;
         v.cache.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
         v.gens.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
     });
-    let (mut watches, mut blind) = (vec![], false);
+    rewatch(h);
+    reload(h);
+}
+
+fn rewatch(h: HWND) {
+    let Some((tabs, keep)) = with(|a| Some((a.fence_of(h)?.tabs.clone(), a.cfg.keep_on_desktop))).flatten() else { return };
+    view(h, |v| {
+        v.watches.clear();
+        v.desk_watch = desk_watch(&tabs);
+    });
+    let (mut watches, mut blind) = (vec![], vec![]);
     for (i, t) in tabs.iter().enumerate().take(TABS).filter(|(_, t)| t.note.is_none()) {
         let msg = WM_CHANGED + i as u32;
         let dir = store::tab_dir(t);
-        match shell::Watch::new(h, &dir, msg) {
+        let remote = shell::remote(&dir.to_string_lossy());
+        if remote {
+            blind.push(i);
+        }
+        match (!remote).then(|| shell::Watch::new(h, &dir, msg)).flatten() {
             Some(w) => watches.push(w),
-            None if !keep && dir.is_dir() => {
+            None if !keep && !remote && dir.is_dir() => {
                 report::log(&format!("cannot watch {}, polled every {} s", dir.display(), super::POLL_MS / 1000));
-                blind = true;
+                blind.push(i);
             }
             None => {}
         }
-        let desks = if (keep && t.files()) || !t.pins.is_empty() { shell::desktops() } else { vec![] };
+        let desks = if t.pins.is_empty() { vec![] } else { shell::desktops() };
         let recycle = t.system.contains(&Sys::RecycleBin).then(|| Sys::RecycleBin.path());
         watches.extend(desks.iter().chain(recycle.as_ref()).filter_map(|d| shell::Watch::new(h, d, msg)));
     }
     let active = with(|a| a.fence_of(h).map(|f| f.tab)).flatten().unwrap_or(0);
     watches.extend(super::browse::watch(h, active));
-    view(h, |v| (v.watches, v.scroll) = (watches, 0));
-    match blind {
+    if super::browse::current(h).is_some_and(|d| shell::remote(&d.to_string_lossy())) && !blind.contains(&active) {
+        blind.push(active);
+    }
+    let polled = !blind.is_empty();
+    view(h, |v| (v.watches, v.blind) = (watches, blind));
+    match polled {
         true => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(h), super::POLL, super::POLL_MS, None) },
         false => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(h), super::POLL) },
     }
-    reload(h);
+}
+
+pub(super) fn desk_watch(tabs: &[Tab]) -> Vec<u64> {
+    tabs.iter().filter(|t| !t.pins.is_empty()).map(|t| t.id).collect()
 }
 
 pub(super) fn at(h: HWND, p: (i32, i32)) -> Option<usize> {
@@ -80,6 +101,9 @@ pub(super) fn select(h: HWND, i: usize) {
         return;
     }
     super::note::finish(h);
+    super::select::drop_gap(h);
+    super::columns::up(h);
+    super::slide::cancel(h);
     let from = fence_of(h).and_then(|f| super::anim::extent(h, &f));
     let hit = with(|a| {
         let f = a.fence_of(h)?;

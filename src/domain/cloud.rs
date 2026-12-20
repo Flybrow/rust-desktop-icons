@@ -32,11 +32,11 @@ mod tests {
 
     #[test]
     fn the_question_comes_once_and_only_without_keep_mode() {
-        let mut c = Config::default();
+        let mut c = Config { keep_on_desktop: false, ..Config::default() };
         assert!(c.ask_cloud(true) && !c.ask_cloud(false));
         c.keep_on_desktop = true;
         assert!(!c.ask_cloud(true));
-        c = Config { cloud_asked: true, ..Config::default() };
+        c = Config { cloud_asked: true, keep_on_desktop: false, ..Config::default() };
         assert!(!c.ask_cloud(true));
     }
 }

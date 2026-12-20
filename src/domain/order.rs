@@ -58,6 +58,10 @@ pub fn arrange(items: &[Meta], (sort, desc): (Sort, bool), custom: &[String]) ->
     idx
 }
 
+pub fn rename(order: &mut [String], from: &str, to: &str) {
+    order.iter_mut().filter(|n| n.eq_ignore_ascii_case(from)).for_each(|n| *n = to.to_string());
+}
+
 pub fn reorder(current: &[String], moved: &[String], before: Option<&str>) -> Vec<String> {
     let gone: std::collections::HashSet<String> = moved.iter().map(|m| m.to_ascii_lowercase()).collect();
     let has = |n: &str| gone.contains(&n.to_ascii_lowercase());
@@ -67,12 +71,65 @@ pub fn reorder(current: &[String], moved: &[String], before: Option<&str>) -> Ve
     rest
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Space,
+    Line,
+}
+
+const SPACE: &str = "|space|";
+const LINE: &str = "|line|";
+
+pub fn gap(name: &str) -> Option<Gap> {
+    let n = |p: &str| name.strip_prefix(p).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if n(SPACE) {
+        Some(Gap::Space)
+    } else if n(LINE) {
+        Some(Gap::Line)
+    } else {
+        None
+    }
+}
+
+pub fn gaps(order: &[String]) -> impl Iterator<Item = &String> {
+    order.iter().filter(|n| gap(n).is_some())
+}
+
+pub fn add_gap(order: &[String], kind: Gap, before: Option<&str>) -> (Vec<String>, String) {
+    let used: std::collections::HashSet<u64> = gaps(order).filter_map(|n| n.rsplit('|').next()?.parse().ok()).collect();
+    let next = (1..).find(|n| !used.contains(n)).unwrap_or(0);
+    let marker = format!("{}{next}", if kind == Gap::Space { SPACE } else { LINE });
+    (reorder(order, std::slice::from_ref(&marker), before), marker)
+}
+
+pub fn insert_gap(saved: &[String], shown: Vec<String>, kind: Gap, before: Option<&str>) -> Vec<String> {
+    add_gap(&keep_gaps(saved, shown), kind, before).0
+}
+
+pub fn keep_gaps(old: &[String], mut new: Vec<String>) -> Vec<String> {
+    for (i, g) in old.iter().enumerate().filter(|(_, n)| gap(n).is_some()) {
+        if new.contains(g) {
+            continue;
+        }
+        let next = old[i + 1..].iter().find_map(|n| new.iter().position(|x| x.eq_ignore_ascii_case(n)));
+        new.insert(next.unwrap_or(new.len()), g.clone());
+    }
+    new
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn m(name: &str, dir: bool, modified: u64) -> Meta {
         Meta { name: name.into(), dir, modified, created: 10 - modified, size: modified * 10 % 7 }
+    }
+
+    #[test]
+    fn a_renamed_item_keeps_its_place() {
+        let mut o: Vec<String> = ["a.txt", "B.txt", "c.txt"].map(String::from).to_vec();
+        rename(&mut o, "b.TXT", "z.txt");
+        assert_eq!(o, ["a.txt", "z.txt", "c.txt"]);
     }
 
     #[test]
@@ -112,5 +169,38 @@ mod tests {
         let out = reorder(&all, &["a".into()], None);
         assert_eq!(out.len(), all.len());
         assert_eq!(shown(&out), ["b", "c", "a"]);
+    }
+
+    #[test]
+    fn a_gap_added_while_sorted_by_name_keeps_the_hidden_ones() {
+        let saved: Vec<String> = ["a", "|space|1", "b"].map(String::from).to_vec();
+        let shown: Vec<String> = ["a", "b"].map(String::from).to_vec();
+        let out = insert_gap(&saved, shown, Gap::Space, Some("b"));
+        assert_eq!(out, ["a", "|space|1", "|space|2", "b"], "the hidden gap keeps its place and the new one gets its own number");
+    }
+
+    #[test]
+    fn gaps_are_names_no_file_can_have() {
+        assert_eq!((gap("|space|1"), gap("|line|12")), (Some(Gap::Space), Some(Gap::Line)));
+        assert!([gap("|space|"), gap("|space|x"), gap("space|1"), gap("a.txt"), gap("|line|-1")].iter().all(Option::is_none));
+        let order: Vec<String> = ["a", "|space|1", "b"].map(String::from).to_vec();
+        let (out, marker) = add_gap(&order, Gap::Line, Some("a"));
+        assert_eq!((out, marker.as_str()), (["|line|2", "a", "|space|1", "b"].map(String::from).to_vec(), "|line|2"));
+        let (out, _) = add_gap(&[], Gap::Space, None);
+        assert_eq!(out, ["|space|1"]);
+        let (out, _) = add_gap(&["|space|18446744073709551615".into()], Gap::Space, None);
+        assert_eq!(out.len(), 2);
+        let items = [m("a", false, 1), m("|space|1", false, 0), m("b", false, 2)];
+        assert_eq!(arrange(&items, (Sort::Custom, false), &order), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_sort_change_keeps_the_gaps_where_they_were() {
+        let old: Vec<String> = ["a", "|space|1", "|line|2", "c", "b", "|space|3"].map(String::from).to_vec();
+        let by_name: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        let kept = keep_gaps(&old, by_name);
+        assert_eq!(kept, ["a", "b", "|space|1", "|line|2", "c", "|space|3"]);
+        assert_eq!(keep_gaps(&old, kept.clone()), kept);
+        assert_eq!(keep_gaps(&["|space|1".into(), "gone".into()], vec!["x".into()]), ["x", "|space|1"]);
     }
 }

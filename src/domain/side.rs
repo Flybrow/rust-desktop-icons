@@ -21,6 +21,10 @@ impl Side {
         }
     }
 
+    pub fn scrolls_up(self, note: bool) -> bool {
+        self == Side::Bottom && !note
+    }
+
     pub fn vertical(self) -> bool {
         matches!(self, Side::Left | Side::Right)
     }
@@ -31,6 +35,47 @@ impl Side {
 
     pub fn flipped(self) -> bool {
         matches!(self, Side::Bottom | Side::Left)
+    }
+
+    pub fn bar_radii(self, [tl, tr, br, bl]: [i32; 4]) -> [i32; 4] {
+        if self.vertical() { [tr, br, bl, tl] } else { [tl, tr, br, bl] }
+    }
+
+    pub fn room(self, (x0, y0, x1, y1): Rect, bar: i32, (l, t, r, b): Rect) -> bool {
+        match self {
+            Side::Top => y0 - bar >= t,
+            Side::Bottom => y1 + bar <= b,
+            Side::Left => x0 - bar >= l,
+            Side::Right => x1 + bar <= r,
+        }
+    }
+
+    pub fn glued(self, (x0, y0, x1, y1): Rect, (l, t, r, b): Rect) -> bool {
+        match self {
+            Side::Top => y0 <= t,
+            Side::Bottom => y1 >= b,
+            Side::Left => x0 <= l,
+            Side::Right => x1 >= r,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn grow(self, (x0, y0, x1, y1): Rect, bar: i32) -> Rect {
+        match self {
+            Side::Top => (x0, y0 - bar, x1, y1),
+            Side::Bottom => (x0, y0, x1, y1 + bar),
+            Side::Left => (x0 - bar, y0, x1, y1),
+            Side::Right => (x0, y0, x1 + bar, y1),
+        }
+    }
+
+    pub fn strip(self, (x0, y0, x1, y1): Rect, bar: i32) -> Rect {
+        match self {
+            Side::Top => (x0, y0 + bar, x1, y1),
+            Side::Bottom => (x0, y0, x1, y1 - bar),
+            Side::Left => (x0 + bar, y0, x1, y1),
+            Side::Right => (x0, y0, x1 - bar, y1),
+        }
     }
 
     pub fn zone(self, z: Zone) -> Zone {
