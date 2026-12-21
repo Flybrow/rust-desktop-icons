@@ -115,7 +115,7 @@ with its bar outside against the work-area edge (`Side::glued`) keeps its body t
   source, a %TEMP% file, was deleted), so `clean` only deletes installers of other versions (`release::stale`, in `installer` and %TEMP%)
   and uninstall removes the folder; `tray/updates.rs` deletes the file only after a failed install and ignores update checks while `INSTALLING`).
   `tray/updates.rs` drives it: auto (6 h) and manual checks open the themed popup (notes, Install / Later), download progress is
-  coalesced (`LATEST` + `QUEUED`, never one message per chunk); a manual check asked during an automatic one gets its answer (`ASKED`), download/checksum failures say so (`UpdateDownloadFailed`). Debug `RDI_FAKE_VERSION=0.0.1` pretends to be old (E2E: `update_e2e`).
+  coalesced (`LATEST` + `QUEUED`, never one message per chunk); a manual check asked during an automatic one gets its answer (`ASKED`), download/checksum failures say so (`UpdateDownloadFailed`). Debug `RDI_FAKE_VERSION=0.0.1` pretends to be old (E2E: `update_e2e`), `RDI_SLOW_DOWNLOAD=<ms>` sleeps after each 64 KB chunk (so the test can cancel a download on a fast network).
   An automatic offer waits while the user is busy (full-screen game, presentation: `SHQueryUserNotificationState`). msiexec logs to
   `<msi without .msi>.log` beside it; the relaunch gets the exit code (`--relaunch <code>`) and a failed install is reported at start (`update::failed_install`).
 - `dialog/` themed popup (what's new, update available/progress, notices): `layout.rs` pure + tested, `paint.rs`, `mod.rs` state, `window.rs` proc (a click needs its own button down; closing it while downloading cancels the install);

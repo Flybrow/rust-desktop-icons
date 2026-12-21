@@ -30,6 +30,10 @@ fn start(root: &Path, fake: bool) -> Child {
     support::app(root, if fake { &[("RDI_FAKE_VERSION", "0.0.1"), ("RDI_PERF", "1")] } else { &[("RDI_PERF", "1")] }, &[])
 }
 
+fn slow(root: &Path) -> Child {
+    support::app(root, &[("RDI_FAKE_VERSION", "0.0.1"), ("RDI_SLOW_DOWNLOAD", "100")], &[])
+}
+
 fn stop(mut app: Child) {
     if let Ok(t) = unsafe { FindWindowW(w!("RustDesktopIcons.Tray.dev"), None) } {
         let _ = unsafe { PostMessageW(Some(t), WM_CLOSE, WPARAM(0), LPARAM(0)) };
@@ -117,7 +121,7 @@ fn main() {
 
     let log = data.join("errors.log");
     let _ = fs::remove_file(&log);
-    let app = start(&root, true);
+    let app = slow(&root);
     let pid = app.id();
     if let Some(h) = poll(40, || dialog(pid)) {
         thread::sleep(Duration::from_millis(500));
