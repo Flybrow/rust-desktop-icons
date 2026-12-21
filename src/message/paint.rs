@@ -23,7 +23,7 @@ pub(super) fn render(h: HWND) {
             let center = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
             let rect = |(l, t, r, b): (i32, i32, i32, i32)| RECT { left: l, top: t, right: r, bottom: b };
             frame.text(title, "Rust Desktop Icons", rect((s(54), 0, close.left - s(8), head)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            let text = rect((s(layout::TEXT_X), head + s(6), w - s(layout::PAD), ht));
+            let text = rect((s(layout::TEXT_X), head + s(6), w - s(layout::PAD), head + s(6) + m.shown));
             frame.text(body, &m.text, text, DT_WORDBREAK | if m.rtl { DT_RIGHT | DT_RTLREADING } else { DT_LEFT });
             for (l, r) in m.labels.iter().zip(&m.buttons).skip(1) {
                 frame.text(bold, l, rect(*r), center);

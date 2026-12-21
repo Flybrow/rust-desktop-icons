@@ -252,6 +252,7 @@ pub fn run() {
                 DispatchMessageW(&msg);
             }
         }
+        crate::fence::commit_edits();
         crate::keep::drain();
         crate::visibility::shutdown();
         crate::keep::shutdown();

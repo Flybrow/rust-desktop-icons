@@ -12,6 +12,7 @@ These need real hardware the Sandbox does not have. Tick them on the release bui
 - [ ] Same with Settings → Behavior → Desktop → When the screen changes = **Don't adjust**: fences of the unplugged screen still come to the main screen.
 - [ ] Change the resolution or the scaling of one screen: fences follow (Settings → Behavior → Desktop → When the screen changes).
 - [ ] Right-click menus and submenus of a fence on the second screen open above other windows.
+- [ ] A question (delete a fence) dragged by its header to the other screen re-fits: its text and its Yes/No buttons stay inside it and answer to the mouse.
 
 ## Windows 10 (22H2)
 A Hyper-V VM (Quick Create → "Windows 10 MSIX packaging environment", local account) runs the E2E examples and these checks;

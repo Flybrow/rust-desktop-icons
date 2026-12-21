@@ -1,5 +1,6 @@
 mod group;
 mod keep;
+mod retry;
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -141,6 +142,9 @@ fn main() {
     }
     if wants("stack") {
         keep::run(&mut t, tag + 1, true);
+    }
+    if wants("retry") {
+        retry::run(&mut t, tag + 2);
     }
     let _ = fs::remove_dir_all(&root);
     if t.fails.is_empty() {

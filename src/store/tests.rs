@@ -54,9 +54,12 @@ fn a_locked_backup_does_not_block_saving() {
     fs::remove_dir_all(d).unwrap();
 }
 
+static HOLDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn a_config_that_cannot_be_read_is_never_overwritten() {
     use std::os::windows::fs::OpenOptionsExt;
+    let _one = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
     let d = tmp("held");
     let mut c = Config::default();
     c.fences.push(Fence::new(4, "Kept", (0, 0, 300, 200), Look::default()));
@@ -69,6 +72,32 @@ fn a_config_that_cannot_be_read_is_never_overwritten() {
     assert!(save_to(&d, &Config::default()).is_err());
     assert_eq!(parse(&d.join("config.json")), Some(c));
     *HELD.lock().unwrap() = None;
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_backup_that_cannot_be_read_is_never_replaced_by_defaults() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let _one = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
+    let d = tmp("heldbak");
+    let mut c = Config::default();
+    c.fences.push(Fence::new(4, "Kept", (0, 0, 300, 200), Look::default()));
+    save_to(&d, &c).unwrap();
+    save_to(&d, &c).unwrap();
+    for main in ["config.json", "damaged"] {
+        if main == "config.json" {
+            fs::remove_file(d.join("config.json")).unwrap();
+        } else {
+            fs::write(d.join("config.json"), "{ not json").unwrap();
+        }
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(d.join("config.json.bak")).unwrap();
+        let (_, damage) = load_from(&d);
+        assert_eq!(damage, Some(Damage::Held(d.join("config.json"))), "{main}: an unreadable backup holds every save");
+        drop(lock);
+        assert!(save_to(&d, &Config::default()).is_err() && save_to(&d, &Config::default()).is_err());
+        assert_eq!(parse(&d.join("config.json.bak")), Some(c.clone()), "{main}: the backup is kept");
+        *HELD.lock().unwrap() = None;
+    }
     fs::remove_dir_all(d).unwrap();
 }
 
@@ -276,7 +305,9 @@ fn a_damaged_config_never_becomes_the_backup() {
 #[test]
 fn uninstall_removes_only_app_files_and_kept_installers() {
     assert!(
-        ["config.json", "config.json.bak", "errors.log", "rdi_hook-ab.dll", "rust-desktop-icons-1.4.1-x64.msi"].iter().all(|n| ours(n))
+        ["config.json", "config.json.bak", "keep.journal", "errors.log", "rdi_hook-ab.dll", "rust-desktop-icons-1.4.1-x64.msi"]
+            .iter()
+            .all(|n| ours(n))
     );
     assert!(!["report.pdf", "rust-desktop-icons-notes.txt", "photo.msi"].iter().any(|n| ours(n)));
 }

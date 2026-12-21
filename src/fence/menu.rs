@@ -91,21 +91,22 @@ fn build(a: &mut App, f: &Fence, gap_ok: bool) -> HMENU {
     m
 }
 
-pub(super) fn context(h: HWND) {
+pub(super) fn context(h: HWND, keyboard: bool) {
     let p = cursor(h);
-    if columns::context(h, p) {
+    if !keyboard && columns::context(h, p) {
         return;
     }
-    if let Some(i) = tabs::at(h, p) {
+    if let Some(i) = tabs::at(h, p).filter(|_| !keyboard) {
         tabs::select(h, i);
     }
-    if let Some(t) = items::item_at(h, p) {
+    if let Some(t) = items::item_at(h, p).filter(|_| !keyboard) {
         return super::short::on_item(h, &t);
     }
     let Some(f) = fence_of(h) else { return };
     let gap_ok = gaps::allowed(h);
     let Some((m, rtl)) = with(|a| (build(a, &f, gap_ok), a.rtl())) else { return };
-    let id = crate::layered::menu::track(host::for_menu(h), m, cursor_pos(), rtl);
+    let at = if keyboard { super::keyboard_spot(h, None) } else { cursor_pos() };
+    let id = crate::layered::menu::track(host::for_menu(h), m, at, rtl);
     if arrange::handle(h, id) || group::handle(h, id) || desks::handle(h, id) || gaps::handle(h, id, None) {
         return;
     }

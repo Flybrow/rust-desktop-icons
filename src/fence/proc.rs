@@ -58,7 +58,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             peek::reveal(h, to_client(h, xy(lp)));
             tabs::hover(h, xy(lp));
         }
-        WM_NCRBUTTONUP if wp.0 as u32 == HTCAPTION => peek::keep_open(h, || crate::undo::step(|| menu::context(h))),
+        WM_NCRBUTTONUP if wp.0 as u32 == HTCAPTION => peek::keep_open(h, || crate::undo::step(|| menu::context(h, false))),
         WM_LBUTTONDBLCLK if crate::undo::step(|| columns::down(h, xy(lp))) => {}
         WM_LBUTTONDBLCLK if note::double(h, xy(lp)) => {}
         WM_LBUTTONDBLCLK if !press::double(h, wp.0 & (MK_CONTROL | MK_SHIFT) != 0) => {}
@@ -73,7 +73,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => crate::undo::step(|| select::up(h)),
         WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT && (note::cursor(h) || columns::cursor(h)) => return LRESULT(1),
         WM_CONTEXTMENU if lp.0 == -1 && crate::undo::step(|| keys::handle(h, windows::Win32::UI::Input::KeyboardAndMouse::VK_APPS.0)) => {}
-        WM_CONTEXTMENU => peek::keep_open(h, || crate::undo::step(|| menu::context(h))),
+        WM_CONTEXTMENU => peek::keep_open(h, || crate::undo::step(|| menu::context(h, lp.0 == -1))),
         WM_MOUSEMOVE => {
             track_leave(h);
             tabs::off_bar(h);

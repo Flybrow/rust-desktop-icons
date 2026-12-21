@@ -29,8 +29,10 @@ pub fn recover() {
 }
 
 pub fn register_verb() {
-    if let Some((fence, portal)) = with(|a| (a.t(T::DesktopVerb), a.t(T::DesktopPortalVerb))).filter(|_| !cfg!(debug_assertions)) {
-        shell::set_desktop_verbs(fence, portal);
+    if let Some((fence, portal)) = with(|a| (a.t(T::DesktopVerb), a.t(T::DesktopPortalVerb))).filter(|_| !cfg!(debug_assertions))
+        && !shell::set_desktop_verbs(fence, portal)
+    {
+        report::log(r"cannot write the desktop menu entries (HKCU\Software\Classes\DesktopBackground\Shell\RustDesktopIcons)");
     }
 }
 

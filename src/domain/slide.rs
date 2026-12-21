@@ -38,7 +38,7 @@ pub fn live(n: usize, moved: &[usize], over: usize) -> Option<Vec<usize>> {
     }
     let mut picked = moved.to_vec();
     picked.sort_unstable();
-    let mut rest: Vec<usize> = (0..n).filter(|i| !picked.contains(i)).collect();
+    let mut rest: Vec<usize> = (0..n).filter(|i| picked.binary_search(i).is_err()).collect();
     let at = rest.iter().position(|&i| i == over)? + usize::from(over > picked[0]);
     rest.splice(at..at, picked);
     changed(rest)
@@ -53,6 +53,14 @@ pub fn restore<K: PartialEq>(now: &[K], orig: &[K]) -> Option<Vec<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragging_thousands_of_icons_stays_fast() {
+        let moved: Vec<usize> = (0..40_000).step_by(2).collect();
+        let t = std::time::Instant::now();
+        assert!(live(40_000, &moved, 1).is_some());
+        assert!(t.elapsed().as_millis() < 1000, "one drag-over took {} ms", t.elapsed().as_millis());
+    }
 
     #[test]
     fn the_dragged_item_takes_the_place_under_the_cursor() {

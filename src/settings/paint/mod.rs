@@ -89,7 +89,7 @@ pub(super) fn render(h: HWND) {
         let chips = rows
             .iter()
             .map(|r| match &r.ctl {
-                rows::Ctl::Value(v) => Some(chip(x_end, rows::sized(chips_font, None, v), &s)),
+                rows::Ctl::Value(v) => Some(chip(x_end, rows::sized(chips_font, None, v).min(s(rows::CHIP_TEXT)), &s)),
                 _ => None,
             })
             .collect();

@@ -73,12 +73,22 @@ pub fn create() -> Option<HWND> {
     Some(h)
 }
 
+thread_local! {
+    static MISSED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 pub fn add_icon(h: HWND) {
     let shown = icon(h, NIM_ADD) || icon(h, NIM_MODIFY);
-    if !shown {
-        report::log("tray icon not added yet, retrying");
+    let missed = if shown { 0 } else { MISSED.get() + 1 };
+    MISSED.set(missed);
+    if noted(missed) {
+        report::log(&format!("tray icon not added yet ({missed} tries), retrying"));
     }
     timers::set(timers::ICON, (!shown).then_some(2000));
+}
+
+fn noted(missed: u32) -> bool {
+    missed.is_power_of_two()
 }
 
 pub fn icon(h: HWND, op: NOTIFY_ICON_MESSAGE) -> bool {
@@ -115,6 +125,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_COMMAND if (wp.0 >> 16) as u32 == EN_KILLFOCUS => crate::prompt::finish(true),
         WM_QUERYENDSESSION => return LRESULT(1),
         WM_ENDSESSION if wp.0 != 0 => {
+            crate::fence::commit_edits();
             crate::keep::drain();
             visibility::shutdown();
             crate::keep::shutdown();
@@ -204,4 +215,11 @@ fn quit(reason: &str) {
     report::log(reason);
     crate::perf::flush();
     unsafe { PostQuitMessage(0) }
+}
+
+#[cfg(test)]
+#[test]
+fn a_missing_tray_logs_less_and_less_often() {
+    assert_eq!((1..=1800).filter(|n| noted(*n)).count(), 11, "an hour of retries every 2 s writes 11 lines, not 1800");
+    assert!(!noted(0));
 }

@@ -19,7 +19,8 @@ pub(super) fn over(h: HWND, at: (i32, i32)) {
     let Some(i) = super::items::slot_at(h, at) else { return };
     let Some(moved) = view(h, |v| v.live.as_ref().map(|l| l.moved.clone())).flatten() else { return };
     shuffle(h, |paths| {
-        let picked: Vec<usize> = moved.iter().filter_map(|m| paths.iter().position(|p| p == m)).collect();
+        let at: std::collections::HashMap<_, usize> = paths.iter().enumerate().map(|(i, p)| (p, i)).collect();
+        let picked: Vec<usize> = moved.iter().filter_map(|m| at.get(m).copied()).collect();
         (picked.len() == moved.len()).then(|| slide::live(paths.len(), &picked, i)).flatten()
     });
 }

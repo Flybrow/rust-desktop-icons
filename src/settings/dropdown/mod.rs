@@ -37,10 +37,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     }
 }
 
-pub fn open() -> bool {
-    DROP.with_borrow(|d| d.is_some())
-}
-
 fn place(anchor: RECT, (w, h): (i32, i32), area: RECT, right: bool, gap: i32) -> (i32, i32) {
     let x = if right { anchor.right - w } else { anchor.left };
     let y = if anchor.bottom + gap + h <= area.bottom { anchor.bottom + gap } else { (anchor.top - gap - h).max(area.top) };

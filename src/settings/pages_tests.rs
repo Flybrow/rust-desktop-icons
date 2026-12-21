@@ -161,6 +161,42 @@ fn the_sidebar_lists_every_page_under_its_section_title() {
 }
 
 #[test]
+fn every_explanation_keeps_its_lines_at_every_screen_scale() {
+    use windows::Win32::Graphics::Gdi::{DT_LEFT, DT_WORDBREAK, FW_NORMAL};
+    let mut a = app();
+    for (lang, _) in crate::i18n::LANGS {
+        a.cfg.lang = Some(lang.to_string());
+        for dpi in [120, 144, 168] {
+            let s = |v: i32| v * dpi / 96;
+            let font = a.font(s(12), FW_NORMAL.0);
+            for p in 0..PAGES.len() {
+                for r in super::super::rows::fitted_at(&mut a, p, dpi).iter().filter(|r| !r.desc.is_empty() && r.ctl != Ctl::Note) {
+                    let w = s(super::super::layout::text_w(r, super::super::rows::WIDTH) - 8);
+                    let drawn = crate::layered::measure(font, &r.desc.encode_utf16().collect::<Vec<u16>>(), w, DT_LEFT | DT_WORDBREAK);
+                    assert!(s(r.text_h) >= drawn, "{lang} at {dpi} dpi: {} needs {drawn} px, gets {}", r.label, s(r.text_h));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_value_chip_leaves_room_for_its_row() {
+    let mut a = app();
+    let kinds = crate::domain::kind::Kind::ALL.to_vec();
+    a.cfg.fences[0].tabs[0].kinds = kinds;
+    for p in 0..PAGES.len() {
+        for r in super::super::rows::fitted_at(&mut a, p, 96).iter().filter(|r| matches!(r.ctl, Ctl::Value(_))) {
+            assert!(
+                super::super::layout::text_w(r, super::super::rows::WIDTH) > 200,
+                "{}: the label and its explanation keep their width",
+                r.label
+            );
+        }
+    }
+}
+
+#[test]
 fn every_explanation_is_shown_whole_in_every_language() {
     let mut a = app();
     for (lang, _) in crate::i18n::LANGS {

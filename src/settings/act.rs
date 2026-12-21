@@ -236,6 +236,14 @@ fn perform(h: HWND, act: rows::Act) {
     }
 }
 
+thread_local! {
+    static ACTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn acting() -> bool {
+    ACTING.get()
+}
+
 pub(super) fn click(h: HWND, i: usize, link: bool) {
     with(|a| a.panel.as_mut().map(|p| p.clicked = Some(i)));
     let pick = |r: &rows::Row| r.reset.filter(|_| link).or(r.act);
@@ -243,7 +251,9 @@ pub(super) fn click(h: HWND, i: usize, link: bool) {
         if !matches!(act, rows::Act::Key(_)) {
             super::stop_capture();
         }
+        ACTING.set(true);
         crate::undo::step(|| perform(h, act));
+        ACTING.set(false);
         refresh();
     }
 }

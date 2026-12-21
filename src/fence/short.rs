@@ -86,7 +86,7 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
         sub.keep();
     }
     tidy(m);
-    let id = crate::layered::menu::track(host::for_menu(h), m, cursor_pos(), rtl);
+    let id = crate::layered::menu::track(host::for_menu(h), m, at, rtl);
     let first = || paths.first().cloned();
     match id {
         0 => {}

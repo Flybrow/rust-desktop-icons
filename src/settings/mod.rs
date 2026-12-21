@@ -138,7 +138,7 @@ pub fn customize(fence: u64) {
 }
 
 fn show(fence: Option<u64>) {
-    if dropdown::open() {
+    if act::acting() {
         return;
     }
     crate::visibility::end_peek();

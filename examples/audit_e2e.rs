@@ -691,6 +691,54 @@ fn public_off(t: &mut Run) {
     let _ = fs::remove_dir_all(&root);
 }
 
+fn public_game(t: &mut Run) {
+    let tag = std::process::id();
+    let public = PathBuf::from(r"C:\Users\Public\Desktop");
+    let exe_dir = env::temp_dir().join(format!("rdi-pg-{tag}"));
+    fs::create_dir_all(&exe_dir).unwrap();
+    let exe = exe_dir.join("pg.exe");
+    fs::write(&exe, "x").unwrap();
+    let link = public.join(format!("pg-{tag}.rdie2e.lnk"));
+    let w = work();
+    let mut cfg = base(json!([{"id": 1, "x": w.left + scale(300), "y": w.top + scale(300), "w": 360, "h": 240,
+        "tabs": [{"id": 1, "title": "Games", "kinds": ["Games"]}]}]));
+    cfg["keep_on_desktop"] = json!(true);
+    cfg["auto_sort"] = json!(true);
+    cfg["settings_key"] = json!({"mods": 7, "vk": 121});
+    let (root, data) = separate("pubgame", cfg, &[]);
+    let mut child = app(&root, &[("RDI_REAL_DESKTOP", "1"), ("RDI_AGE_MS", "4000")], &[]);
+    sleep(3000);
+    support::shortcut(&exe, &link);
+    let past = std::time::SystemTime::now() - Duration::from_secs(120);
+    let _ = fs::File::options().write(true).open(&link).and_then(|f| {
+        use std::os::windows::fs::FileTimesExt;
+        f.set_times(fs::FileTimes::new().set_modified(past).set_created(past))
+    });
+    sleep(6000);
+    chord(&[VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10]);
+    let off = support::settings::set(child.id(), &data, ("Desktop", "Keep files on the desktop (visible in Explorer)"), None);
+    sleep(500);
+    let _ = support::answer(child.id(), &[VK_RETURN]);
+    let keep_off = wait(10, || support::saved(&data)["keep_on_desktop"] == json!(false));
+    let key = format!(r"HKCU\System\GameConfigStore\Children\rdie2e-{tag}");
+    let reg = std::process::Command::new("reg")
+        .args(["add", &key, "/v", "MatchedExeFullPath", "/t", "REG_SZ", "/d"])
+        .arg(&exe)
+        .arg("/f")
+        .status();
+    sleep(12000);
+    t.check(
+        link.exists() && off && keep_off && reg.is_ok_and(|s| s.success()),
+        &format!("a Public shortcut that becomes a game is left on the Public desktop once keep mode is off (keep off {keep_off}, still there {})", link.exists()),
+    );
+    quit(&mut child);
+    let _ = std::process::Command::new("reg").args(["delete", &key, "/f"]).status();
+    let _ = fs::remove_file(&link);
+    for d in [root.clone(), exe_dir] {
+        let _ = fs::remove_dir_all(d);
+    }
+}
+
 fn run(name: &str) -> bool {
     let only: Vec<String> = env::args().skip_while(|a| a != "--only").skip(1).collect();
     only.is_empty() || only.iter().any(|o| o == name)
@@ -968,6 +1016,99 @@ fn privacy_menu(t: &mut Run) {
     t.check(
         spot.is_some() && open && after * 3 > shown * 2,
         &format!("a menu of the app does not mask the names while the desktop is in use ({after} edges, {shown} shown)"),
+    );
+    quit(&mut child);
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn private_rename(t: &mut Run) {
+    let (root, _, _) = private("prename", "Never");
+    let mut child = app(&root, &[], &[]);
+    let h = support::poll(10, || windows(child.id(), "RustDesktopIcons.Fence").first().copied()).unwrap_or_default();
+    sleep(1500);
+    click(cell(h, 0));
+    focus(h);
+    sleep(300);
+    chord(&[VK_F2]);
+    let shown = wait(2, || !windows(child.id(), "Edit").is_empty());
+    chord(&[VK_ESCAPE]);
+    t.check(!shown, "F2 on a masked icon opens no rename box showing its real name");
+    quit(&mut child);
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn pick_hover(t: &mut Run) {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CANCELMODE};
+    let w = work();
+    let cfg = base(json!([{"id": 1, "x": w.left + scale(40), "y": w.top + scale(60), "w": scale(360), "h": scale(240),
+        "tabs": [{"id": 1, "title": "Memo", "note": "Hello"}]}]));
+    let (root, data) = separate("pickhover", cfg, &[]);
+    let mut child = app(&root, &[("RDI_TOP", "1"), ("RDI_PERF", "1")], &[]);
+    sleep(2500);
+    let memo = rect(windows(child.id(), "RustDesktopIcons.Fence").first().copied().unwrap_or_default());
+    click(((memo.left + memo.right) / 2, memo.bottom - scale(30)));
+    sleep(500);
+    click((memo.left + scale(65), memo.top + scale(86)));
+    let pick = support::poll(3, || unsafe { FindWindowW(windows::core::w!("RdiNotePick"), None) }.ok());
+    let r = pick.map(rect).unwrap_or_default();
+    let row = (r.left + scale(60), r.top + scale(6) + scale(28) * 3 + scale(8));
+    let wiggle = |t0: f64| {
+        (0..8).for_each(|i| {
+            support::point((row.0 + i % 2, row.1 + i % 3));
+            sleep(60);
+        });
+        sleep(400);
+        (t0, support::perf::now())
+    };
+    support::point(row);
+    sleep(400);
+    let still = wiggle(support::perf::now());
+    support::point((r.right - scale(5), r.top + scale(12)));
+    sleep(200);
+    support::press(true);
+    sleep(200);
+    if let Some(p) = pick {
+        let _ = unsafe { PostMessageW(Some(p), WM_CANCELMODE, Default::default(), Default::default()) };
+    }
+    sleep(200);
+    support::point((r.right + scale(200), r.top + scale(100)));
+    support::press(false);
+    sleep(300);
+    support::point(row);
+    sleep(400);
+    let lost = wiggle(support::perf::now());
+    chord(&[VK_ESCAPE]);
+    chord(&[VK_ESCAPE]);
+    quit(&mut child);
+    let log = support::perf::log(&data);
+    let h = pick.map(|p| p.0 as isize);
+    let (a, b) = (support::perf::count(&log, "pick", h, still), support::perf::count(&log, "pick", h, lost));
+    t.check(pick.is_some() && a == 0, &format!("the font list draws nothing while the mouse stays on one row ({a} renders)"));
+    t.check(pick.is_some() && b == 0, &format!("a scrollbar drag cut short (lost capture) stops scrolling the font list ({b} renders)"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn keyboard_fence_menu(t: &mut Run) {
+    let w = work();
+    let cfg =
+        base(json!([{"id": 1, "x": w.left + scale(300), "y": w.top + scale(300), "w": scale(360), "h": scale(240), "auto_height": false,
+        "tabs": [{"id": 1, "title": "Keys"}]}]));
+    let (root, _) = separate("keymenu", cfg, &[(1, "k1.txt"), (1, "k2.txt")]);
+    let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
+    sleep(2500);
+    let h = windows(child.id(), "RustDesktopIcons.Fence").first().copied().unwrap_or_default();
+    let r = rect(h);
+    click(((r.left + r.right) / 2, r.bottom - scale(20)));
+    focus(h);
+    support::point(cell(h, 0));
+    sleep(400);
+    chord(&[VK_SHIFT, VK_F10]);
+    let open = menu::open();
+    let items = menu::entries();
+    menu::close();
+    t.check(
+        open && items.iter().any(|e| e.starts_with("Customize")),
+        &format!("Shift+F10 with nothing selected opens the fence menu, whatever icon the mouse is on ({items:?})"),
     );
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);
@@ -1630,6 +1771,28 @@ fn drag_locked(t: &mut Run) {
     let _ = fs::remove_dir_all(&root);
 }
 
+fn close_rename(t: &mut Run) {
+    let w = work();
+    let cfg = base(json!([{"id": 1, "x": w.left + scale(200), "y": w.top + scale(200), "w": scale(360), "h": scale(240),
+        "auto_height": false, "tabs": [{"id": 1, "title": "Before"}]}]));
+    let (root, data) = separate("closerename", cfg, &[(1, "before-close.txt")]);
+    let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
+    sleep(2500);
+    let h = windows(child.id(), "RustDesktopIcons.Fence").first().copied().unwrap_or_default();
+    click(cell(h, 0));
+    focus(h);
+    sleep(300);
+    chord(&[VK_F2]);
+    let editing = wait(3, || !windows(child.id(), "Edit").is_empty());
+    chord(&[VK_CONTROL, VK_A]);
+    type_text("kept-on-close.txt");
+    sleep(300);
+    quit(&mut child);
+    let kept = data.join("fences").join("1").join("kept-on-close.txt").exists();
+    t.check(editing && kept, &format!("a rename box left open is kept when the app is closed (WM_CLOSE) (editing {editing})"));
+    let _ = fs::remove_dir_all(&root);
+}
+
 fn paste_noop(t: &mut Run) {
     let tag = std::process::id();
     let w = work();
@@ -1890,7 +2053,7 @@ fn drag_explorer(t: &mut Run) {
 
 type Alone = fn(&mut Run);
 
-const ALONE: [(&str, Alone); 34] = [
+const ALONE: [(&str, Alone); 39] = [
     ("crash", crash),
     ("stack", stack),
     ("cut", cut_paste),
@@ -1919,6 +2082,11 @@ const ALONE: [(&str, Alone); 34] = [
     ("public_portal", public_portal),
     ("explorer_desktop", explorer_desktop),
     ("drag_locked", drag_locked),
+    ("close_rename", close_rename),
+    ("public_game", public_game),
+    ("private_rename", private_rename),
+    ("pick_hover", pick_hover),
+    ("keyboard_fence_menu", keyboard_fence_menu),
     ("paste_noop", paste_noop),
     ("paste_desk", paste_desk),
     ("drag_cancel", drag_cancel),

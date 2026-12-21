@@ -21,6 +21,7 @@ pub const CARD_END: i32 = 22;
 pub const TEXT_PAD: i32 = 116;
 pub const CTL_W: i32 = 58;
 pub const CHIP_PAD: i32 = 44;
+pub const CHIP_TEXT: i32 = 240;
 
 pub fn width(area: i32) -> i32 {
     super::rows::WIDTH.min(area - 24).max(MIN_W)

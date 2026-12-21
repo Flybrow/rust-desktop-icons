@@ -118,9 +118,11 @@ fn choose(i: Option<usize>, typed: bool) {
 }
 
 fn changed(f: impl FnOnce(&mut Pick)) {
-    if let Some(win) = with(|p| {
+    if let Some((win, true)) = with(|p| {
+        let seen = |p: &Pick| (p.list.hot, p.list.top, p.typed.0.clone());
+        let before = seen(p);
         f(p);
-        p.win
+        (p.win, seen(p) != before)
     }) {
         paint::render(win);
     }
@@ -184,6 +186,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             with(|p| p.drag = None);
             let _ = unsafe { ReleaseCapture() };
         }
+        WM_CAPTURECHANGED => _ = with(|p| p.drag = None),
         WM_MOUSEWHEEL => {
             wheel(crate::win::wheel(wp));
         }

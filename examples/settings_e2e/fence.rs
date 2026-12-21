@@ -61,6 +61,40 @@ pub fn fence(u: &mut Ui) {
         listed && u.until(|c| f(c, 1, "corner") == "Square") && u.cfg()["look"]["corner"] == global,
         "the Settings shortcut pressed while a list is open does not move the choice to every fence",
     );
+    let color = u.cfg()["look"]["color"].clone();
+    u.row("Color");
+    let dialog = poll(5, || windows(u.pid, "#32770").first().copied());
+    chord(&SETTINGS);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let alive = dialog.is_some_and(|d| windows(u.pid, "#32770").contains(&d));
+    if let Some(d) = dialog {
+        use windows::Win32::UI::{
+            Input::KeyboardAndMouse::{VK_END, VK_HOME, VK_RETURN, VK_SHIFT},
+            WindowsAndMessaging::{GetDlgItem, SetForegroundWindow},
+        };
+        let _ = unsafe { SetForegroundWindow(d) };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        for (id, v) in [(706, "10"), (707, "200"), (708, "30")] {
+            if let Ok(e) = unsafe { GetDlgItem(Some(d), id) } {
+                let r = rect(e);
+                crate::support::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+                chord(&[VK_HOME]);
+                chord(&[VK_SHIFT, VK_END]);
+                crate::support::type_text(v);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        chord(&[VK_RETURN]);
+    }
+    let done = u.until(|c| f(c, 1, "color") != Value::Null && f(c, 1, "color") != color);
+    u.check(
+        alive && done && u.cfg()["look"]["color"] == color,
+        &format!(
+            "the Settings shortcut pressed while the color picker is open does not move the color to every fence (picker {alive}, fence {}, all {})",
+            f(&u.cfg(), 1, "color"),
+            u.cfg()["look"]["color"]
+        ),
+    );
     chord(&SETTINGS);
     std::thread::sleep(std::time::Duration::from_millis(800));
     u.page(1);

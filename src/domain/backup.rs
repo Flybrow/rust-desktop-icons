@@ -52,6 +52,12 @@ impl Config {
         let mut i = self.replace(other);
         if foreign {
             (i.orphans, i.foreign) = (vec![], true);
+            let kept = self.fences.iter().flat_map(|f| f.tabs.iter().map(move |t| (f, t))).filter(|(_, t)| t.files() && !t.pins.is_empty());
+            let at = kept.clone().next().map(|(f, _)| (f.x, f.y));
+            let tabs: Vec<Tab> = kept.map(|(_, t)| t.clone()).collect();
+            if let Some(at) = at.filter(|_| self.keep_on_desktop) {
+                i.cfg.gather(tabs, at);
+            }
         }
         i
     }
@@ -175,6 +181,24 @@ mod tests {
         mine.pin(1, 1, vec![Pin { path: r"C:\U\Desktop\b.pdf".into(), id: 4 }]);
         let i = mine.import(Config { fences: theirs.fences.clone(), ..Config::default() }, false, &[]);
         assert_eq!(i.cfg.pinned(), mine.pinned(), "files kept on this desktop stay in their fence");
+    }
+
+    #[test]
+    fn a_foreign_import_keeps_this_pcs_kept_files_in_a_fence() {
+        let mut mine = Config {
+            keep_on_desktop: true,
+            fences: vec![Fence::new(1, "Bills", (40, 60, 300, 200), Look::default())],
+            ..Config::default()
+        };
+        mine.pin(1, 1, vec![Pin { path: r"C:\U\Desktop\a.pdf".into(), id: 3 }]);
+        let theirs = Config { fences: vec![Fence::new(1, "X", (0, 0, 300, 200), Look::default())], ..Config::default() };
+        let i = mine.import(theirs.clone(), true, &[1]);
+        assert_eq!(i.cfg.pinned(), mine.pinned(), "files kept on this desktop are not left loose");
+        let f = i.cfg.fences.iter().find(|f| f.tabs.iter().any(|t| !t.pins.is_empty())).unwrap();
+        assert_eq!((f.x, f.y, f.tabs[0].title.as_str(), i.cfg.fences.len()), (40, 60, "Bills", 2));
+        assert_eq!(i.cfg.clone().sanitized(), i.cfg);
+        mine.keep_on_desktop = false;
+        assert!(mine.import(theirs, true, &[1]).cfg.fences.len() == 1, "keep mode off: the folders come back through recover");
     }
 
     #[test]

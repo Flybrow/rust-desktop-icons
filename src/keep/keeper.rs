@@ -57,7 +57,7 @@ pub fn tick() {
         return;
     }
     let watched = HOOK.get().0 != 0 && listview().is_some_and(|l| l.0 as isize == HOOK.get().1);
-    if watched && STACKED.get().is_some() && STACKED.get() == stacked_now() {
+    if watched && STACKED.get().is_some() && STACKED.get() == stacked_now() && !super::inject::retry_due() {
         return;
     }
     apply();

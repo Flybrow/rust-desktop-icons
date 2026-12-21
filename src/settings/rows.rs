@@ -11,7 +11,8 @@ pub const WIDTH: i32 = SIDE + 720;
 pub const HEIGHT: i32 = 600;
 
 pub use super::layout::{
-    CARD_END, CARD_X, CHIP_PAD, CTL_W, ITEM, LINK_X, NOTE_GAP, SECOND_LINE, cards, framed, hit, layout, link, on_reset, sidebar_at, total,
+    CARD_END, CARD_X, CHIP_PAD, CHIP_TEXT, CTL_W, ITEM, LINK_X, NOTE_GAP, SECOND_LINE, cards, framed, hit, layout, link, on_reset,
+    sidebar_at, total,
 };
 
 pub use super::pages::{GROUPS, Nav, PAGES, breaks, build, current, name, sidebar, tallest, target};
@@ -42,22 +43,29 @@ pub(super) fn sized(font: windows::Win32::Graphics::Gdi::HFONT, width: Option<i3
 }
 
 pub fn fitted(a: &mut App, page: usize) -> Vec<Row> {
+    let dpi = a.panel.as_ref().map_or(96, |p| crate::win::scale(p.hwnd, 96));
+    fitted_at(a, page, dpi)
+}
+
+pub fn fitted_at(a: &mut App, page: usize, dpi: i32) -> Vec<Row> {
     use windows::Win32::Graphics::Gdi::{FW_NORMAL, FW_SEMIBOLD};
+    let s = |v: i32| v * dpi / 96;
+    let back = |v: i32| (v * 96 + dpi - 1) / dpi;
     let (small, normal, pill, chip) =
-        (a.font(12, FW_NORMAL.0), a.font(13, FW_NORMAL.0), a.font(12, FW_SEMIBOLD.0), a.font(13, FW_SEMIBOLD.0));
+        (a.font(s(12), FW_NORMAL.0), a.font(s(13), FW_NORMAL.0), a.font(s(12), FW_SEMIBOLD.0), a.font(s(13), FW_SEMIBOLD.0));
     let width = a.panel.as_ref().map_or(WIDTH, |p| p.width);
     let mut rows = build(a, page);
     for r in &mut rows {
         r.ctl_w = match &r.ctl {
-            Ctl::Value(v) => sized(chip, None, v) + CHIP_PAD + 12,
+            Ctl::Value(v) => back(sized(chip, None, v)).min(CHIP_TEXT) + CHIP_PAD + 12,
             Ctl::Toggle(_) | Ctl::Swatch(_) => CTL_W,
             _ => 0,
         };
         let (font, text) = if r.ctl == Ctl::Note { (normal, &r.label) } else { (small, &r.desc) };
-        r.text_h = sized(font, Some(super::layout::text_w(r, width) - 8), text);
+        r.text_h = back(sized(font, Some(s(super::layout::text_w(r, width) - 8)), text));
         if let Some(act) = r.reset {
             r.link = format!("↺ {}", a.t(if matches!(act, Act::Unset(_)) { T::UseAll } else { T::ResetDefault }));
-            r.link_w = sized(pill, None, &r.link);
+            r.link_w = back(sized(pill, None, &r.link));
         }
     }
     rows

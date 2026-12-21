@@ -26,7 +26,12 @@ pub fn link_info(p: &Path) -> Option<(String, Option<String>)> {
 }
 
 pub fn located(p: &Path) -> PathBuf {
-    shortcut(p).map(|(t, _, _)| PathBuf::from(t)).filter(|t| t.exists()).unwrap_or_else(|| p.to_path_buf())
+    let target = shortcut(p).map(|(t, _, _)| t);
+    target.filter(|t| reachable(super::remote(t), || Path::new(t).exists())).map_or_else(|| p.to_path_buf(), PathBuf::from)
+}
+
+fn reachable(remote: bool, exists: impl FnOnce() -> bool) -> bool {
+    remote || exists()
 }
 
 fn browsable(args: &str, attrs: u32, remote: bool, is_dir: impl FnOnce() -> bool) -> bool {
@@ -152,6 +157,8 @@ mod tests {
         assert!(browsable("", 0x10, true, offline), "a folder recorded in the shortcut opens inside the fence");
         assert!(!browsable("", 0, true, offline) && !browsable("", 0x20, true, offline));
         assert!(browsable("", 0, false, || true) && !browsable("-x", 0x10, false, || true));
+        assert!(reachable(true, offline), "Open file location trusts a network target instead of waiting for the share");
+        assert!(reachable(false, || true) && !reachable(false, || false));
     }
 
     #[test]

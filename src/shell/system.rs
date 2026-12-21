@@ -56,7 +56,7 @@ pub fn hide_key() -> String {
 }
 
 pub fn set_visibility(s: Sys, value: Option<u32>) -> bool {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || !changes(visibility(s), value) {
         return true;
     }
     let ok = match value {
@@ -68,4 +68,15 @@ pub fn set_visibility(s: Sys, value: Option<u32>) -> bool {
     }
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     ok
+}
+
+fn changes(now: Option<u32>, wanted: Option<u32>) -> bool {
+    now != wanted
+}
+
+#[cfg(test)]
+#[test]
+fn an_icon_already_hidden_is_not_written_again_nor_announced_to_explorer() {
+    assert!(!changes(Some(1), Some(1)) && !changes(None, None), "no registry write, no SHCNE_ASSOCCHANGED broadcast");
+    assert!(changes(Some(0), Some(1)) && changes(Some(1), None));
 }

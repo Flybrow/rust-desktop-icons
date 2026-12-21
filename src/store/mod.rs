@@ -57,6 +57,7 @@ pub fn save(c: &Config) -> io::Result<()> {
     save_to(&root(), c)
 }
 
+#[cfg(test)]
 fn parse(p: &Path) -> Option<Config> {
     Config::parse(&fs::read(p).ok()?).ok()
 }
@@ -94,15 +95,29 @@ fn aside(dir: &Path, name: &str) -> PathBuf {
 
 fn load_from(dir: &Path) -> (Config, Option<Damage>) {
     let (main, bak) = (dir.join("config.json"), dir.join("config.json.bak"));
-    let fallback = || parse(&bak).unwrap_or(Config { keep_on_desktop: false, ..Config::default() }).sanitized();
+    let backup = || match read(&bak) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        b => Ok(b.ok().and_then(|b| Config::parse(&b).ok())),
+    };
+    let spare = |c: Option<Config>| c.unwrap_or(Config { keep_on_desktop: false, ..Config::default() }).sanitized();
+    let rescue = |damage: Option<Damage>| match backup() {
+        Err(_) => (spare(None), hold(main.clone())),
+        Ok(c) => (spare(c), damage),
+    };
     good(&main, Some(false));
     let bytes = match read(&main) {
         Err(e) if e.kind() == io::ErrorKind::NotFound && !bak.exists() => return (Config::default().sanitized(), None),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let damage = parse(&bak).is_none().then(|| aside(dir, "config.json.bak")).filter(|b| fs::rename(&bak, b).is_ok());
-            return (fallback(), damage.map(Damage::SetAside));
+            return match backup() {
+                Err(_) => (spare(None), hold(main)),
+                Ok(Some(c)) => (spare(Some(c)), None),
+                Ok(None) => {
+                    let damage = Some(aside(dir, "config.json.bak")).filter(|b| fs::rename(&bak, b).is_ok());
+                    (spare(None), damage.map(Damage::SetAside))
+                }
+            };
         }
-        Err(_) => return (fallback(), hold(main)),
+        Err(_) => return rescue(hold(main.clone())),
         Ok(b) => b,
     };
     if let Ok(c) = Config::parse(&bytes) {
@@ -111,8 +126,8 @@ fn load_from(dir: &Path) -> (Config, Option<Damage>) {
     }
     let bad = aside(dir, "config.json");
     match fs::rename(&main, &bad) {
-        Ok(()) => (fallback(), Some(Damage::SetAside(bad))),
-        Err(_) => (fallback(), hold(main)),
+        Ok(()) => rescue(Some(Damage::SetAside(bad))),
+        Err(_) => rescue(hold(main.clone())),
     }
 }
 
@@ -200,6 +215,7 @@ pub fn name(p: &Path) -> String {
 fn ours(name: &str) -> bool {
     name.starts_with("config.json")
         || name == "icons.hidden"
+        || name == "keep.journal"
         || name.ends_with(".log")
         || name.ends_with(".log.old")
         || name.starts_with("rdi_hook-")

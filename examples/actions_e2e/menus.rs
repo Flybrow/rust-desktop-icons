@@ -86,10 +86,20 @@ fn look(t: &mut Run, main: HWND) {
         "Customize… changes the icon size of this fence only",
     );
     t.check(saved(&t.data)["fences"][1]["icon"] != 64, "another fence is not changed");
-    let reset = set(t, ("Fences", "Reset to default"), None);
+    fence_menu(main, &["Customize"]);
+    let window = poll(4, || windows(t.pid, "RustDesktopIcons.Settings").first().copied());
+    let reset = window.is_some_and(|h| {
+        thread::sleep(Duration::from_millis(500));
+        let ok = support::settings::page(h, &t.data, "Fences") && support::settings::row(h, &t.data, "Reset to default", false);
+        close(h);
+        ok
+    });
     t.check(
         reset && t.until(|_| t.fence(1)["custom"] == json!([])),
-        "Customize… → Reset to default makes the fence follow the settings again",
+        &format!(
+            "Customize… → Reset to default makes the fence follow the settings again (clicked {reset}, custom {})",
+            t.fence(1)["custom"]
+        ),
     );
 }
 

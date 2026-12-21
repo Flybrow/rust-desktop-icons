@@ -21,7 +21,11 @@ impl<T: Copy> Faces<T> {
         }
         if let Some(i) = self.recent.iter().position(|(k, _)| *k == key) {
             let e = self.recent.remove(i);
-            self.recent.push(e);
+            if kept {
+                self.kept.push(e)
+            } else {
+                self.recent.push(e)
+            }
             return (e.1, None);
         }
         let f = make();
@@ -50,5 +54,13 @@ mod tests {
         assert_eq!(f.get(k(0), true, || 9), (0, None), "interface fonts are never freed");
         (4..20).for_each(|n| _ = f.get(k(n), false, || n));
         assert_eq!(f.recent.len(), 2);
+        let mut g = Faces::new(1);
+        g.get(k(7), false, || 7);
+        assert_eq!(g.get(k(7), true, || 9), (7, None));
+        assert_eq!(
+            (g.get(k(8), false, || 8), g.get(k(9), false, || 9)),
+            ((8, None), (9, Some(8))),
+            "an interface font a note made first is never freed"
+        );
     }
 }

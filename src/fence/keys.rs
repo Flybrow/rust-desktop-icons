@@ -3,7 +3,7 @@ use crate::{
     keep,
     shell::{self, clip},
     store,
-    win::{cursor_pos, key_down},
+    win::key_down,
 };
 use windows::Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::*};
 
@@ -77,7 +77,7 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_X if ctrl && !sel.is_empty() => copy(&sel, true),
         VK_V if ctrl => paste(h),
         VK_APPS | VK_F10 if (k == VK_APPS || shift) && !all.is_empty() => {
-            peek::keep_open(h, || super::short::show(h, &all, cursor_pos(), true));
+            peek::keep_open(h, || super::short::show(h, &all, super::keyboard_spot(h, all.first()), true));
         }
         VK_APPS | VK_F10 if (k == VK_APPS || shift) && !select::gaps(h).is_empty() => {
             peek::keep_open(h, || super::gaps::menu_for(h, &select::gaps(h)));

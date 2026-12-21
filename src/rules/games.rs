@@ -2,7 +2,6 @@ use super::{batch::Batch, movable};
 use crate::{
     app::with,
     domain::kind::{Kind, candidates, is_game, known},
-    domain::pins::key,
     i18n::T,
     keep, report, shell, store,
 };
@@ -48,11 +47,12 @@ pub fn forget(p: &Path) {
 }
 
 pub fn recheck() {
-    let waiting: Vec<PathBuf> = WAITING.with(|w| w.borrow_mut().drain().collect());
+    let waiting: HashSet<PathBuf> = WAITING.with(|w| w.borrow_mut().drain().collect());
     let Some(cfg) = with(|a| a.cfg.clone()).filter(|c| c.auto_sort && !waiting.is_empty()) else { return };
     let (keep, games, pinned) = (cfg.keep_on_desktop && keep::live(), Known::new(), cfg.pin_keys());
     let (mut batch, mut errors) = (Batch::new(keep), vec![]);
-    for p in waiting.into_iter().filter(|p| p.exists() && movable(p) && !pinned.contains(&key(p))) {
+    let user = shell::desktop();
+    for p in super::loose(waiting, |p| keep || p.parent() == user.as_deref(), &pinned, |p| p.exists() && movable(p)) {
         let kinds = kinds(&p, &games);
         match kinds.contains(&Kind::Games).then(|| cfg.target_for(&store::name(&p), &kinds)).flatten() {
             Some(ft) => {

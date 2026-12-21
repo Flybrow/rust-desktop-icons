@@ -53,7 +53,11 @@ use crate::{
 };
 use modes::{metrics, shape};
 use windows::{
-    Win32::{Foundation::*, Graphics::Gdi::ScreenToClient, UI::WindowsAndMessaging::*},
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::{ClientToScreen, ScreenToClient},
+        UI::WindowsAndMessaging::*,
+    },
     core::*,
 };
 
@@ -71,11 +75,15 @@ pub fn writing(h: HWND) -> bool {
 }
 
 pub(super) fn masked(h: HWND) -> bool {
-    let mask = with(|a| {
+    mask(h).is_some_and(|m| m.names)
+}
+
+pub(super) fn mask(h: HWND) -> Option<crate::domain::privacy::Mask> {
+    with(|a| {
         let inside = a.view(h)?.inside;
-        Some(a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), crate::visibility::peeking()).names)
-    });
-    mask.flatten() == Some(true)
+        Some(a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), crate::visibility::peeking()))
+    })
+    .flatten()
 }
 
 pub fn redraw_all() {
@@ -123,6 +131,18 @@ fn to_client(h: HWND, (x, y): (i32, i32)) -> (i32, i32) {
 
 fn cursor(h: HWND) -> (i32, i32) {
     to_client(h, cursor_pos())
+}
+
+fn to_screen(h: HWND, (x, y): (i32, i32)) -> (i32, i32) {
+    let mut p = POINT { x, y };
+    let _ = unsafe { ClientToScreen(h, &mut p) };
+    (p.x, p.y)
+}
+
+fn keyboard_spot(h: HWND, item: Option<&std::path::PathBuf>) -> (i32, i32) {
+    let label = item.and_then(|p| edit::label(h, p)).map(|(r, _)| (r.left, r.bottom));
+    let g = layout::geo_now(h);
+    to_screen(h, label.unwrap_or((g.rows().0 + scale(h, 12), g.rows().1 + scale(h, 12))))
 }
 
 fn view<R>(h: HWND, f: impl FnOnce(&mut View) -> R) -> Option<R> {

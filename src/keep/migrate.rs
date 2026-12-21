@@ -150,9 +150,12 @@ pub fn resume() {
     if with(|a| a.cfg.keep_on_desktop) == Some(true) {
         let pinned = with(|a| a.cfg.pin_keys()).unwrap_or_default();
         let back = journal::replay(&text, &pinned, |p| p.exists());
-        report::log(&format!("keep.journal: {} file(s) of a migration cut short pinned again", back.len()));
-        back.iter().for_each(|(_, _, p)| rules::ignore(p.clone()));
-        change(|c| back.into_iter().for_each(|(f, t, p)| c.pin(f, t, vec![pin_of(p)])));
+        report::log(&format!(
+            "keep.journal: {} file(s) of a migration cut short pinned again",
+            back.iter().map(|g| g.2.len()).sum::<usize>()
+        ));
+        back.iter().flat_map(|g| &g.2).for_each(|p| rules::ignore(p.clone()));
+        change(|c| back.into_iter().for_each(|(f, t, p)| c.pin(f, t, p.into_iter().map(pin_of).collect())));
     }
     let _ = fs::remove_file(journal());
 }

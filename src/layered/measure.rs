@@ -65,6 +65,17 @@ fn calc(font: HFONT, text: &[u16], width: i32, flags: DRAW_TEXT_FORMAT) -> RECT 
         return RECT { right: 0, ..r };
     }
     let mut w = text.to_vec();
-    with_font(font, |dc| unsafe { DrawTextW(dc, &mut w, &mut r, flags | DT_CALCRECT) });
+    with_font(font, |dc| unsafe { DrawTextW(dc, &mut w, &mut r, flags | DT_CALCRECT | DT_NOPREFIX) });
     r
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_ampersand_is_measured_as_drawn() {
+        let font = crate::app::res_font("Segoe UI", 16, 400, 0);
+        let w = |t: &str| super::line_width(font, &t.encode_utf16().collect::<Vec<u16>>());
+        assert!(w("Docs & Bills") > w("Docs  Bills"), "the & takes its own width, like DT_NOPREFIX drawing");
+        let _ = unsafe { windows::Win32::Graphics::Gdi::DeleteObject(font.into()) };
+    }
 }

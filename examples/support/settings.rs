@@ -4,7 +4,7 @@ use windows::Win32::{
     Foundation::HWND,
     UI::{
         HiDpi::GetDpiForWindow,
-        Input::KeyboardAndMouse::{VK_DOWN, VK_HOME},
+        Input::KeyboardAndMouse::{VK_DOWN, VK_END, VK_HOME},
     },
 };
 
@@ -127,8 +127,11 @@ pub fn set(pid: u32, data: &Path, (page_label, label): (&str, &str), choice: Opt
     };
     thread::sleep(Duration::from_millis(500));
     unsafe {
-        use windows::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+        };
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        let _ = SetForegroundWindow(h);
     }
     let ok = page(h, data, page_label) && row(h, data, label, false) && choice.is_none_or(|c| choose(pid, data, c));
     super::close(h);
@@ -158,10 +161,12 @@ pub fn row(h: HWND, data: &Path, label: &str, reset: bool) -> bool {
     let r = rect(h);
     let (view, step, at) = (r.bottom - r.top, s(h, LINE), s(h, TOP + y + if reset { ly } else { hh.min(40) / 2 }));
     let notches = ((at + s(h, 24) - view).max(0) + step - 1) / step;
-    let scroll = (notches * step).min(max_scroll(h, data));
-    chord(&[VK_HOME]);
-    (0..notches).for_each(|_| chord(&[VK_DOWN]));
-    thread::sleep(Duration::from_millis(300));
+    let scroll = if notches > 0 { max_scroll(h, data) } else { 0 };
+    super::point(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+    thread::sleep(Duration::from_millis(150));
+    chord(&[if notches == 0 { VK_HOME } else { VK_END }]);
+    super::wheels(notches == 0, 40);
+    thread::sleep(Duration::from_millis(400));
     let x = r.left + s(h, if reset { lx } else { SIDE + 150 });
     click((x, r.top + at - scroll));
     thread::sleep(Duration::from_millis(400));

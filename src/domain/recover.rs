@@ -10,16 +10,18 @@ impl Config {
     }
 
     pub fn recover(&mut self, dirs: &[u64], title: &str, at: (i32, i32)) -> Option<u64> {
-        let orphans = self.orphans(dirs);
-        if orphans.is_empty() {
-            return None;
-        }
-        let mut ids = self.ids(&orphans);
         let name = |k: usize| if k == 0 { title.to_string() } else { format!("{title} {}", k + 1) };
+        let tabs = self.orphans(dirs).into_iter().enumerate().map(|(k, d)| Tab { id: d, title: name(k), ..Tab::default() }).collect();
+        self.gather(tabs, at)
+    }
+
+    pub fn gather(&mut self, tabs: Vec<Tab>, at: (i32, i32)) -> Option<u64> {
+        let taken: Vec<u64> = tabs.iter().map(|t| t.id).collect();
+        let mut ids = self.ids(&taken);
         let mut first = None;
-        for (n, chunk) in orphans.chunks(TABS).enumerate() {
+        for (n, chunk) in tabs.chunks(TABS).enumerate() {
             let (id, shift) = (ids.take(), 24 * n as i32);
-            let tabs = chunk.iter().enumerate().map(|(k, &d)| Tab { id: d, title: name(n * TABS + k), ..Tab::default() }).collect();
+            let tabs = chunk.to_vec();
             let look = self.look.clone();
             self.fences.push(Fence { id, x: at.0 + shift, y: at.1 + shift, tabs, custom: Some(vec![]), look, ..Fence::default() });
             first.get_or_insert(id);

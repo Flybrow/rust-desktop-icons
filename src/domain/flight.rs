@@ -67,6 +67,10 @@ impl Flight {
         self.out = None;
     }
 
+    pub fn due(&self, now: u64) -> bool {
+        self.failed.is_some_and(|t| now >= t + RETRY_MS)
+    }
+
     pub fn before(&self) -> Option<u32> {
         self.out.as_ref().map(|o| o.before)
     }
@@ -122,6 +126,7 @@ mod tests {
         assert_eq!(f.next(&a, 5, false, 10), Broke, "the pass stopped before the end");
         assert_eq!(f.next(&a, 5, false, 20), Failed);
         assert_eq!(f.next(&a, 5, false, RETRY_MS - 1), Failed);
+        assert!(!f.due(RETRY_MS - 1) && f.due(RETRY_MS + 10), "a retry falls due 60 s after the failure");
         assert_eq!(f.next(&a, 5, false, RETRY_MS + 10), Send);
         f.sending(a.clone(), 5, RETRY_MS + 10);
         assert_eq!(f.next(&a, 5, true, RETRY_MS + 10 + WAIT_MS - 1), Wait, "a stale DONE is not an answer");

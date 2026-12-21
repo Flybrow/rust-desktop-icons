@@ -62,6 +62,7 @@ struct State {
 
 thread_local! {
     static SAID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAILED_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
@@ -111,6 +112,10 @@ impl State {
         if self.hook.is_none() {
             self.hook = hook(view);
         }
+        if cfg!(debug_assertions) && std::env::var_os("RDI_HOOK_FAIL_ONCE").is_some() && !FAILED_ONCE.replace(true) {
+            self.flight.fail(now);
+            return Push::Failed;
+        }
         if self.hook.is_none() {
             report::log("cannot load the desktop hook");
             self.flight.fail(now);
@@ -148,6 +153,10 @@ impl State {
             Next::Send => self.send(view, keys, now),
         }
     }
+}
+
+pub fn retry_due() -> bool {
+    STATE.with_borrow(|s| s.as_ref().is_some_and(|s| s.flight.due(now_ms() as u64)))
 }
 
 pub fn same_view() -> bool {

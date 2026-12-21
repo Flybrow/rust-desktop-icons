@@ -38,6 +38,9 @@ fn open(h: HWND, r: RECT, text: &str, font: HFONT, target: Rename, field: Field)
 }
 
 pub(super) fn title(h: HWND) {
+    if super::mask(h).is_some_and(|m| m.titles) {
+        return;
+    }
     let Some((text, tab, font)) = with(|a| {
         let t = a.fence_of(h)?.active();
         let (text, tab) = (t.title.clone(), t.id);
@@ -75,7 +78,7 @@ pub(super) fn label(h: HWND, path: &PathBuf) -> Option<(RECT, String)> {
 }
 
 pub(super) fn item(h: HWND, path: &PathBuf) {
-    if crate::domain::system::Sys::of(path).is_some() || super::press::locked(h) || super::loader::gap(path) {
+    if crate::domain::system::Sys::of(path).is_some() || super::press::locked(h) || super::loader::gap(path) || super::masked(h) {
         return;
     }
     let s = |v| scale(h, v);

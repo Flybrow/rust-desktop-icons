@@ -34,7 +34,7 @@ pub fn set_autostart(on: bool) -> bool {
         return true;
     }
     if let Some(exe) = exe {
-        reg_set(RUN, NAME, &format!("\"{}\"", exe.display()));
+        let _ = reg_set(RUN, NAME, &format!("\"{}\"", exe.display()));
         reg_delete(APPROVED, NAME);
     }
     in_run()
@@ -49,9 +49,24 @@ pub fn sync_autostart(on: bool) -> bool {
         set_autostart(false);
         return false;
     }
-    match env::current_exe() {
-        Ok(exe) if task::points_to(&exe) => leave_run(),
-        _ => _ = set_autostart(true),
+    let registered = env::current_exe().is_ok_and(|exe| task::points_to(&exe));
+    if registered {
+        leave_run();
     }
-    true
+    let kept = still_on(registered, || set_autostart(true));
+    if !kept {
+        crate::report::log("start with Windows could not be registered again: the setting is turned off");
+    }
+    kept
+}
+
+fn still_on(registered: bool, register: impl FnOnce() -> bool) -> bool {
+    registered || register()
+}
+
+#[cfg(test)]
+#[test]
+fn start_with_windows_reads_off_when_it_cannot_be_registered_again() {
+    assert!(!still_on(false, || false), "the setting shows the truth instead of a dead entry");
+    assert!(still_on(false, || true) && still_on(true, || panic!("an existing task is not registered again")));
 }

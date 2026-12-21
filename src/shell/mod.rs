@@ -125,7 +125,24 @@ pub fn on_desktop(p: &Path) -> Option<usize> {
 
 pub fn same_path(a: &Path, b: &Path) -> bool {
     let text = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_lowercase();
-    text(a) == text(b) || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if text(&x) == text(&y))
+    text(a) == text(b)
+        || alike(a, b) && matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if text(&x) == text(&y))
+}
+
+fn alike(a: &Path, b: &Path) -> bool {
+    let leaf = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let short = |p: &Path| leaf(p).is_some_and(|n| n.contains('~'));
+    leaf(a) == leaf(b) || short(a) || short(b)
+}
+
+#[cfg(test)]
+#[test]
+fn paths_with_other_names_are_told_apart_without_touching_the_disk() {
+    let p = |s: &str| std::path::PathBuf::from(s);
+    assert!(!alike(&p(r"\\server\share\a.txt"), &p(r"C:\Users\Me\Desktop")), "different names: no canonicalize, no network round trip");
+    assert!(alike(&p(r"C:\Users\Me\Desktop"), &p(r"D:\Redirected\DESKTOP")));
+    assert!(alike(&p(r"C:\PROGRA~1\App"), &p(r"C:\Program Files\App")) && alike(&p(r"C:\Users\LONGNA~1"), &p(r"C:\Users\Long name")));
+    assert!(same_path(&p(r"C:\Windows\"), &p(r"c:\windows")));
 }
 
 pub fn info(p: &Path) -> (i32, Vec<u16>) {

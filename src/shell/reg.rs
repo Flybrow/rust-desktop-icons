@@ -91,16 +91,26 @@ pub fn light_theme() -> bool {
     reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(1)
 }
 
-pub(super) fn reg_set(key: &str, name: &str, value: &str) {
+pub(super) fn reg_set(key: &str, name: &str, value: &str) -> bool {
     let bytes: Vec<u8> = wide(value).iter().flat_map(|c| c.to_le_bytes()).collect();
-    reg_write(key, name, REG_SZ, &bytes);
+    reg_write(key, name, REG_SZ, &bytes)
 }
 
-pub fn set_desktop_verbs(fence: &str, portal: &str) {
-    let Some(exe) = exe() else { return };
-    for (key, label, arg) in [(VERB.to_string(), fence, NEW_ARG), (format!("{VERB}.Portal"), portal, PORTAL_ARG)] {
-        reg_set(&key, "MUIVerb", label);
-        reg_set(&key, "Icon", &format!("\"{exe}\",0"));
-        reg_set(&format!("{key}\\command"), "", &format!("\"{exe}\" {arg}"));
-    }
+pub fn set_desktop_verbs(fence: &str, portal: &str) -> bool {
+    let Some(exe) = exe() else { return false };
+    let verbs = [(VERB.to_string(), fence, NEW_ARG), (format!("{VERB}.Portal"), portal, PORTAL_ARG)];
+    verbs.iter().fold(true, |ok, (key, label, arg)| {
+        let set = [
+            reg_set(key, "MUIVerb", label),
+            reg_set(key, "Icon", &format!("\"{exe}\",0")),
+            reg_set(&format!("{key}\\command"), "", &format!("\"{exe}\" {arg}")),
+        ];
+        ok && set.iter().all(|s| *s)
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn a_registry_write_that_fails_says_so() {
+    assert!(!reg_set(&format!(r"Software\{}", "x".repeat(300)), "v", "1"), "a key name over 255 characters is refused");
 }
