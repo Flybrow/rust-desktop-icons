@@ -251,6 +251,8 @@ pub(super) fn click(h: HWND, i: usize, link: bool) {
         if !matches!(act, rows::Act::Key(_)) {
             super::stop_capture();
         }
+        #[cfg(debug_assertions)]
+        let _ = std::fs::write(crate::store::root().join("settings.clicked"), format!("{} {i}", crate::win::now_ms()));
         ACTING.set(true);
         crate::undo::step(|| perform(h, act));
         ACTING.set(false);

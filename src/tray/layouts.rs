@@ -42,7 +42,9 @@ pub fn handle(id: usize) -> bool {
         k if (RENAME..RENAME + MAX).contains(&k) => {
             let i = k - RENAME;
             let name = with(|a| a.cfg.snapshots.get(i).map(|s| s.name.clone())).flatten().unwrap_or_default();
-            crate::prompt::ask(&name, move |n| change(|c| c.rename_snapshot(i, &n)));
+            if let Some(n) = crate::prompt::layout_name(&name) {
+                change(|c| c.rename_snapshot(i, &n));
+            }
         }
         k if (FORGET..FORGET + MAX).contains(&k) => change(|c| c.forget_snapshot(k - FORGET)),
         _ => return false,

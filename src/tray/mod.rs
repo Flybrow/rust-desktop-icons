@@ -122,7 +122,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             2 => crate::undo::step(|| launch(h, Ask::Portal)),
             _ => settings::open(),
         },
-        WM_COMMAND if (wp.0 >> 16) as u32 == EN_KILLFOCUS => crate::prompt::finish(true),
         WM_QUERYENDSESSION => return LRESULT(1),
         WM_ENDSESSION if wp.0 != 0 => {
             crate::fence::commit_edits();

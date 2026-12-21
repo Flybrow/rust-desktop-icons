@@ -1,17 +1,7 @@
 use super::*;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Field {
-    Line,
-    Center,
-}
-
-pub fn edit_popup(owner: HWND, r: RECT, text: &str, font: HFONT, field: Field) -> Option<HWND> {
-    let kind = match field {
-        Field::Line => ES_LEFT | ES_AUTOHSCROLL,
-        Field::Center => ES_CENTER | ES_AUTOHSCROLL,
-    };
-    let style = WS_POPUP | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(kind as u32);
+pub fn edit_popup(owner: HWND, r: RECT, text: &str, font: HFONT) -> Option<HWND> {
+    let style = WS_POPUP | WS_VISIBLE | WS_BORDER | WINDOW_STYLE((ES_CENTER | ES_AUTOHSCROLL) as u32);
     let (w, ht) = (r.right - r.left, r.bottom - r.top);
     let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
     unsafe {

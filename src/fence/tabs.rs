@@ -183,11 +183,33 @@ pub(super) fn new_portal(h: HWND) {
 
 pub(super) fn filter(h: HWND) {
     let Some((current, fence, tab)) = read(h, |f| (f.active().filter.clone(), f.id, f.active().id)) else { return };
-    crate::prompt::ask_any(&current, move |text| {
-        let Some(h) = window(fence) else { return };
-        update_tab(h, tab, |t| t.filter = text.trim().to_string());
-        reload(h);
+    let Some(text) = crate::prompt::filter(&current) else { return };
+    let Some(h) = window(fence) else { return };
+    update_tab(h, tab, |t| t.filter = text);
+    reload(h);
+}
+
+pub(super) fn shift(h: HWND, by: isize) {
+    super::note::finish(h);
+    let moved = crate::app::edit(|a| {
+        let f = a.fence_of(h)?;
+        let i = f.tab.min(f.tabs.len() - 1);
+        f.move_tab(by).then_some((i, f.tab))
     });
+    let Some((i, j)) = moved.flatten() else { return };
+    view(h, |v| {
+        v.dirty.iter_mut().for_each(|d| {
+            *d = if *d == i {
+                j
+            } else if *d == j {
+                i
+            } else {
+                *d
+            }
+        })
+    });
+    rewatch(h);
+    layout::apply(h);
 }
 
 pub(super) fn remove(h: HWND) {

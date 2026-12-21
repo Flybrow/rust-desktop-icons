@@ -63,7 +63,7 @@ pub(super) fn render(h: HWND) {
         let rows = rows::fitted(a, a.panel.as_ref()?.page);
         a.panel.as_mut()?.shown = Some(rows.clone());
         #[cfg(debug_assertions)]
-        parts::map(&rows);
+        parts::map(&rows, a.panel.as_ref()?.scroll);
         let chips_font = a.font(s(13), FW_SEMIBOLD.0);
         let (list, now) = (rows::sidebar(a), rows::current(a));
         let pages = layout::entries(list.len(), ht, s(96));

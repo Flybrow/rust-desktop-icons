@@ -19,6 +19,8 @@ const EDIT_NOTE: usize = 218;
 const NEW_NOTE: usize = 219;
 const LOCK_ITEMS: usize = 230;
 const CUSTOMIZE: usize = 231;
+const TAB_BACK: usize = 234;
+const TAB_ON: usize = 235;
 
 fn add(a: &mut App, f: &Fence, note: bool, gap_ok: bool) -> Option<HMENU> {
     let m = menu();
@@ -45,7 +47,7 @@ fn add(a: &mut App, f: &Fence, note: bool, gap_ok: bool) -> Option<HMENU> {
     (!empty).then_some(m)
 }
 
-fn build(a: &mut App, f: &Fence, gap_ok: bool) -> HMENU {
+fn build(a: &mut App, f: &Fence, gap_ok: bool, across: bool) -> HMENU {
     let (m, note) = (menu(), f.active().note.is_some());
     if crate::undo::available() {
         a.entry(m, 57, T::Undo, false, g::UNDO);
@@ -82,6 +84,13 @@ fn build(a: &mut App, f: &Fence, gap_ok: bool) -> HMENU {
     separator(m);
     a.entry(m, 59, T::Duplicate, false, g::COPY);
     if f.tabs.len() > 1 {
+        let moves = match across {
+            true => [(TAB_BACK, -1, T::MoveTabUp, g::UP), (TAB_ON, 1, T::MoveTabDown, g::DOWN)],
+            false => [(TAB_BACK, -1, T::MoveTabLeft, g::CHEVRON_LEFT), (TAB_ON, 1, T::MoveTabRight, g::CHEVRON_RIGHT)],
+        };
+        for (id, _, t, glyph) in moves.into_iter().filter(|m| f.can_move_tab(m.1)) {
+            a.entry(m, id, t, false, glyph);
+        }
         a.entry(m, 62, T::DeleteTab, false, g::CLOSE);
     }
     a.entry(m, 14, T::DeleteFence, false, g::DELETE);
@@ -103,8 +112,8 @@ pub(super) fn context(h: HWND, keyboard: bool) {
         return super::short::on_item(h, &t);
     }
     let Some(f) = fence_of(h) else { return };
-    let gap_ok = gaps::allowed(h);
-    let Some((m, rtl)) = with(|a| (build(a, &f, gap_ok), a.rtl())) else { return };
+    let (gap_ok, across) = (gaps::allowed(h), layout::geo_now(h).side.vertical());
+    let Some((m, rtl)) = with(|a| (build(a, &f, gap_ok, across), a.rtl())) else { return };
     let at = if keyboard { super::keyboard_spot(h, None) } else { cursor_pos() };
     let id = crate::layered::menu::track(host::for_menu(h), m, at, rtl);
     if arrange::handle(h, id) || group::handle(h, id) || desks::handle(h, id) || gaps::handle(h, id, None) {
@@ -131,6 +140,8 @@ pub(super) fn context(h: HWND, keyboard: bool) {
         58 => tabs::filter(h),
         57 => crate::undo::undo(),
         62 => tabs::remove(h),
+        TAB_BACK => tabs::shift(h, -1),
+        TAB_ON => tabs::shift(h, 1),
         k @ SYS..=SYS_END => system::toggle(h, Sys::ALL[k - SYS]),
         64 => {
             crate::app::edit(|a| a.fence_of(h).map(|f| f.vertical ^= true));

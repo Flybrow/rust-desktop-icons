@@ -91,6 +91,13 @@ fn portal_filters() {
 }
 
 #[test]
+fn a_filter_lists_each_pattern_once_in_its_order() {
+    assert_eq!(patterns(" *.pdf ; rapport*,*.PDF;; "), ["*.pdf", "rapport*"]);
+    assert!(patterns(" ; , ").is_empty());
+    assert_eq!(patterns(&patterns("*.png;*.jpg").join(";")), ["*.png", "*.jpg"], "joined back, it reads the same");
+}
+
+#[test]
 fn a_browsed_folder_shows_like_a_portal() {
     let t = Tab { id: 3, title: "T".into(), sort: Sort::Custom, order: vec!["a".into()], pins: vec![Pin::default()], ..Tab::default() };
     let b = t.clone().browsing("/x/sub".into());

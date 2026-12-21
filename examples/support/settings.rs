@@ -10,7 +10,6 @@ use windows::Win32::{
 
 const TOP: i32 = 56;
 const SIDE: i32 = 190;
-const LINE: i32 = 60;
 
 pub struct Row {
     y: i32,
@@ -159,16 +158,45 @@ pub fn row(h: HWND, data: &Path, label: &str, reset: bool) -> bool {
         return false;
     };
     let r = rect(h);
-    let (view, step, at) = (r.bottom - r.top, s(h, LINE), s(h, TOP + y + if reset { ly } else { hh.min(40) / 2 }));
-    let notches = ((at + s(h, 24) - view).max(0) + step - 1) / step;
-    let scroll = if notches > 0 { max_scroll(h, data) } else { 0 };
-    super::point(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
-    thread::sleep(Duration::from_millis(150));
-    chord(&[if notches == 0 { VK_HOME } else { VK_END }]);
-    super::wheels(notches == 0, 40);
-    thread::sleep(Duration::from_millis(400));
+    let (view, at) = (r.bottom - r.top, s(h, TOP + y + if reset { ly } else { hh.min(40) / 2 }));
+    let down = at + s(h, 24) > view;
+    let want = if down { max_scroll(h, data) } else { 0 };
+    let near = || (scrolled(data) - want).abs() <= s(h, 2);
+    for _ in 0..3 {
+        super::point(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        thread::sleep(Duration::from_millis(150));
+        chord(&[if down { VK_END } else { VK_HOME }]);
+        if super::wait(1, near) {
+            break;
+        }
+        super::wheels(!down, 40);
+        if super::wait(2, near) {
+            break;
+        }
+    }
+    let scroll = scrolled(data);
+    let y = r.top + at - scroll;
+    if !(r.top + s(h, TOP)..r.bottom - s(h, 8)).contains(&y) {
+        println!("      settings row {label:?} is off view: scroll {scroll} of {want}, row at {at}, window {view} px high");
+        return false;
+    }
     let x = r.left + s(h, if reset { lx } else { SIDE + 150 });
-    click((x, r.top + at - scroll));
-    thread::sleep(Duration::from_millis(400));
+    if std::env::var_os("RDI_TRACE").is_some() {
+        use windows::Win32::{Foundation::POINT, UI::WindowsAndMessaging::WindowFromPoint};
+        let on = unsafe { WindowFromPoint(POINT { x, y }) } == h;
+        println!("      trace {label:?}: click ({x}, {y}) scroll {scroll}/{want}, on the settings window: {on}");
+    }
+    let acted = || fs::read_to_string(data.join("settings.clicked")).ok();
+    let before = acted();
+    click((x, y));
+    if !super::wait(5, || acted() != before) {
+        println!("      settings row {label:?}: the click at ({x}, {y}) was not handled within 5 s");
+        return false;
+    }
+    thread::sleep(Duration::from_millis(200));
     true
+}
+
+pub fn scrolled(data: &Path) -> i32 {
+    fs::read_to_string(data.join("settings.scroll")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
 }

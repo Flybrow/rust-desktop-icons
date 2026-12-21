@@ -156,8 +156,12 @@ fn main() {
 
     fence_menu(hwnd(4), &["Filter files"]);
     thread::sleep(Duration::from_millis(400));
-    chord(&[VK_CONTROL, VK_A]);
+    let explained = support::dialog_text(pid).contains("* stands for any text");
     type_text("*.pdf");
+    chord(&[VK_RETURN]);
+    let listed = wait(2, || support::dialog_items().iter().map(|i| i.1.as_str()).eq(["*.pdf"]));
+    let open = !support::dialogs(pid).is_empty();
+    check(explained && listed && open, "Filter files explains filters, and Enter lists a typed filter before OK applies it");
     chord(&[VK_RETURN]);
     let saved_filter = until(&|_| fence_cfg(&data, 4)["tabs"][0]["filter"] == "*.pdf");
     thread::sleep(Duration::from_millis(800));
@@ -177,9 +181,13 @@ fn main() {
     check(saved_filter && moved && portal.join("b.txt").exists(), "a filtered portal only shows matching files (and its folders)");
     fence_menu(hwnd(4), &["Filter files"]);
     thread::sleep(Duration::from_millis(400));
-    chord(&[VK_CONTROL, VK_A]);
-    chord(&[VK_BACK]);
+    let shown = wait(2, || support::dialog_items().iter().map(|i| i.1.as_str()).eq(["*.pdf"]));
+    if let Some(((_, t, r, b), _)) = support::dialog_items().first().cloned() {
+        click((r - s(18), (t + b) / 2));
+    }
+    let removed = wait(2, || support::dialog_items().is_empty());
     chord(&[VK_RETURN]);
+    check(shown && removed, "Filter files lists the active filter, and its ✕ removes it");
     check(until(&|_| fence_cfg(&data, 4)["tabs"][0]["filter"].is_null()), "an emptied filter shows every file again");
 
     away();

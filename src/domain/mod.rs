@@ -39,6 +39,7 @@ pub mod slide;
 pub mod snap;
 pub mod stack;
 pub mod system;
+mod tab_order;
 pub mod theme;
 #[cfg(test)]
 mod upgrade;

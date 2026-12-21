@@ -31,11 +31,11 @@ fn edit_name(i: usize, f: impl FnOnce(&mut Vec<NameRule>)) {
     });
 }
 
-fn ask_pattern(initial: &str, done: impl FnOnce(String) + 'static) {
-    prompt::ask(initial, move |p| {
-        done(p.trim().to_string());
-        refresh();
-    });
+fn ask_pattern(initial: &str, done: impl FnOnce(String)) {
+    if let Some(p) = prompt::pattern(initial) {
+        done(p);
+    }
+    refresh();
 }
 
 pub(super) fn add_name() {

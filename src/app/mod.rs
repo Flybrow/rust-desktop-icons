@@ -247,7 +247,7 @@ pub fn run() {
         tray::updates::spawn(tray);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if !crate::visibility::key(&msg) && !crate::prompt::key(&msg) && !fence::key(&msg) {
+            if !crate::visibility::key(&msg) && !fence::key(&msg) {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }

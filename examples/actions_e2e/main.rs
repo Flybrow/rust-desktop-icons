@@ -140,6 +140,7 @@ fn main() {
     };
 
     menus::run(&mut t, main, other);
+    let other = t.hwnd("Other").unwrap_or(other);
     items::run(&mut t, other);
     let main = t.hwnd("Renamed").unwrap_or(main);
     browse::run(&mut t, main);

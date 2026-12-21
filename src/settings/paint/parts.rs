@@ -38,7 +38,7 @@ pub(super) fn pages(list: &[(String, (i32, i32))]) {
 }
 
 #[cfg(debug_assertions)]
-pub(super) fn map(rows: &[super::super::rows::Row]) {
+pub(super) fn map(rows: &[super::super::rows::Row], scroll: i32) {
     use super::super::rows;
     let lines: Vec<String> = rows::layout(rows)
         .iter()
@@ -49,4 +49,5 @@ pub(super) fn map(rows: &[super::super::rows::Row]) {
         })
         .collect();
     let _ = std::fs::write(crate::store::root().join("settings.rows"), lines.join("\n"));
+    let _ = std::fs::write(crate::store::root().join("settings.scroll"), scroll.to_string());
 }

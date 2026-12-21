@@ -13,6 +13,7 @@
 - **Bar outside the fence:** a fence without a title area shows its bar above it when there is room, without covering the icons.
 - **Desktop in OneDrive:** when OneDrive syncs your Desktop, the app offers once to keep the files on the desktop.
 - **Rename with a slow click:** a second click on the name of a selected icon renames it, as in File Explorer.
+- **Reorder tabs:** Move tab left or right in a fence's menu changes the order of its tabs (up or down for a side bar).
 
 ### Improvements
 
@@ -20,6 +21,7 @@
 - **Settings reorganized:** General, Appearance (Fences, Icons, Title bar), Behavior (Fences, Opening, Context menu, Desktop, Sorting rules), Keyboard shortcuts and Privacy, in a wider, airier window with a soft new look (rounded cards, tinted icons): sections in the sidebar, small groups of settings, and a link under a changed setting to reset it.
 - **A clearer fence menu:** a right-click shows what you do with the fence, grouped by intent, in a menu drawn like the settings; the look of one fence goes through Customize….
 - **One look everywhere:** messages, questions, the update window, the search and the menus of the tray icon and of an icon now use the soft style of the settings.
+- **Clearer filters:** Filter files opens a window that explains how filters work and lists the active ones, each removable with ✕; name patterns and layout names are typed in the same window.
 - **Settings values open as a drop-down list** in the same style, with the keyboard or the mouse.
 - **Live reordering:** while you drag an icon, an empty space or a separator, the others glide to their new place.
 - **The selection clears** when an icon opens or when you click elsewhere.

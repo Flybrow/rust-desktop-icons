@@ -13,6 +13,7 @@
 - **Barre hors de la zone :** une zone sans zone de titre montre sa barre au-dessus d'elle quand il y a la place, sans couvrir les icônes.
 - **Bureau dans OneDrive :** si votre Bureau est synchronisé par OneDrive, l'appli propose une fois de garder les fichiers sur le Bureau.
 - **Renommer d'un clic lent :** un second clic sur le nom d'une icône déjà sélectionnée la renomme, comme dans l'Explorateur.
+- **Réorganiser les onglets :** Déplacer l'onglet à gauche ou à droite, dans le menu d'une zone, change l'ordre de ses onglets (vers le haut ou le bas pour une barre latérale).
 
 ### Améliorations
 
@@ -20,6 +21,7 @@
 - **Paramètres réorganisés :** Général, Apparence (Zones, Icônes, Barre de titre), Comportement (Zones, Ouverture, Menu contextuel, Bureau, Règles de rangement), Raccourcis clavier et Confidentialité, dans une fenêtre plus large et plus aérée au nouveau style doux (cartes arrondies, icônes teintées) : sections dans le menu latéral, petits groupes de réglages, et un lien sous un réglage modifié pour le rétablir.
 - **Un menu de zone plus clair :** le clic droit montre ce qu'on fait avec la zone, rangé par intention, dans un menu dessiné comme les paramètres ; l'apparence d'une zone passe par Personnaliser….
 - **Un seul style partout :** messages, questions, fenêtre de mise à jour, recherche et menus de l'icône de la barre des tâches et d'une icône prennent le style doux des paramètres.
+- **Des filtres plus clairs :** Filtrer les fichiers ouvre une fenêtre qui explique les filtres et liste ceux qui sont actifs, chacun retirable d'un ✕ ; les motifs de nom et les noms de disposition se saisissent dans la même fenêtre.
 - **Les réglages s'ouvrent en liste déroulante** dans le même style, au clavier comme à la souris.
 - **Réorganiser en direct :** en déplaçant une icône, un espace ou un séparateur, les autres glissent à leur nouvelle place pendant le glisser.
 - **La sélection s'efface** quand une icône s'ouvre ou que vous cliquez ailleurs.

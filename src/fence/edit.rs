@@ -28,11 +28,11 @@ pub fn key(msg: &MSG) -> bool {
     true
 }
 
-fn open(h: HWND, r: RECT, text: &str, font: HFONT, target: Rename, field: Field) {
+fn open(h: HWND, r: RECT, text: &str, font: HFONT, target: Rename) {
     let mut p = POINT { x: r.left, y: r.top };
     let _ = unsafe { ClientToScreen(h, &mut p) };
     let at = RECT { left: p.x, top: p.y, right: p.x + r.right - r.left, bottom: p.y + r.bottom - r.top };
-    if let Some(e) = edit_popup(h, at, text, font, field) {
+    if let Some(e) = edit_popup(h, at, text, font) {
         view(h, |v| v.edit = Some((e, target)));
     }
 }
@@ -59,7 +59,7 @@ pub(super) fn title(h: HWND) {
         Side::Right => (x1 - wide, x1 - pad),
         _ => (x0 + pad, x1 - pad),
     };
-    open(h, RECT { left, top: y0 + pad, right, bottom: y0 + g.bar - pad }, &text, font, Rename::Title(tab), Field::Center);
+    open(h, RECT { left, top: y0 + pad, right, bottom: y0 + g.bar - pad }, &text, font, Rename::Title(tab));
 }
 
 pub(super) fn label(h: HWND, path: &PathBuf) -> Option<(RECT, String)> {
@@ -89,7 +89,6 @@ pub(super) fn item(h: HWND, path: &PathBuf) {
         &text,
         font,
         Rename::Item(path.clone()),
-        Field::Center,
     );
 }
 

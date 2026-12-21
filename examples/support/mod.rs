@@ -228,6 +228,16 @@ pub fn answer(pid: u32, keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIR
     shown
 }
 
+pub fn dialog_items() -> Vec<((i32, i32, i32, i32), String)> {
+    let text = data_root().and_then(|d| fs::read_to_string(d.join("message.items")).ok()).unwrap_or_default();
+    let item = |l: &str| {
+        let p: Vec<&str> = l.splitn(5, '\t').collect();
+        let n = |i: usize| p.get(i)?.parse::<i32>().ok();
+        Some(((n(0)?, n(1)?, n(2)?, n(3)?), p.get(4)?.to_string()))
+    };
+    text.lines().filter_map(item).collect()
+}
+
 pub fn dialog_text(pid: u32) -> String {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowTextW};
     wait(3, || !dialogs(pid).is_empty());

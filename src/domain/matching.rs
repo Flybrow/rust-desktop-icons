@@ -20,6 +20,16 @@ pub struct Expire {
     pub tab: u64,
 }
 
+pub fn patterns(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for p in text.split([';', ',']).map(str::trim).filter(|p| !p.is_empty()) {
+        if !out.iter().any(|o| o.to_lowercase() == p.to_lowercase()) {
+            out.push(p.to_string());
+        }
+    }
+    out
+}
+
 pub fn glob(pattern: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pattern.to_lowercase().chars().collect(), name.to_lowercase().chars().collect());
     let (mut pi, mut ni, mut star, mut mark) = (0, 0, None, 0);
@@ -112,7 +122,7 @@ impl Config {
 
 impl Tab {
     pub fn shows(&self, name: &str) -> bool {
-        let pats: Vec<&str> = self.filter.split([';', ',']).map(str::trim).filter(|p| !p.is_empty()).collect();
+        let pats = patterns(&self.filter);
         pats.is_empty() || pats.iter().any(|p| glob(p, name))
     }
 
