@@ -140,7 +140,7 @@ mod tests {
     use super::*;
     use crate::{
         app,
-        domain::{Config, Look, motion::Kind},
+        domain::{Config, Look},
     };
 
     fn one(fake: isize, rolled: bool, still: Vec<Motion>) -> HWND {
@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn a_tab_change_without_its_animation_stops_the_clock() {
         let h = one(0x7ffe_ffd0, false, vec![Motion::Tabs, Motion::Size]);
-        super::super::fx::start(h, [std::path::PathBuf::from("a")], Kind::Hover);
+        pacer::join(h);
         let before = pacer::joined(h);
         view(h, |v| v.fx.clear());
         super::super::fx::tab(h, 0.);
