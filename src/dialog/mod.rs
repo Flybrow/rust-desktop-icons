@@ -9,7 +9,7 @@ use crate::{
     layered::{chrome::inside, popup},
     win::*,
 };
-use layout::{Layout, Metrics, hit, layout};
+use layout::{Layout, Metrics, button_w, hit, layout};
 use std::rc::Rc;
 use windows::{
     Win32::{
@@ -131,18 +131,28 @@ fn text(h: HWND, width: i32) -> Rc<notes::Placed> {
 fn current(h: HWND) -> Layout {
     let m = metrics(h);
     let font = with(|a| fonts(a, h).0).unwrap_or_default();
-    let (progress, buttons) =
-        with(|a| a.dialog.as_ref().map(|d| (d.spec.progress.is_some(), d.spec.buttons.len()))).flatten().unwrap_or_default();
+    let (progress, labels) = with(|a| {
+        let d = a.dialog.as_ref()?;
+        Some((d.spec.progress.is_some(), d.spec.buttons.iter().map(|b| b.label.encode_utf16().collect::<Vec<_>>()).collect::<Vec<_>>()))
+    })
+    .flatten()
+    .unwrap_or_default();
+    let bold = with(|a| a.font(scale(h, 13), 600)).unwrap_or_default();
+    let widest = labels.iter().map(|l| crate::layered::line_width(bold, l)).max().unwrap_or(0);
+    let wide = button_w(widest, (m.button.0, scale(h, 28), m.gap / 2), m.width - 2 * m.pad, labels.len());
     let line = paint::measure(font, "X", m.width).max(1);
-    let m = Metrics { max_body: (m.max_body / line).max(1) * line, ..m };
-    layout(&m, text(h, m.width - 2 * m.pad).height, progress, buttons)
+    let m = Metrics { max_body: (m.max_body / line).max(1) * line, button: (wide, m.button.1), ..m };
+    layout(&m, text(h, m.width - 2 * m.pad).height, progress, labels.len())
 }
 
 fn scroll_by(h: HWND, delta: i32) {
-    let l = current(h);
+    scrolled(h, &current(h), delta);
+}
+
+fn scrolled(h: HWND, l: &Layout, delta: i32) {
     let max = (l.text - (l.body.3 - l.body.1)).max(0);
     with(|a| a.dialog.as_mut().map(|d| d.scroll = (d.scroll - delta).clamp(0, max)));
-    paint::render(h, &l);
+    paint::render(h, l);
 }
 
 fn refresh(h: HWND) {
@@ -152,7 +162,7 @@ fn refresh(h: HWND) {
         let area = work_area(&r);
         popup::resize(h, (r.right - r.left, l.height), Some((r.left, area.top + (area.bottom - area.top - l.height) / 2)));
     }
-    paint::render(h, &l);
+    scrolled(h, &l, 0);
 }
 
 pub fn show(spec: Spec) {
@@ -161,7 +171,7 @@ pub fn show(spec: Spec) {
         with(|a| a.dialog.as_mut().map(|d| (d.spec, d.scroll, d.hover, d.measured) = (spec, 0, None, None)));
         let _ = unsafe { KillTimer(Some(h), ANIM) };
         refresh(h);
-        let _ = unsafe { SetForegroundWindow(h) };
+        popup::offer(h);
         return;
     }
     let ex = WS_EX_LAYERED | WS_EX_APPWINDOW | WS_EX_TOPMOST;
@@ -171,7 +181,7 @@ pub fn show(spec: Spec) {
             Some(Dialog { hwnd: h, spec, hover: None, close_hot: false, scroll: 0, phase: 0, pressed: false, measured: None, base: None })
     });
     refresh(h);
-    popup::show(h);
+    popup::offer(h);
 }
 
 pub fn progress(value: Option<f32>, text: String) {
@@ -204,5 +214,36 @@ fn track(h: HWND, p: (i32, i32)) {
     });
     if changed.flatten() == Some(true) {
         paint::render(h, &current(h));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_popup_that_gets_shorter_text_never_stays_scrolled_past_its_end() {
+        crate::app::fake(crate::domain::Config::default());
+        register_class();
+        let h = popup::open(CLASS, WS_EX_LAYERED | WS_EX_TOOLWINDOW, WIDTH, |a| a.top).unwrap();
+        let body = "One line of the notes\n".repeat(200);
+        let spec = Spec { title: "T".into(), body, buttons: vec![], progress: None, dismiss: || {}, notes: vec![], badge: None };
+        let d = Dialog {
+            hwnd: h,
+            spec,
+            hover: None,
+            close_hot: false,
+            scroll: i32::MAX / 4,
+            phase: 0,
+            pressed: false,
+            measured: None,
+            base: None,
+        };
+        with(|a| a.dialog = Some(d));
+        refresh(h);
+        let (l, scroll) = (current(h), with(|a| a.dialog.as_ref().map(|d| d.scroll)).flatten().unwrap());
+        assert_eq!(scroll, l.text - (l.body.3 - l.body.1), "a screen of another scale left the popup blank");
+        assert!(scroll > 0);
+        let _ = unsafe { DestroyWindow(h) };
     }
 }

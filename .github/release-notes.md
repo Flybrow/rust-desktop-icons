@@ -1,45 +1,41 @@
-## What's new in Rust Desktop Icons 1.6.0
+## What's new in Rust Desktop Icons 1.6.1
 
 ### New
 
-- **Option to open with a single click (#8):** icons open with one click, a double click or as in File Explorer, your choice.
-- **Option to lock a fence's icons (#9):** its icons can no longer be moved, deleted or renamed by mistake; new files still come in.
-- **New short context menu (#10):** right-clicking an icon opens a short, instant menu where you pin your Windows commands; Shift+right-click opens the full menu.
-- **Customize one fence from its right-click menu:** Customize… sets its look and behavior without touching the others.
-- **Change an item's icon from its right-click menu:** Change icon… gives a file, folder or shortcut the icon you choose; Restore icon brings its own back.
-- **Insert empty spaces and separators from the right-click menu:** Insert ▸ Empty space or Separator gives a fence some air, and they move like icons.
-- **Move tabs from a fence's right-click menu:** Move tab left or right (up or down on a side bar).
-- **Setting for each corner's radius:** each corner of the fences has its own radius, from square to 16 px.
-- **Option to search as you type:** in Behavior ▸ Opening, typing a letter filters the fence.
-- **Bar shown outside a fence without a title area:** the bar appears above the fence when there is room, without covering the icons.
-- **Rename with a slow click:** a second click on the name of a selected icon renames it, as in File Explorer.
-- **Detection of a Desktop synced by OneDrive:** the app offers once to keep the files on the desktop.
+- **List of apps to open a file with (#11):** in the short context menu, Open with lists the apps that open this type of file, with their icons, and Choose another app… opens the Windows list.
+- **Animations of icons, tabs and menus (#11):** icons react to the mouse, the active tab glides and menus fade in; they follow the animation setting of Windows.
+- **Switch for each animation:** a new Animations page in the settings (Appearance) turns each one on or off, or all of them at once, and sets the unroll speed.
 
 ### Improvements
 
-- **New default, files kept on the desktop:** on a new install, a fence only hides their icons, so File Explorer, OneDrive and your scripts still find them; your current setting does not change.
-- **New soft visual style:** settings, menus, messages, the update window and search share one style, with rounded cards and tinted icons.
-- **Settings window reorganized:** General, Appearance, Behavior, Keyboard shortcuts and Privacy, with drop-down lists, keyboard scrolling and a link to reset each changed setting.
-- **Fence menu reorganized:** right-clicking groups the actions by intent in a compact menu with instant submenus.
-- **Filter window redesigned:** Filter files explains how filters work and lists the active ones, each removable with ✕.
-- **Live icon reordering:** while you drag, the other icons glide to their new place.
-- **More natural icon selection:** it clears when an icon opens or you click elsewhere, and Ctrl + rubber band extends it instead of replacing it.
-- **Better performance:** text draws faster, thumbnails are reused, the configuration is only written when it changes and keep-on-desktop mode no longer works for nothing.
+- **Lower memory use:** the app takes about a third less memory at rest, and gives back what the settings and menus used.
+- **Notes kept when you uninstall:** each note is saved as a text file on the desktop, like the files of the fences, even if another program holds a file.
+- **Notes in Arabic and Hebrew:** they are written from the right, and the caret, the mouse and the selection follow the text.
+- **Name rules with several patterns:** one rule takes a whole list, such as `*.pdf;*.docx`, and turns automatic sorting on if it was off.
+- **Files dragged out of an archive:** they are copied into the fence instead of getting a shortcut to a temporary file.
+- **Safer import:** a configuration from another PC asks before it connects to the servers its portals point to.
+- **Smoother touchpad scrolling:** a slow two-finger scroll now works in fences, settings, menus and lists.
+- **Translations reviewed:** hundreds of texts corrected in the 25 languages.
 
 ### Fixes
 
-- **Crashes fixed:** Sort now on a shortcut that is not a game, a click on a name in a very narrow fence or a selection in a small note no longer close the app.
-- **Network freezes fixed:** a portal, shortcut or drop from an offline share no longer waits for the network.
-- **Faster right-click:** on shortcuts and programs, it is as fast as in File Explorer (it took up to 0.3 s longer with an NVIDIA graphics card).
-- **Better protected configuration:** a locked backup no longer blocks saving nor gets replaced by an empty one, a lost configuration is reported, and imports no longer pin old files.
-- **More reliable keep-on-desktop mode:** turning it on just before a logoff finishes at the next start, and Public desktop shortcuts no longer move while the mode is off.
-- **Automatic sorting fixed:** a file arriving during a pass is sorted next, a folder still being copied waits for the end, and a file taken out of a fence to the desktop stays there.
-- **Undo (Ctrl+Z) fixed:** it no longer undoes an older action after a move Windows made or an automatic sort, keeps the tab shown and gives a name its right case back.
-- **Better protected files:** a read-only or customized folder keeps its settings across drives, a name ending in a dot targets the right file, and interrupted copies are cleaned up.
-- **Keyboard shortcuts fixed:** AltGr no longer triggers shortcuts, and Shift+F10 or the Menu key open the selected icon's menu, else the fence's.
-- **Privacy mode fixed:** names stay masked after a peek, and so do the drag image and the rename box.
-- **More reliable Hide all:** desktop icons come back after a crash, and Hide all survives an Explorer restart, a logoff or an update.
-- **Fence position fixed:** a fence off every screen comes back, a fence opened by hovering rolls up under a window, and a fence without a title at the top of the screen no longer leaves a gap.
-- **Cut texts fixed (125 to 175 %):** messages and settings show their texts whole, and a long list of errors keeps its buttons on screen.
-- **Folder opened inside a fence fixed:** Open folder opens that folder, and a drop on the bar lands in it.
-- **Other fixes:** Open file location and Change icon follow shortcuts with arguments, a system icon dropped on a note no longer disappears, closing the update window during the download cancels the install, names Windows reserves are refused, and search ignores more accents.
+- **Program dropped on another program fixed:** it goes into the fence instead of starting the program under the mouse. A document dropped on a program still opens with it.
+- **Selection after a right-click fixed (#11):** an icon no longer stays selected once its menu is closed.
+- **Icons of pinned commands fixed (#11):** a command pinned to the short menu keeps the icon it has in the Windows menu; those pinned with 1.6.0 get theirs back the first time you use them.
+- **Fences placed on the right or at the bottom fixed:** they stay against their edge when the screens, the taskbar or the scaling change, get their exact place back when a bar only shows for a while, and Duplicate puts the copy next to the fence.
+- **Mouse and touchpad fixed:** a quick tap or a long press is no longer taken for a drag, a right-click aims at the icon it was made on, a fence or an icon let go while the mouse still moves stays where it was let go, and a click that barely moves no longer changes the sort order.
+- **Portals fixed:** a portal to a drive plugged in later shows the changes of its folder again, like a folder deleted and made again, keeps the order of its icons while the drive is away, and a slow network share no longer holds back the other tabs of its fence.
+- **Automatic sorting fixed:** it leaves alone a download in progress, a folder shown by a portal, a OneDrive file that is only online and a file the filter of its tab would hide. A folder with an open file is sorted once that file is closed, and a file moved by an age rule, then brought back with Ctrl+Z, stays where you put it back. It also works when the Desktop, on a network share, is only ready after you sign in.
+- **Filter of a tab fixed:** Filter files also applies to files kept on the desktop, and moving an icon keeps the order of the files the filter hides.
+- **Second screen fixed:** the Glass theme and the wallpaper color follow the picture shown on that screen.
+- **Rolled fences fixed:** an open one can be made smaller, stays open while you select or resize in it, and no longer jumps when you drag it during its animation.
+- **Fences moved as a group fixed:** Escape puts the whole group back in place.
+- **Renaming fixed:** changing tabs keeps the extension, and a message that appears no longer applies a half-typed name.
+- **Icons taken out of a fence fixed:** dropped on the Recycle Bin or on a folder of the desktop, an icon goes into it instead of landing next to it, and it is moved instead of copied when the Desktop is on another drive.
+- **Files kept on the desktop fixed:** they keep their place when the Desktop folder moves to another drive or when Office saves over them, and files that leave a fence, or a deleted fence, show up at once instead of staying hidden under another one.
+- **Undo (Ctrl+Z) fixed:** it follows files renamed several times, takes back the last action even while a message is open, and says when a file cannot be put back.
+- **Drives and network shares dropped in a fence fixed:** their shortcut gets the right name.
+- **Notes fixed:** Ctrl+Z undoes words instead of letters, an emoji is erased in one go, and numbers above 9 are no longer cut in lists.
+- **Keyboard fixed:** after a menu or Ctrl+Z, keys go to the fence, and after a peek at the desktop, to the program you were in. A message that opens no longer takes the letters you type, Alt+F4 cancels a message or a question, and an emoji can be typed in the filter and the search.
+- **Crash on long filter lists fixed:** the filter window no longer closes the app, and scrolls when there are many filters.
+- **Other fixes:** a file released quickly goes where it is released, a system icon and files dragged together all move, deleting a file elsewhere no longer reloads every fence, a cancelled update is no longer offered again right away, and an 11th layout no longer replaces the oldest one.

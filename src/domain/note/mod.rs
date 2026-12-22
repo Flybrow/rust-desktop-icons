@@ -11,9 +11,14 @@ pub use wrap::{Layout, Metrics, Row, Shape, layout};
 
 pub const MAX: usize = 20_000;
 
+fn lines(text: &str) -> String {
+    let breaks = ['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+    let text = text.replace("\r\n", "\n").replace(breaks, "\n").replace('\t', "    ");
+    text.chars().filter(|c| !c.is_control() || *c == '\n').collect()
+}
+
 pub fn clean(text: &str) -> String {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
-    text.chars().filter(|c| !c.is_control() || *c == '\n').take(MAX).collect::<String>().trim_end_matches('\n').to_string()
+    lines(text).chars().take(MAX).collect::<String>().trim_end_matches('\n').to_string()
 }
 
 pub fn max_scroll(content: i32, view: i32) -> i32 {
@@ -50,6 +55,7 @@ mod tests {
     fn notes_keep_their_lines_and_drop_control_characters() {
         assert_eq!(clean("a\r\nb\rc\u{7}\td  \n\n"), "a\nb\nc    d  ");
         assert_eq!(clean("- \n"), "- ");
+        assert_eq!(clean("a\u{b}b\u{c}c\u{85}d\u{2028}e\u{2029}f"), "a\nb\nc\nd\ne\nf", "the line breaks of Word and of web pages");
         assert_eq!(clean(&"x".repeat(MAX + 5)).len(), MAX);
         let tabs = "\t".repeat(MAX / 4 - 1) + "end";
         assert!(clean(&super::Doc::parse(&clean(&tabs)).text()).ends_with("end"), "tabs never push the end of a note past the cap");
@@ -66,7 +72,7 @@ mod tests {
         let c = Config { fences: vec![f], ..Config::default() }.sanitized();
         let t = &c.fences[0].tabs;
         assert_eq!((t[1].note.as_deref(), t[1].kinds.len(), t[2].note.as_deref()), (Some("hi"), 0, None));
-        assert_eq!(c.rule_for(&[crate::domain::kind::Kind::Apps]), None);
+        assert_eq!(c.rule_for(&[crate::domain::kind::Kind::Apps], |_| true), None);
         assert!(c.targets().iter().all(|(_, tab, _)| *tab != 2) && c.move_targets(None).iter().all(|(_, t, _)| t.note.is_none()));
         assert_eq!(c.clone().sanitized(), c);
     }

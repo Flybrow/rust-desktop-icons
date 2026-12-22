@@ -1,5 +1,5 @@
 use crate::{
-    app::{App, change, rebuild, with},
+    app::{App, change, edit, rebuild, with},
     i18n::T,
     layered::glyph as g,
     win::*,
@@ -32,7 +32,11 @@ pub fn submenu(a: &mut App, m: HMENU) {
 
 pub fn handle(id: usize) -> bool {
     match id {
-        SAVE => change(|c| c.snapshot(stamp(false))),
+        SAVE => {
+            if edit(|a| a.cfg.snapshot(stamp(false))) == Some(false) {
+                crate::report::tell(T::TooManyLayouts, "");
+            }
+        }
         k if (RESTORE..RESTORE + MAX).contains(&k) => {
             change(|c| {
                 c.restore(k - RESTORE);
@@ -43,7 +47,7 @@ pub fn handle(id: usize) -> bool {
             let i = k - RENAME;
             let name = with(|a| a.cfg.snapshots.get(i).map(|s| s.name.clone())).flatten().unwrap_or_default();
             if let Some(n) = crate::prompt::layout_name(&name) {
-                change(|c| c.rename_snapshot(i, &n));
+                change(|c| c.rename_snapshot(i, &name, &n));
             }
         }
         k if (FORGET..FORGET + MAX).contains(&k) => change(|c| c.forget_snapshot(k - FORGET)),

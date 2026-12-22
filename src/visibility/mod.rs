@@ -4,14 +4,19 @@ pub mod hotkeys;
 mod overlay;
 pub mod privacy;
 
-use crate::{app::with, fence, keep, search, shell::hide::listview, store, tray, win::typed};
+use crate::{
+    app::with,
+    fence, keep, search,
+    shell::hide::listview,
+    store, tray,
+    win::{activate, front, ours, typed, visible},
+};
 use std::{
     cell::Cell,
     sync::atomic::{AtomicBool, Ordering::SeqCst},
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
-    System::Threading::GetCurrentProcessId,
     UI::{Input::KeyboardAndMouse::VK_ESCAPE, WindowsAndMessaging::*},
 };
 
@@ -25,6 +30,7 @@ static DESK: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static PEEKING: Cell<bool> = const { Cell::new(false) };
+    static BACK: Cell<isize> = const { Cell::new(0) };
 }
 
 pub fn peeking() -> bool {
@@ -39,8 +45,7 @@ fn show_all(show: bool) {
     if show {
         return show_list();
     }
-    let visible = |lv: &HWND| unsafe { IsWindowVisible(*lv) }.as_bool();
-    if let Some(lv) = listview().filter(|lv| with(|a| a.cfg.hide_desktop).unwrap_or(true) && keep::live() && visible(lv)) {
+    if let Some(lv) = listview().filter(|lv| with(|a| a.cfg.hide_desktop).unwrap_or(true) && keep::live() && visible(*lv)) {
         if let Err(e) = std::fs::write(marker(), b"") {
             return crate::report::log(&format!("desktop icons left visible: cannot write the marker ({e})"));
         }
@@ -70,16 +75,10 @@ pub fn reveal() {
 }
 
 fn hide() {
-    end_peek();
+    leave_peek();
     crate::fence::commit_edits();
     HIDDEN.store(true, SeqCst);
     show_all(false);
-}
-
-pub(super) fn ours(h: HWND) -> bool {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-    pid == unsafe { GetCurrentProcessId() }
 }
 
 fn timer(on: bool) {
@@ -89,14 +88,15 @@ fn timer(on: bool) {
 pub fn toggle_peek() {
     reveal();
     if peeking() {
-        return end_peek();
+        return leave_peek();
     }
     PEEKING.set(true);
+    BACK.set(Some(front()).filter(|h| !fence::holds(*h)).unwrap_or_default().0 as isize);
     overlay::show();
     let fences: Vec<HWND> = fence::hwnds().into_iter().filter(|h| desks::shown(*h)).collect();
     fences.iter().for_each(|h| fence::raise(*h, true));
     if let Some(h) = fences.first() {
-        let _ = unsafe { SetForegroundWindow(*h) };
+        activate(*h);
     }
     timer(true);
     masked_again();
@@ -108,10 +108,19 @@ fn masked_again() {
     }
 }
 
+fn leave_peek() {
+    let back = HWND(BACK.take() as _);
+    end_peek();
+    if !back.is_invalid() && fence::holds(front()) {
+        activate(back);
+    }
+}
+
 pub fn end_peek() {
     if !PEEKING.replace(false) {
         return;
     }
+    BACK.set(0);
     timer(false);
     overlay::hide();
     search::close();
@@ -124,8 +133,11 @@ pub fn key(msg: &MSG) -> bool {
         return false;
     }
     match msg.message {
-        WM_KEYDOWN if msg.wParam.0 as u16 == VK_ESCAPE.0 => end_peek(),
-        WM_CHAR if typed(msg.wParam).is_some() => search::open(typed(msg.wParam)),
+        WM_KEYDOWN if msg.wParam.0 as u16 == VK_ESCAPE.0 => leave_peek(),
+        WM_CHAR => match typed(msg.wParam) {
+            None => return false,
+            c => search::open(c),
+        },
         _ => return false,
     }
     true
@@ -135,7 +147,7 @@ pub fn message(m: u32, wp: WPARAM, lp: LPARAM) -> bool {
     match m {
         WM_HOTKEY => hotkeys::fired(wp.0 as i32),
         WM_TIMER if wp.0 == PEEK_TIMER => {
-            let fg = unsafe { GetForegroundWindow() };
+            let fg = front();
             if !fg.is_invalid() && !ours(fg) {
                 end_peek();
             }

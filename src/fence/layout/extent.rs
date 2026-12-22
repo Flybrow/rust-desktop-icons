@@ -1,5 +1,5 @@
 use super::super::{cell, label_font, metrics, view};
-use super::{EDGE, GAP, MARGIN, bar, bare};
+use super::{EDGE, GAP, MARGIN, bar, bare, outside};
 use crate::{
     app::{App, View, with},
     domain::{
@@ -13,7 +13,7 @@ use crate::{
 use windows::Win32::Foundation::*;
 
 pub(in crate::fence) fn chrome(h: HWND, vertical: bool) -> i32 {
-    (if bare(h) { 0 } else { bar(h) }) + scale(h, GAP + if vertical { 4 } else { EDGE })
+    (if bare(h) || outside(h) > 0 { 0 } else { bar(h) }) + scale(h, GAP + if vertical { 4 } else { EDGE })
 }
 
 pub(in crate::fence) fn tail(a: &mut App, h: HWND, w: i32, (cell, icon): (i32, i32)) -> i32 {
@@ -59,7 +59,7 @@ pub(super) fn length(h: HWND, f: &Fence) -> i32 {
     if !(f.vertical && f.auto_height()) {
         return f.h;
     }
-    let open = Geo { side: Side::Left, size: (f.w, f.h), bar: bar(h), gap: scale(h, GAP), head: 0, over: bare(h) };
+    let open = Geo { side: Side::Left, size: (f.w, f.h), bar: bar(h), gap: scale(h, GAP), head: 0, over: bare(h) || outside(h) > 0 };
     let work = work_area(&RECT { left: f.x, top: f.y, right: f.x + bar(h), bottom: f.y + f.h });
     let fit = rows_fit(h, (f.w, open.grid_w()), 0, (scale(h, Fence::MIN.0), work.bottom - f.y - scale(h, MARGIN)));
     floored(h, f, fit, |v| v.inside, |v| &mut v.reach)

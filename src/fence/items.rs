@@ -2,26 +2,30 @@ use super::{fence_of, layout, loader, render, update, view};
 use crate::app::with;
 use crate::domain::grid::Flow;
 use crate::domain::inherit::Field;
+use crate::domain::system::Sys;
+use crate::shell::menu;
 use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
 
 pub fn reload(h: HWND) {
     let Some(f) = fence_of(h) else { return };
-    if view(h, |v| v.desk_watch != super::tabs::desk_watch(&f.tabs)) == Some(true) {
-        return super::bind(h);
+    let there = crate::shell::desktop().is_some();
+    if there && view(h, |v| v.desk_watch != super::tabs::desk_watch(&f.tabs)) == Some(true) {
+        super::tabs::rewatch(h);
     }
     loader::request(h, f.tabs);
 }
 
 pub(super) fn poll(h: HWND) {
     view(h, |v| v.blind.clone().into_iter().for_each(|i| _ = (!v.dirty.contains(&i)).then(|| v.dirty.push(i))));
+    super::roots::probe(h);
     refresh(h);
 }
 
 pub(super) fn refresh(h: HWND) {
     let dirty = view(h, |v| std::mem::take(&mut v.dirty)).unwrap_or_default();
     if let Some(f) = fence_of(h) {
-        loader::request(h, f.tabs.into_iter().enumerate().filter(|(i, _)| dirty.contains(i)).map(|(_, t)| t).collect());
+        loader::again(h, f.tabs.into_iter().enumerate().filter(|(i, _)| dirty.contains(i)).map(|(_, t)| t).collect());
     }
 }
 
@@ -64,8 +68,30 @@ pub(super) fn item_at(h: HWND, p: (i32, i32)) -> Option<PathBuf> {
     with(|a| a.view(h)?.items.get(i).map(|it| it.path.clone())).flatten()
 }
 
-pub(super) fn hover(h: HWND, i: Option<usize>) {
-    if view(h, |v| std::mem::replace(&mut v.hover, i) != i) == Some(true) {
-        render(h);
+fn shell_menu() -> bool {
+    with(|a| !a.cfg.short.on || !a.cfg.short.pins.is_empty()) == Some(true)
+}
+
+pub(super) fn warm(h: HWND) {
+    if menu::warmed() || !shell_menu() {
+        return;
     }
+    let first = view(h, |v| {
+        let mut files = v.items.iter().map(|i| &i.path).filter(|p| Sys::of(p).is_none() && !loader::gap(p));
+        files.clone().find(|p| menu::program(p)).or_else(|| files.next()).cloned()
+    });
+    first.flatten().iter().for_each(|p| menu::warm(p));
+}
+
+pub(super) fn hover(h: HWND, i: Option<usize>) {
+    let Some(Some(changed)) =
+        view(h, |v| (std::mem::replace(&mut v.hover, i) != i).then(|| i.and_then(|k| v.items.get(k)).map(|it| it.path.clone())))
+    else {
+        return;
+    };
+    if let Some(p) = changed.as_ref().filter(|p| shell_menu() && Sys::of(p).is_none() && !loader::gap(p)) {
+        menu::warm(p);
+    }
+    super::fx::start(h, changed, crate::domain::motion::Kind::Hover);
+    render(h);
 }

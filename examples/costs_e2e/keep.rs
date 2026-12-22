@@ -1,4 +1,4 @@
-use super::{Run, SETTINGS, entry, fence_at, sleep};
+use super::{Run, SETTINGS, fence_at, sleep};
 use crate::support::{self, app, chord, fences, perf, poll, quit, rect, wait, windows, work};
 use serde_json::json;
 use std::{
@@ -65,7 +65,7 @@ pub fn run(t: &mut Run, tag: u32, stack: bool) {
     chord(&SETTINGS);
     if let Some(h) = poll(3, || windows(pid, "RustDesktopIcons.Settings").first().copied()) {
         sleep(800);
-        entry(h, 10);
+        support::settings::page(h, &data, "Sorting rules");
         sort.0 = perf::now();
         support::settings::row(h, &data, "Sort the desktop now", false);
         let all = wait(10, || pins() >= kept.len() + sorted.len());

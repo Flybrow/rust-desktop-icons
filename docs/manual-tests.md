@@ -12,6 +12,8 @@ These need real hardware the Sandbox does not have. Tick them on the release bui
 - [ ] Same with Settings → Behavior → Desktop → When the screen changes = **Don't adjust**: fences of the unplugged screen still come to the main screen.
 - [ ] Change the resolution or the scaling of one screen: fences follow (Settings → Behavior → Desktop → When the screen changes).
 - [ ] Right-click menus and submenus of a fence on the second screen open above other windows.
+- [ ] Ctrl+wheel, then the wheel, in a fence of pictures dragged to a screen with another scaling: thumbnails are redrawn sharp.
+- [ ] Two grouped fences, one per screen with different scalings: dragging one moves the other by the same distance, neither changes size.
 - [ ] A question (delete a fence) dragged by its header to the other screen re-fits: its text and its Yes/No buttons stay inside it and answer to the mouse.
 
 ## Windows 10 (22H2)
@@ -72,7 +74,11 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the display
 ## Side bars with Chinese, Japanese or Korean titles (the Sandbox has no CJK font)
 - [ ] A vertical fence titled e.g. "文件夹" shows upright characters, top to bottom, none overlapping; "Tools" stays rotated.
 
+## Portal to a USB stick (the Sandbox has no removable drive)
+- [ ] A portal showing a folder of a USB stick: unplug it ("Folder unavailable"), plug it back, then copy a file into that folder with File Explorer: the fence shows it at once.
+
 ## Glass theme
-- [ ] Two screens with different scaling: a glass fence on each screen shows the wallpaper behind it (not the primary screen's), and moving it to the other screen redraws its glass.
+- [ ] Two screens, one picture each or one picture over both (every fit: fill, fit, stretch, tile, center, span): a glass fence and a fence colored by the
+      wallpaper on each screen follow the picture behind them, and moving one to the other screen redraws it (`audit20_e2e -- --only wall` covers one case).
 - [ ] Change the wallpaper (and with a slideshow): glass fences follow it; names stay readable on a very bright and on a very dark wallpaper.
 - [ ] A glass fence with the bar at the bottom (near the bottom edge): switching tabs does not make it jump.

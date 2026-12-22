@@ -28,6 +28,7 @@ use windows::{
 };
 
 const BUDGET: usize = 6 << 20;
+const MOVING_BUDGET: usize = 1 << 20;
 const ROOM: usize = 160;
 
 type Scaled = Rc<Vec<u32>>;
@@ -36,12 +37,13 @@ struct Lru<K> {
     map: HashMap<K, (Scaled, u64)>,
     used: usize,
     clock: u64,
+    floor: usize,
     budget: usize,
 }
 
 impl<K: Hash + Eq + Copy> Lru<K> {
     fn new(budget: usize) -> Self {
-        Lru { map: HashMap::new(), used: 0, clock: 0, budget }
+        Lru { map: HashMap::new(), used: 0, clock: 0, floor: budget, budget }
     }
 
     fn get(&mut self, k: &K) -> Option<Scaled> {
@@ -52,7 +54,12 @@ impl<K: Hash + Eq + Copy> Lru<K> {
     }
 
     fn room_for(&mut self, bytes: usize) {
-        self.budget = self.budget.max(bytes.saturating_mul(ROOM));
+        self.budget = self.floor.max(bytes.saturating_mul(ROOM));
+    }
+
+    fn keep(&mut self, k: K, v: Scaled) {
+        self.room_for(v.len() * 4);
+        self.put(k, v);
     }
 
     fn put(&mut self, k: K, v: Scaled) {
@@ -77,6 +84,11 @@ impl<K: Hash + Eq + Copy> Lru<K> {
 
 thread_local! {
     static CACHE: RefCell<Lru<(i32, i32, i32)>> = RefCell::new(Lru::new(BUDGET));
+    static MOVING: RefCell<Lru<(i32, i32, i32)>> = RefCell::new(Lru::new(MOVING_BUDGET));
+}
+
+pub fn forget_moving() {
+    MOVING.with(|c| *c.borrow_mut() = Lru::new(MOVING_BUDGET));
 }
 
 fn query() -> Vec<(i32, i32)> {
@@ -109,9 +121,8 @@ fn lists() -> Option<&'static [(i32, i32)]> {
     Some(LISTS.get_or_init(|| v))
 }
 
-fn pick(px: i32) -> Option<(i32, i32)> {
-    let l = lists()?;
-    l.iter().find(|&&(_, n)| n >= px).or(l.last()).copied()
+fn pick(lists: &[(i32, i32)], rest: i32) -> Option<(i32, i32)> {
+    lists.iter().find(|&&(_, n)| n >= rest).or(lists.last()).copied()
 }
 
 fn draw(dc: HDC, list: i32, index: i32, (x, y): (i32, i32), n: i32) {
@@ -135,11 +146,7 @@ fn draw(dc: HDC, list: i32, index: i32, (x, y): (i32, i32), n: i32) {
     }
 }
 
-fn scaled(list: i32, index: i32, (n, px): (i32, i32)) -> Option<Scaled> {
-    let key = (list, index, px);
-    if let Some(hit) = CACHE.with(|c| c.borrow_mut().get(&key)) {
-        return Some(hit);
-    }
+fn native(list: i32, index: i32, n: i32) -> Option<Dib> {
     let mut big = Dib::new(n, n)?;
     unsafe {
         let dc = CreateCompatibleDC(None);
@@ -150,21 +157,28 @@ fn scaled(list: i32, index: i32, (n, px): (i32, i32)) -> Option<Scaled> {
         let _ = DeleteDC(dc);
     }
     opaque_if_flat(big.px(), n, (0, 0, n, n));
-    let small = Rc::new(shrink(big.px(), (n, n), (px, px)));
-    CACHE.with(|c| {
-        let mut c = c.borrow_mut();
-        c.room_for(small.len() * 4);
-        c.put(key, small.clone())
-    });
+    Some(big)
+}
+
+fn scaled(list: i32, index: i32, n: i32, (px, rest): (i32, i32)) -> Option<Scaled> {
+    let key = (list, index, px);
+    if let Some(hit) = CACHE.with(|c| c.borrow_mut().get(&key)).or_else(|| MOVING.with(|c| c.borrow_mut().get(&key))) {
+        return Some(hit);
+    }
+    let small = Rc::new(shrink(native(list, index, n)?.px(), (n, n), (px, px)));
+    match px == rest {
+        true => CACHE.with(|c| c.borrow_mut().keep(key, small.clone())),
+        false => MOVING.with(|c| c.borrow_mut().put(key, small.clone())),
+    }
     Some(small)
 }
 
-pub fn draw_icon(dc: HDC, index: i32, (x, y): (i32, i32), px: i32) {
-    let Some((list, n)) = pick(px) else { return };
+pub fn draw_icon(dc: HDC, index: i32, (x, y): (i32, i32), (px, rest): (i32, i32)) {
+    let Some((list, n)) = lists().and_then(|l| pick(l, rest)) else { return };
     if n == px {
         return draw(dc, list, index, (x, y), px);
     }
-    let Some(pixels) = scaled(list, index, (n, px)) else { return };
+    let Some(pixels) = scaled(list, index, n, (px, rest)) else { return };
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -185,6 +199,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_animated_icon_keeps_the_list_of_its_resting_size() {
+        let l = [(1, 16), (0, 32), (2, 48), (4, 256)];
+        assert_eq!([16, 24, 40, 48, 64, 300].map(|rest| pick(&l, rest).unwrap().0), [1, 0, 2, 2, 4, 4]);
+        assert_eq!(pick(&[], 48), None);
+        assert_eq!(shrink(&[0xFF11_2233; 4], (2, 2), (3, 3)), vec![0xFF11_2233; 9], "a bouncing icon is enlarged from it");
+    }
+
+    #[test]
+    fn an_animated_icon_is_decoded_once_per_size() {
+        MOVING.with(|c| c.borrow_mut().put((4, 7, 50), Rc::new(vec![9; 50 * 50])));
+        assert_eq!(scaled(4, 7, 256, (50, 48)).unwrap()[0], 9, "the second icon of a bounce comes from the cache");
+        forget_moving();
+        assert_eq!(MOVING.with(|c| c.borrow().used), 0, "and nothing is kept once the icons rest");
+    }
+
+    #[test]
     fn the_least_recently_used_icons_go_first_and_the_budget_holds() {
         let mut c = Lru::new(40);
         let px = |n: usize| Rc::new(vec![0u32; n]);
@@ -198,6 +228,16 @@ mod tests {
         c.room_for(1);
         assert_eq!(c.budget, ROOM);
         c.room_for(0);
-        assert_eq!(c.budget, ROOM);
+        assert_eq!(c.budget, 40, "back to small icons, back to a small cache");
+    }
+
+    #[test]
+    fn a_zoom_to_huge_icons_does_not_keep_their_memory_after_zooming_back() {
+        let mut c = Lru::new(4000);
+        let px = |n: usize| Rc::new(vec![0u32; n]);
+        (0..20).for_each(|i| c.keep(i, px(1000)));
+        assert_eq!(c.used, 80_000);
+        c.keep(99, px(4));
+        assert!(c.used <= 4000 && c.get(&99).is_some());
     }
 }

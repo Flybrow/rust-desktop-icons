@@ -6,7 +6,7 @@ use crate::{
     keep, report, shell, store,
 };
 use std::path::PathBuf;
-use windows::Win32::{Foundation::*, UI::Input::KeyboardAndMouse::DragDetect};
+use windows::Win32::Foundation::*;
 
 pub fn bind(h: HWND) {
     let Some(tabs) = read(h, |f| f.tabs.clone()) else { return };
@@ -14,25 +14,27 @@ pub fn bind(h: HWND) {
     view(h, |v| {
         v.scroll = 0;
         v.cache.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
-        v.gens.retain(|(id, _)| tabs.iter().any(|t| t.id == *id));
+        v.lanes.keep(|id| tabs.iter().any(|t| t.id == id));
     });
     rewatch(h);
     reload(h);
 }
 
-fn rewatch(h: HWND) {
+pub(super) fn rewatch(h: HWND) {
     let Some((tabs, keep)) = with(|a| Some((a.fence_of(h)?.tabs.clone(), a.cfg.keep_on_desktop))).flatten() else { return };
     view(h, |v| {
         v.watches.clear();
         v.desk_watch = desk_watch(&tabs);
     });
-    let (mut watches, mut blind) = (vec![], vec![]);
+    let (mut watches, mut blind, mut roots) = (vec![], vec![], vec![]);
     for (i, t) in tabs.iter().enumerate().take(TABS).filter(|(_, t)| t.note.is_none()) {
         let msg = WM_CHANGED + i as u32;
         let dir = store::tab_dir(t);
         let remote = shell::remote(&dir.to_string_lossy());
         if remote {
             blind.push(i);
+        } else if t.portal.is_some() {
+            roots.push((t.id, i, dir.clone(), super::roots::of(&dir)));
         }
         match (!remote).then(|| shell::Watch::new(h, &dir, msg)).flatten() {
             Some(w) => watches.push(w),
@@ -51,16 +53,18 @@ fn rewatch(h: HWND) {
     if super::browse::current(h).is_some_and(|d| shell::remote(&d.to_string_lossy())) && !blind.contains(&active) {
         blind.push(active);
     }
-    let polled = !blind.is_empty();
-    view(h, |v| (v.watches, v.blind) = (watches, blind));
+    let polled = !blind.is_empty() || !roots.is_empty();
+    view(h, |v| (v.watches, v.blind, v.roots) = (watches, blind, roots));
     match polled {
         true => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(h), super::POLL, super::POLL_MS, None) },
         false => _ = unsafe { windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(h), super::POLL) },
     }
 }
 
-pub(super) fn desk_watch(tabs: &[Tab]) -> Vec<u64> {
-    tabs.iter().filter(|t| !t.pins.is_empty()).map(|t| t.id).collect()
+pub(super) fn desk_watch(tabs: &[Tab]) -> (Vec<u64>, Vec<PathBuf>) {
+    let pinned: Vec<u64> = tabs.iter().filter(|t| !t.pins.is_empty()).map(|t| t.id).collect();
+    let desks = if pinned.is_empty() { vec![] } else { shell::desktops() };
+    (pinned, desks)
 }
 
 pub(super) fn at(h: HWND, p: (i32, i32)) -> Option<usize> {
@@ -71,13 +75,9 @@ pub(super) fn at(h: HWND, p: (i32, i32)) -> Option<usize> {
     g.along_bar(p).filter(|_| n > 1).and_then(|a| grid::split(g.length(), n, a))
 }
 
-pub(super) fn dragged(h: HWND, screen: (i32, i32)) -> bool {
-    unsafe { DragDetect(h, POINT { x: screen.0, y: screen.1 }) }.as_bool()
-}
-
 pub(super) fn click(h: HWND, screen: (i32, i32)) -> bool {
     let Some(i) = at(h, to_client(h, screen)) else { return false };
-    if dragged(h, screen) {
+    if super::browse::on_arrow(h, screen) || crate::win::dragged(h, screen) {
         return false;
     }
     select(h, i);
@@ -100,50 +100,62 @@ pub(super) fn select(h: HWND, i: usize) {
     if read(h, |f| f.tab == i || i >= f.tabs.len()) != Some(false) {
         return;
     }
+    super::edit::leave(h);
     super::note::finish(h);
     super::select::drop_gap(h);
     super::columns::up(h);
     super::slide::cancel(h);
     let from = fence_of(h).and_then(|f| super::anim::extent(h, &f));
-    let hit = with(|a| {
-        let f = a.fence_of(h)?;
-        if f.tab == i || i >= f.tabs.len() {
-            return None;
-        }
-        let (old, new) = (f.active().id, f.tabs[i].id);
-        f.tab = i;
+    let left = with(|a| {
+        let f = a.fence_of(h).filter(|f| f.tab != i && i < f.tabs.len())?;
+        let (old, was) = (f.active().id, std::mem::replace(&mut f.tab, i));
+        Some((old, a.view(h)?.fx.tab_at(was, crate::win::now_ms())))
+    })
+    .flatten();
+    let Some((old, was)) = left else { return };
+    let Some((hit, browsed)) = swap(h, old) else { return };
+    super::fx::tab(h, was);
+    match from {
+        Some(from) if hit => super::anim::grow(h, from),
+        None if hit => layout::apply(h),
+        _ => super::render(h),
+    }
+    if browsed {
+        bind(h)
+    } else if hit {
+        loader::thumbs(h);
+        super::roots::probe(h);
+    } else {
+        loader::fill(h)
+    }
+}
+
+fn swap(h: HWND, old: u64) -> Option<(bool, bool)> {
+    with(|a| {
+        let new = a.fence_of(h)?.active().id;
         let v = a.view(h)?;
         let browsed = !std::mem::take(&mut v.browse).is_empty();
         super::filter::clear(v);
         let items = std::mem::take(&mut v.items);
         v.cache.retain(|(id, _)| *id != old);
-        if !browsed {
+        if v.shown.take() == Some((old, None)) && !v.missing {
             v.cache.push((old, loader::bare(items)));
         }
-        (v.scroll, v.floor, v.missing, v.hover) = (0, 0, false, None);
+        (v.scroll, v.floor, v.missing, v.hover, v.frame) = (0, 0, false, None, None);
+        v.fx.clear();
         let found = v.cache.iter().position(|(id, _)| *id == new).map(|k| v.cache.remove(k).1);
         let hit = found.is_some();
+        v.shown = hit.then_some((new, None));
         v.items = found.unwrap_or_default();
         Some((hit, browsed))
     })
-    .flatten();
-    match hit {
-        Some((_, true)) => bind(h),
-        Some((true, _)) => {
-            match from {
-                Some(from) => super::anim::grow(h, from),
-                None => layout::apply(h),
-            }
-            loader::thumbs(h);
-        }
-        Some((false, _)) => reload(h),
-        None => {}
-    }
+    .flatten()
 }
 
 fn add(h: HWND, portal: Option<PathBuf>, note: bool) {
     super::note::finish(h);
-    if read(h, |f| f.tabs.len() >= TABS) == Some(true) {
+    let Some((old, full)) = read(h, |f| (f.active().id, f.tabs.len() >= TABS)) else { return };
+    if full {
         return report::tell(T::TooManyTabs, "");
     }
     let title = portal.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
@@ -158,9 +170,8 @@ fn add(h: HWND, portal: Option<PathBuf>, note: bool) {
         return;
     };
     report::failures(T::ErrSave, &store::ensure(&dir.into_iter().collect::<Vec<_>>()));
+    swap(h, old);
     update(h, |_| {});
-    view(h, super::filter::clear);
-    super::browse::forget(h);
     bind(h);
     if note {
         super::note::begin(h);
@@ -234,10 +245,10 @@ pub(super) fn remove(h: HWND) {
         return;
     }
     crate::app::change(|c| c.remove_tab(fence, tab.id));
-    view(h, super::filter::clear);
+    swap(h, tab.id);
     layout::apply(h);
     keep::soon();
     super::system::released(std::slice::from_ref(&tab));
-    super::browse::forget(h);
     bind(h);
+    crate::settings::refresh();
 }

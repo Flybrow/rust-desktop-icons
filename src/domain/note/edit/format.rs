@@ -38,7 +38,7 @@ impl Editor {
 
     fn on_selection(&mut self, f: impl Fn(&mut Style)) -> bool {
         let parts = self.parts(self.range());
-        self.apply(false, |e| parts.into_iter().for_each(|(i, r)| e.doc.lines[i].styles[r].iter_mut().for_each(&f)))
+        self.apply(None, |e| parts.into_iter().for_each(|(i, r)| e.doc.lines[i].styles[r].iter_mut().for_each(&f)))
     }
 
     pub fn toggle(&mut self, flag: Flag) -> bool {
@@ -75,7 +75,7 @@ impl Editor {
         if self.selecting() {
             return self.on_selection(run);
         }
-        self.apply(false, |e| {
+        self.apply(None, |e| {
             e.doc.lines.iter_mut().flat_map(|l| l.styles.iter_mut()).for_each(&run);
             e.pending.iter_mut().for_each(&run);
             whole(e);
@@ -99,11 +99,15 @@ impl Editor {
     pub fn set_block(&mut self, b: Block) -> bool {
         let (a, z) = self.range();
         let on = !(a.line..=z.line).all(|i| self.doc.lines[i].block.kind() == b.kind());
-        self.apply(false, |e| (a.line..=z.line).for_each(|i| e.doc.lines[i].block = if on { b } else { Block::Text }))
+        self.apply(None, |e| {
+            for l in e.doc.lines[a.line..=z.line].iter_mut().filter(|l| !on || l.block.kind() != b.kind()) {
+                l.block = if on { b } else { Block::Text };
+            }
+        })
     }
 
     pub fn check(&mut self, line: usize) -> bool {
         let Some(Block::Task(done)) = self.doc.lines.get(line).map(|l| l.block) else { return false };
-        self.apply(false, |e| e.doc.lines[line].block = Block::Task(!done))
+        self.apply(None, |e| e.doc.lines[line].block = Block::Task(!done))
     }
 }

@@ -3,7 +3,7 @@
   "version": "1.6.0",
   "cloud_asked": true,
   "type_filter": true,
-  "short": { "on": true, "hidden": ["Properties", "Hologram"], "pins": [{ "verb": "", "path": ["Edit with &Notepad++"] }] },
+  "short": { "on": true, "hidden": ["Properties", "Hologram"], "pins": [{ "verb": "", "path": ["Edit with Notepad++"] }] },
   "faces": [{ "path": "C:\\Fences\\1\\Game.lnk", "file": "C:\\icons\\star.ico", "index": 3 }],
   "look": { "click": "Double" },
   "fences": [

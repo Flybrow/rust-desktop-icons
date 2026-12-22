@@ -14,16 +14,27 @@ pub fn fit((w, h): (i32, i32), size: i32) -> (i32, i32) {
     ((w * size / m).max(1), (h * size / m).max(1))
 }
 
-pub fn blit_fit(dst: &mut [u32], dw: i32, src: &[u32], (sw, sh): (i32, i32), (x, y): (i32, i32), size: i32) {
+type Put = fn(&mut [u32], i32, &[u32], i32, (i32, i32));
+
+fn fitted(put: Put, dst: &mut [u32], dw: i32, src: &[u32], (sw, sh): (i32, i32), (x, y): (i32, i32), size: i32) {
     if sw <= 0 || sh <= 0 || size <= 0 || src.len() < (sw * sh) as usize {
         return;
     }
     let (fw, fh) = fit((sw, sh), size);
+    let at = (x + (size - fw) / 2, y + (size - fh) / 2);
     if (fw, fh) == (sw, sh) {
-        return blit(dst, dw, src, sw, (x + (size - fw) / 2, y + (size - fh) / 2));
+        return put(dst, dw, &src[..(sw * sh) as usize], sw, at);
     }
     let scaled: Vec<u32> = (0..fh).flat_map(|j| (0..fw).map(move |i| src[((j * sh / fh) * sw + i * sw / fw) as usize])).collect();
-    blit(dst, dw, &scaled, fw, (x + (size - fw) / 2, y + (size - fh) / 2));
+    put(dst, dw, &scaled, fw, at);
+}
+
+pub fn blit_fit(dst: &mut [u32], dw: i32, src: &[u32], size_of: (i32, i32), at: (i32, i32), size: i32) {
+    fitted(blit, dst, dw, src, size_of, at, size)
+}
+
+pub fn blend_fit(dst: &mut [u32], dw: i32, src: &[u32], size_of: (i32, i32), at: (i32, i32), size: i32) {
+    fitted(blend, dst, dw, src, size_of, at, size)
 }
 
 pub fn blit(dst: &mut [u32], dw: i32, src: &[u32], sw: i32, (dx, dy): (i32, i32)) {
@@ -112,6 +123,16 @@ mod tests {
         blit_fit(&mut dst, 4, &[1, 2], (2, 2), (0, 0), 4);
         blit_fit(&mut dst, 4, &[1], (1, 1), (0, 0), 0);
         assert_eq!(dst, vec![5u32; 16]);
+    }
+
+    #[test]
+    fn a_fitted_icon_blends_over_what_is_below() {
+        let mut dst = vec![0xFF_10_20_30u32; 16];
+        blend_fit(&mut dst, 4, &[0, 0xFF_FF_FF_FF, 0xFF_FF_FF_FF, 0], (2, 2), (1, 1), 2);
+        assert_eq!((dst[5], dst[6], dst[9], dst[10], dst[0]), (0xFF_10_20_30, 0xFF_FF_FF_FF, 0xFF_FF_FF_FF, 0xFF_10_20_30, 0xFF_10_20_30));
+        let mut big = vec![0u32; 64];
+        blend_fit(&mut big, 8, &[0xFF_00_00_01; 4], (2, 2), (0, 0), 4);
+        assert_eq!((big[0], big[3 * 8 + 3], big[4]), (0xFF_00_00_01, 0xFF_00_00_01, 0));
     }
 
     #[test]

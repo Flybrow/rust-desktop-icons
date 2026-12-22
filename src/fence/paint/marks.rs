@@ -1,7 +1,7 @@
 use super::super::cell::{self, Cell};
 use crate::{
     app::View,
-    domain::{privacy::Mask, side::Geo},
+    domain::{motion::Look, privacy::Mask, side::Geo},
     layered::{ACCENT, measure},
     render::{Canvas, flat, premul},
 };
@@ -19,25 +19,47 @@ pub(super) struct Ctx<'a> {
 
 type Cells = [(usize, i32, i32)];
 
-pub(super) fn highlights(c: &mut Canvas, cells: &Cells, v: &View, (font, labels): (HFONT, bool), k: &Ctx) {
+fn shrink((x0, y0, x1, y1): (i32, i32, i32, i32), t: f32) -> (i32, i32, i32, i32) {
+    let (dx, dy) = (((x1 - x0) as f32 * (1. - t) / 2.).round() as i32, ((y1 - y0) as f32 * (1. - t) / 2.).round() as i32);
+    (x0 + dx, y0 + dy, x1 - dx, y1 - dy)
+}
+
+pub(super) fn halo(px: &mut [u32], w: i32, (x, y, n): (i32, i32, i32), (k, a): (f32, f32)) {
+    if x < 0 || y < 0 || n <= 0 || x + n > w || (y + n) * w > px.len() as i32 {
+        return;
+    }
+    let fade = (a * 255.) as u32;
+    let src: Vec<u32> = (y..y + n)
+        .flat_map(|r| px[(r * w + x) as usize..(r * w + x + n) as usize].to_vec())
+        .map(|p| crate::render::fade(p, fade))
+        .collect();
+    let big = (n as f32 * k).round() as i32;
+    crate::render::blend_fit(px, w, &src, (n, n), (x + (n - big) / 2, y + (n - big) / 2), big);
+}
+
+pub(super) fn highlights(c: &mut Canvas, cells: &Cells, v: &View, (font, labels): (HFONT, bool), look: &dyn Fn(usize) -> Look, k: &Ctx) {
     let s = k.s;
     for &(i, x, y) in cells {
         let (sel, hot) = (v.selected.contains(&v.items[i].path), v.hover == Some(i));
         if !(sel || hot) {
             continue;
         }
+        let l = look(i);
+        let q = if sel { l.select } else { l.hover };
+        let a = |x: u8| (x as f32 * q).round() as u8;
         let r = if v.items[i].icon < 0 {
             cell::gap_tile((x, y), k.shape, k.icon, s)
         } else {
             let label = if labels { measure(font, &v.items[i].name, cell::label_width(k.shape, s), k.shape.flags()) } else { 0 };
             cell::tile((x, y), k.shape, k.icon, label, s)
         };
+        let r = if sel { shrink(r, 0.94 + 0.06 * l.select) } else { r };
         let (fill, line) = match (k.glass, sel) {
-            (Some(_), true) => (premul(ACCENT, 46), 0),
-            (Some(true), false) => (premul(0xFF_FFFF, 110), 0),
-            (Some(false), false) => (premul(0xFF_FFFF, 20), 0),
-            (None, true) => (premul(ACCENT, 90), premul(ACCENT, 200)),
-            (None, false) => (premul(k.ink, 40), premul(k.ink, 60)),
+            (Some(_), true) => (premul(ACCENT, a(46)), 0),
+            (Some(true), false) => (premul(0xFF_FFFF, a(110)), 0),
+            (Some(false), false) => (premul(0xFF_FFFF, a(20)), 0),
+            (None, true) => (premul(ACCENT, a(90)), premul(ACCENT, a(200))),
+            (None, false) => (premul(k.ink, a(40)), premul(k.ink, a(60))),
         };
         c.rrect(r, k.rad, flat(fill), k.rows, false);
         if line != 0 {

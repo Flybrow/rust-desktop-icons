@@ -43,7 +43,11 @@ thread_local! {
     static SHAPES: RefCell<(usize, HashMap<u64, Shape>)> = RefCell::default();
 }
 
-const CACHED: usize = 500_000;
+const CACHED: usize = 50_000;
+
+pub(super) fn forget() {
+    SHAPES.with(|c| *c.borrow_mut() = Default::default());
+}
 
 fn key(l: &Line, s: Style) -> Key {
     let block = if l.block.size() > 0 || l.block == Block::Task(true) { l.block } else { Block::Text };
@@ -125,9 +129,14 @@ impl Body {
     }
 
     pub fn check_box(&self, r: &Row) -> (i32, i32, i32, i32) {
-        let b = (self.line_h * 3 / 4).max(8);
+        let b = boxed(self.line_h);
         let (x, y) = ((self.indent - b) / 2 - b / 6, r.y + (r.h - b) / 2);
-        (x, y, x + b, y + b)
+        self.mirrored(r, (x, y, x + b, y + b))
+    }
+
+    pub fn mirrored(&self, r: &Row, (x0, y0, x1, y1): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        let w = self.layout.width;
+        if r.rtl { (w - x1, y0, w - x0, y1) } else { (x0, y0, x1, y1) }
     }
 
     pub fn check_at(&self, (x, y): (i32, i32), slack: i32) -> Option<usize> {
@@ -143,6 +152,16 @@ impl Body {
     pub fn to_content(&self, (x, y): (i32, i32), scroll: i32) -> (i32, i32) {
         (x - self.origin.0, y - self.origin.1 + scroll)
     }
+}
+
+fn boxed(line_h: i32) -> i32 {
+    (line_h * 3 / 4).max(8)
+}
+
+fn indent(least: i32, gap: i32, (line_h, font): (i32, HFONT), numbers: &[usize]) -> i32 {
+    let last = numbers.iter().max().filter(|n| **n > 0).map(|n| format!("{n}.").encode_utf16().collect::<Vec<_>>());
+    let wide = last.and_then(|t| layered::extents(font, &t).last().copied()).map_or(0, |w| w + gap + 1);
+    least.max(wide).max(boxed(line_h) * 4 / 3)
 }
 
 pub(in crate::fence) fn doc(a: &mut App, h: HWND) -> Option<(Doc, bool)> {
@@ -175,11 +194,12 @@ pub(in crate::fence) fn body(a: &mut App, h: HWND, (x0, y0, x1, _): (i32, i32, i
         })
         .collect();
     let line_h = fonts[0].2.0 + fonts[0].2.1;
-    let m = Metrics { indent: scale(h, INDENT), gap: scale(h, GAP) };
+    let numbers = doc.numbers();
+    let m = Metrics { indent: indent(scale(h, INDENT), scale(h, 6), (line_h, fonts[0].1), &numbers), gap: scale(h, GAP) };
     let pad = scale(h, PAD);
-    let glyphs = a.icon_font((line_h * 3 / 4).max(8) * 3 / 4);
+    let glyphs = a.icon_font(boxed(line_h) * 3 / 4);
     let mut b = Body {
-        numbers: doc.numbers(),
+        numbers,
         doc,
         layout: Layout::default(),
         origin: (x0 + pad, y0 + pad),
@@ -198,4 +218,20 @@ pub(in crate::fence) fn body(a: &mut App, h: HWND, (x0, y0, x1, _): (i32, i32, i
 pub(in crate::fence) fn height(h: HWND, w: i32) -> Option<i32> {
     let rows = layout::geo(h, (w, 100_000)).rows();
     with(|a| body(a, h, rows).map(|b| b.layout.height + 2 * scale(h, PAD))).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_list_or_a_big_font_gets_room_for_its_marks() {
+        let (small, big) = (crate::app::res_font("Segoe UI", 16, 400, 0), crate::app::res_font("Segoe UI", 48, 400, 0));
+        let width = |f, n: usize| *layered::extents(f, &format!("{n}.").encode_utf16().collect::<Vec<_>>()).last().unwrap();
+        assert_eq!(indent(22, 6, (21, small), &[0, 1, 2, 3]), 22);
+        assert!(indent(22, 6, (21, small), &[0, 9, 120]) > 6 + width(small, 120), "the first digit was cut");
+        assert!(indent(22, 6, (63, big), &[1]) > 6 + width(big, 1));
+        assert!(indent(22, 6, (63, big), &[]) >= boxed(63) * 4 / 3, "and a check box does not run into its text");
+        let _ = [small, big].map(|f| unsafe { windows::Win32::Graphics::Gdi::DeleteObject(f.into()) });
+    }
 }

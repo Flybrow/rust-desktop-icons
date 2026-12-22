@@ -1,12 +1,8 @@
-use super::{Kind, Msg, layout, with_msg};
-use crate::{
-    app::{App, with},
-    domain::matching::patterns,
-    i18n::T,
-    layered::{Frame, chrome, glyph},
-    render::{flat, premul},
-    win::*,
-};
+mod paint;
+
+use super::{Kind, Msg, OPEN, layout, with_msg};
+use crate::{app::with, domain::matching::patterns, i18n::T, layered::chrome, win::*};
+pub(super) use paint::{dims, measure, shapes, texts};
 use windows::{
     Win32::{
         Foundation::*,
@@ -19,6 +15,8 @@ use windows::{
     },
     core::*,
 };
+
+const HELD: isize = 1 << 30;
 
 pub struct Input<'a> {
     pub title: &'a str,
@@ -44,15 +42,42 @@ pub(super) struct Form {
     typed: String,
     pub(super) block: layout::Block,
     hot: Option<usize>,
+    first: usize,
+    rest: i32,
+}
+
+fn brush() -> HBRUSH {
+    unsafe { CreateSolidBrush(COLORREF(chrome::palette().card)) }
+}
+
+pub(super) fn recolor(h: HWND) {
+    let Some((edit, old)) = with_msg(h, |m| m.form.as_mut().map(|f| (f.edit, std::mem::replace(&mut f.brush, brush())))).flatten() else {
+        return;
+    };
+    unsafe {
+        let _ = InvalidateRect(Some(edit), None, true);
+        let _ = DeleteObject(old.into());
+    }
 }
 
 pub fn input(i: Input) -> Option<String> {
     let labels = with(|a| vec![a.t(T::Ok).to_string(), a.t(T::Cancel).to_string()])?;
     let list = i.list.map(|(heading, none)| List { heading: heading.into(), none: none.into(), items: patterns(i.initial) });
     let initial = if list.is_some() { String::new() } else { i.initial.into() };
-    let brush = unsafe { CreateSolidBrush(COLORREF(chrome::palette().card)) };
+    let brush = brush();
     let label = i.label.map(Into::into);
-    let form = Form { edit: HWND::default(), brush, initial, list, label, typed: String::new(), block: Default::default(), hot: None };
+    let form = Form {
+        edit: HWND::default(),
+        brush,
+        initial,
+        list,
+        label,
+        typed: String::new(),
+        block: Default::default(),
+        hot: None,
+        first: 0,
+        rest: 0,
+    };
     let (answer, form) = super::run(i.text, Kind::Edit(i.glyph), Some(i.title.into()), labels, 1, Some(form));
     let form = form?;
     let _ = unsafe { DeleteObject(form.brush.into()) };
@@ -62,8 +87,18 @@ pub fn input(i: Input) -> Option<String> {
     })
 }
 
-pub(super) fn keep(f: &mut Form) {
-    f.typed = text_of(f.edit);
+impl Form {
+    pub(super) fn scrolled(&mut self, b: layout::Block) {
+        self.first = b.first;
+        self.block = b;
+    }
+}
+
+pub(super) fn keep(h: HWND) -> Option<HWND> {
+    let e = edit(h)?;
+    let typed = text_of(e);
+    with_msg(h, |m| m.form.as_mut().map(|f| f.typed = typed));
+    Some(e)
 }
 
 pub(super) fn open(h: HWND) {
@@ -99,32 +134,23 @@ fn text_of(e: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-pub(super) fn measure(a: &mut App, m: &Msg, s: &dyn Fn(i32) -> i32, line: i32) -> Option<layout::Block> {
-    let f = m.form.as_ref()?;
-    let body = a.font(s(13), FW_NORMAL.0);
-    let widths: Option<Vec<i32>> = f
-        .list
-        .as_ref()
-        .map(|l| l.items.iter().map(|t| crate::layered::line_width(body, &t.encode_utf16().collect::<Vec<_>>()) + s(40)).collect());
-    let (x0, x1) = (s(layout::TEXT_X), s(layout::WIDTH) - s(layout::PAD));
-    let small = a.font(s(12), FW_SEMIBOLD.0);
-    let label =
-        f.label.as_ref().map(|t| crate::layered::measure(small, &t.encode_utf16().collect::<Vec<_>>(), x1 - x0, DT_LEFT | DT_WORDBREAK));
-    Some(layout::block(s, line, widths.as_deref(), label, (x0, x1)))
-}
-
 #[cfg(debug_assertions)]
 pub(super) fn dump(h: HWND) {
     let w = window_rect(h);
-    let line = |t: &String, &(l, top, r, b): &Rect| format!("{}\t{}\t{}\t{}\t{t}", w.left + l, w.top + top, w.left + r, w.top + b);
+    let line = |t: &String, &(l, top, r, b): &layout::Rect| format!("{}\t{}\t{}\t{}\t{t}", w.left + l, w.top + top, w.left + r, w.top + b);
     let items = with_msg(h, |m| {
-        m.form.as_ref().and_then(|f| Some(f.list.as_ref()?.items.iter().zip(&f.block.chips).map(|(t, r)| line(t, r)).collect()))
+        m.form.as_ref().and_then(|f| {
+            Some(f.list.as_ref()?.items.iter().zip(&f.block.chips).filter(|(_, r)| r.0 < r.2).map(|(t, r)| line(t, r)).collect())
+        })
     });
     let items: Vec<String> = items.flatten().unwrap_or_default();
     let _ = std::fs::write(crate::store::root().join("message.items"), items.join("\n"));
 }
 
 pub(super) fn place(h: HWND) {
+    if !visible(h) {
+        return;
+    }
     let Some((e, (l, t, r, b))) = with_msg(h, |m| m.form.as_ref().map(|f| (f.edit, f.block.field))).flatten() else { return };
     let (w, s) = (window_rect(h), |v| scale(h, v));
     let eh = s(22);
@@ -146,20 +172,53 @@ pub(super) fn colors(h: HWND, dc: HDC) -> Option<LRESULT> {
     Some(LRESULT(brush.0 as isize))
 }
 
-pub(super) fn key(h: HWND, msg: &MSG) -> bool {
-    let Some(e) = edit(h).filter(|e| *e == msg.hwnd && msg.message == WM_KEYDOWN) else { return false };
-    match VIRTUAL_KEY(msg.wParam.0 as u16) {
-        VK_RETURN => enter(h, e),
-        VK_ESCAPE => super::answer(h, None),
+pub(super) fn of(e: HWND) -> Option<HWND> {
+    let holds = |m: &&Msg| m.form.as_ref().is_some_and(|f| f.edit == e && !e.is_invalid());
+    OPEN.with_borrow(|o| o.iter().find(holds).map(|m| m.hwnd))
+}
+
+pub(super) fn key(msg: &MSG) -> bool {
+    let e = msg.hwnd;
+    let Some(h) = of(e) else { return false };
+    match (msg.message, VIRTUAL_KEY(msg.wParam.0 as u16)) {
+        (WM_KEYDOWN, VK_RETURN) => enter(h, e),
+        (WM_KEYDOWN, VK_ESCAPE) | (WM_SYSKEYDOWN, VK_F4) => super::answer(h, None),
+        (WM_KEYDOWN, VK_BACK) if msg.lParam.0 & HELD == 0 && text_of(e).is_empty() => drop_last(h),
+        (WM_MOUSEWHEEL, _) => wheel(h, crate::win::wheel(msg.wParam)),
         _ => return false,
     }
     true
 }
 
+fn drop_last(h: HWND) {
+    let gone = with_msg(h, |m| {
+        let f = m.form.as_mut()?;
+        f.first = usize::MAX;
+        f.list.as_mut()?.items.pop()
+    });
+    if gone.flatten().is_some() {
+        refit(h);
+    }
+}
+
+pub(super) fn wheel(h: HWND, delta: i32) {
+    let moved = with_msg(h, |m| {
+        let f = m.form.as_mut()?;
+        let by = crate::domain::pick::notches(&mut f.rest, delta, 120);
+        let to = f.block.first.saturating_add_signed(-by as isize).min(f.block.rows.saturating_sub(1));
+        (std::mem::replace(&mut f.first, to) != to).then_some(())
+    });
+    if moved.flatten().is_some() {
+        refit(h);
+    }
+}
+
 fn enter(h: HWND, e: HWND) {
     let typed = text_of(e);
     let listed = with_msg(h, |m| {
-        let l = m.form.as_mut()?.list.as_mut()?;
+        let f = m.form.as_mut()?;
+        f.first = usize::MAX;
+        let l = f.list.as_mut()?;
         l.items = patterns(&format!("{};{typed}", l.items.join(";")));
         Some(!patterns(&typed).is_empty())
     })
@@ -173,7 +232,7 @@ fn enter(h: HWND, e: HWND) {
     }
 }
 
-fn refit(h: HWND) {
+pub(super) fn refit(h: HWND) {
     super::fit(h);
     super::paint::render(h);
     place(h);
@@ -199,49 +258,4 @@ pub(super) fn click(h: HWND, p: (i32, i32)) -> bool {
     refit(h);
     focus(h);
     true
-}
-
-type Rect = layout::Rect;
-
-fn rect((l, t, r, b): Rect) -> RECT {
-    RECT { left: l, top: t, right: r, bottom: b }
-}
-
-pub(super) fn texts(frame: &mut Frame, a: &mut App, m: &Msg, s: &dyn Fn(i32) -> i32) {
-    let (Some(f), body) = (m.form.as_ref(), a.font(s(13), FW_NORMAL.0)) else { return };
-    let flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
-    for (t, &(l, top, r, b)) in f.list.iter().flat_map(|l| &l.items).zip(&f.block.chips) {
-        frame.text(body, t, rect((l + s(12), top, r - s(28), b)), flags);
-    }
-}
-
-pub(super) fn shapes(c: &mut crate::render::Canvas, m: &Msg, s: &dyn Fn(i32) -> i32, all: (i32, i32)) {
-    let (Some(f), ui) = (m.form.as_ref(), chrome::palette()) else { return };
-    for (i, r) in f.block.chips.iter().enumerate() {
-        c.rrect(*r, ((r.3 - r.1) / 2) as f32, flat(premul(ui.tint, if f.hot == Some(i) { 80 } else { 41 })), all, false);
-    }
-    let r = f.block.field;
-    c.rrect(r, s(8) as f32, flat(premul(ui.card, 255)), all, false);
-    c.rrect(r, s(8) as f32, flat(premul(ui.accent, 255)), all, true);
-}
-
-pub(super) fn dims(frame: &mut Frame, a: &mut App, m: &Msg, s: &dyn Fn(i32) -> i32, w: i32) {
-    let Some(f) = m.form.as_ref() else { return };
-    let (small, icons) = (a.font(s(12), FW_SEMIBOLD.0), a.icon_font(s(10)));
-    let (x0, x1) = (s(layout::TEXT_X), w - s(layout::PAD));
-    let line = |y: i32| rect((x0, y, x1, y + f.block.line));
-    let flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
-    if let (Some(l), Some(y)) = (f.list.as_ref(), f.block.heading) {
-        frame.text(small, &l.heading, line(y), flags);
-        if l.items.is_empty() {
-            let y = f.block.row;
-            frame.text(a.font(s(13), FW_NORMAL.0), &l.none, rect((x0, y, x1, y + s(layout::CHIP_H))), flags);
-        }
-    }
-    if let (Some(t), Some(y)) = (f.label.as_ref(), f.block.label) {
-        frame.text(small, t, rect((x0, y, x1, y + f.block.label_h)), DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-    }
-    for &(_, t, r, b) in &f.block.chips {
-        frame.text(icons, &glyph::CLOSE.to_string(), rect((r - s(28), t, r - s(8), b)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    }
 }

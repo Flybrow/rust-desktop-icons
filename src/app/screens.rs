@@ -1,5 +1,13 @@
 use super::{edit, reopen, with};
-use crate::{domain::screens::Screen, keep};
+use crate::{
+    domain::{
+        Config,
+        areas::Rest,
+        screens::{Screen, same},
+    },
+    keep,
+};
+use std::cell::RefCell;
 use windows::{
     Win32::{
         Foundation::{LPARAM, RECT},
@@ -11,6 +19,10 @@ use windows::{
 pub const TIMER: usize = crate::tray::timers::SCREENS;
 const SETTLE_MS: u32 = 1500;
 
+thread_local! {
+    static REST: RefCell<Rest> = RefCell::default();
+}
+
 fn rect(r: RECT) -> [i32; 4] {
     [r.left, r.top, r.right, r.bottom]
 }
@@ -19,7 +31,7 @@ unsafe extern "system" fn collect(m: HMONITOR, _: HDC, _: *mut RECT, lp: LPARAM)
     let out = unsafe { &mut *(lp.0 as *mut Vec<Screen>) };
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     if unsafe { GetMonitorInfoW(m, &mut mi) }.as_bool() {
-        out.push(Screen { full: rect(mi.rcMonitor), work: rect(mi.rcWork) });
+        out.push(Screen { full: rect(mi.rcMonitor), work: rect(mi.rcWork), dpi: crate::win::dpi_of(m) });
     }
     true.into()
 }
@@ -29,6 +41,10 @@ fn current() -> Vec<Screen> {
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(collect), LPARAM(&mut out as *mut _ as isize)) };
     out.sort_by_key(|s| (s.full[0], s.full[1]));
     out
+}
+
+pub fn rects() -> Vec<(i32, i32, i32, i32)> {
+    current().into_iter().map(|s| s.full.into()).collect()
 }
 
 pub fn adapt() -> bool {
@@ -42,10 +58,34 @@ pub fn changed() {
     crate::tray::timers::set(TIMER, Some(SETTLE_MS));
 }
 
+pub fn work_area_changed() {
+    let now = current();
+    if with(|a| a.cfg.screens != now) == Some(true) {
+        changed();
+    }
+}
+
+fn shifted() -> Option<bool> {
+    let now = current();
+    let (known, changed) = with(|a| (same(&a.cfg.screens, &now), a.cfg.screens != now))?;
+    known.then(|| changed && edit(|a| REST.with_borrow_mut(|r| a.cfg.shift(&now, r))) == Some(true))
+}
+
+pub fn catch_up(before: &mut Config) {
+    with(|a| REST.with_borrow(|r| before.catch_up(&a.cfg, r)));
+}
+
 pub fn settled() {
+    if crate::win::buttons_down() {
+        return changed();
+    }
     crate::tray::timers::set(TIMER, None);
-    if adapt() {
+    crate::shell::wallpaper::forget();
+    if shifted().unwrap_or_else(adapt) {
         reopen();
         keep::soon();
+    } else {
+        crate::fence::apply_all();
+        crate::fence::wallpaper_changed();
     }
 }

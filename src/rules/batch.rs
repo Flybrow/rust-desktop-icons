@@ -21,8 +21,8 @@ impl Batch {
             self.touched.push(f);
             return Ok(true);
         }
-        let Some(tab) = cfg.tab(f, t) else { return Ok(false) };
-        store::move_into(p, &store::tab_dir(tab)).map_err(|e| (format!("{} ({e})", store::name(p)), store::busy(&e)))?;
+        let Some(tab) = cfg.tab(f, t).filter(|_| !cfg.portal_in(p)) else { return Ok(false) };
+        store::move_into(p, &store::tab_dir(tab)).map_err(|e| (format!("{} ({e})", store::name(p)), store::held(&e, p)))?;
         self.touched.push(f);
         Ok(true)
     }

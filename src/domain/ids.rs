@@ -208,7 +208,9 @@ mod tests {
     fn a_folder_left_on_disk_is_never_reused() {
         let mut c = Config { fences: vec![fence(1, &[(1, "A")])], ..Config::default() };
         assert_eq!((c.next_id(&[]), c.next_id(&[2, 3])), (2, 4), "fences/2 and fences/3 still hold files");
-        let d = c.duplicate(1, [0, 0, 1000, 800], 10, &[2, 3]).unwrap();
+        let from = c.fences[0].rect();
+        let at = crate::domain::layouts::Around { area: [0, 0, 1000, 800], from, others: &[], gap: 10, bar: 34, margin: 16 };
+        let d = c.duplicate(1, &at, &[2, 3]).unwrap();
         assert!(d.id > 3 && d.tabs.iter().all(|t| t.id > 3));
     }
 }

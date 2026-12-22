@@ -15,7 +15,7 @@ use windows::Win32::{
     Foundation::HWND,
     UI::{
         Input::KeyboardAndMouse::{GetFocus, SetFocus},
-        WindowsAndMessaging::{CreateCaret, DestroyCaret, KillTimer, SetCaretPos, SetForegroundWindow, SetTimer},
+        WindowsAndMessaging::{CreateCaret, DestroyCaret, KillTimer, SetCaretPos, SetTimer},
     },
 };
 
@@ -78,8 +78,8 @@ fn start(h: HWND) {
         true
     });
     if fresh == Some(true) {
+        crate::win::activate(h);
         unsafe {
-            let _ = SetForegroundWindow(h);
             let _ = SetFocus(Some(h));
             let _ = CreateCaret(h, None, 1, scale(h, 16));
         }
@@ -107,11 +107,16 @@ pub(super) fn save(h: HWND) {
     }
 }
 
+fn open_notes() -> Vec<HWND> {
+    with(|a| a.views.iter().filter(|v| v.note.is_some()).map(|v| v.hwnd).collect()).unwrap_or_default()
+}
+
 pub fn save_all() {
-    with(|a| a.views.iter().filter(|v| v.note.is_some()).map(|v| v.hwnd).collect::<Vec<_>>())
-        .unwrap_or_default()
-        .into_iter()
-        .for_each(save);
+    open_notes().into_iter().for_each(save);
+}
+
+pub fn finish_all() {
+    open_notes().into_iter().for_each(finish);
 }
 
 pub fn edits() -> Vec<(crate::domain::Config, u64)> {
@@ -131,6 +136,7 @@ pub(super) fn finish(h: HWND) {
         let _ = DestroyCaret();
     }
     put(h, n.tab, &n.ed.doc);
+    shape::forget();
     if let Some(before) = n.before {
         crate::undo::note_since(before, n.tab);
     }
@@ -159,7 +165,9 @@ pub(super) fn changed(h: HWND, edited: bool) {
     if edited {
         unsafe { SetTimer(Some(h), SAVE, SAVE_MS, None) };
     }
-    view(h, |v| v.note.iter_mut().for_each(|n| n.caret = true));
+    view(h, |v| {
+        v.note.iter_mut().for_each(|n| (n.caret, n.goal) = (true, n.goal.filter(|_| !edited)));
+    });
     super::wake(h);
     layout::apply(h);
     let g = layout::geo_now(h);

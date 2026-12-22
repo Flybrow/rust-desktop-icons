@@ -22,6 +22,11 @@ pub struct Layout {
     pub text: i32,
 }
 
+pub fn button_w(widest: i32, (min, pad, gap): (i32, i32, i32), room: i32, n: usize) -> i32 {
+    let n = n.max(1) as i32;
+    (widest + pad).clamp(min, ((room - (n - 1) * gap) / n).max(min))
+}
+
 pub fn layout(m: &Metrics, text: i32, progress: bool, buttons: usize) -> Layout {
     let (x0, x1) = (m.pad, m.width - m.pad);
     let y = m.top + m.gap;
@@ -64,6 +69,20 @@ mod tests {
     use super::*;
 
     const M: Metrics = Metrics { width: 460, top: 56, pad: 22, gap: 16, line: 20, bar: 8, button: (120, 36), max_body: 300 };
+
+    #[test]
+    fn buttons_grow_with_their_text_up_to_the_width_of_the_window() {
+        let w = |widest, n| button_w(widest, (120, 28, 8), 416, n);
+        assert_eq!((w(60, 2), w(130, 2), w(400, 2), w(400, 1), w(0, 0)), (120, 158, 204, 416, 120));
+        let font = crate::app::res_font("Segoe UI", 13, 600, 0);
+        for (lang, (code, _)) in crate::i18n::LANGS.iter().enumerate() {
+            for k in [crate::i18n::T::Install, crate::i18n::T::Later, crate::i18n::T::GotIt, crate::i18n::T::ReadAll] {
+                let text = crate::i18n::get(lang, k);
+                let px = crate::layered::line_width(font, &text.encode_utf16().collect::<Vec<_>>());
+                assert!(px + 12 <= w(px, 2), "{code}: {text} needs {px} px");
+            }
+        }
+    }
 
     #[test]
     fn stacks_body_progress_and_buttons() {

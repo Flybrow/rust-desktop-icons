@@ -10,28 +10,34 @@ use crate::{
 use std::path::PathBuf;
 use windows::Win32::{
     Foundation::*,
-    Graphics::Gdi::{ClientToScreen, HFONT},
+    Graphics::Gdi::HFONT,
     UI::{
-        Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN},
+        Input::KeyboardAndMouse::{GetFocus, VK_ESCAPE, VK_F4, VK_RETURN},
         WindowsAndMessaging::*,
     },
 };
 
 pub fn key(msg: &MSG) -> bool {
     let k = msg.wParam.0 as u16;
-    if msg.message != WM_KEYDOWN || (k != VK_RETURN.0 && k != VK_ESCAPE.0) {
+    let closes = msg.message == WM_SYSKEYDOWN && k == VK_F4.0;
+    if !closes && (msg.message != WM_KEYDOWN || (k != VK_RETURN.0 && k != VK_ESCAPE.0)) {
         return false;
     }
     let found = with(|a| a.views.iter().find(|v| v.edit.as_ref().is_some_and(|e| e.0 == msg.hwnd)).map(|v| v.hwnd));
     let Some(parent) = found.flatten() else { return false };
     finish(parent, k == VK_RETURN.0);
+    crate::message::front();
     true
 }
 
+pub fn renaming() -> bool {
+    let focus = unsafe { GetFocus() };
+    !focus.is_invalid() && with(|a| a.views.iter().any(|v| v.edit.as_ref().is_some_and(|e| e.0 == focus))) == Some(true)
+}
+
 fn open(h: HWND, r: RECT, text: &str, font: HFONT, target: Rename) {
-    let mut p = POINT { x: r.left, y: r.top };
-    let _ = unsafe { ClientToScreen(h, &mut p) };
-    let at = RECT { left: p.x, top: p.y, right: p.x + r.right - r.left, bottom: p.y + r.bottom - r.top };
+    let (x, y) = super::to_screen(h, (r.left, r.top));
+    let at = RECT { left: x, top: y, right: x + r.right - r.left, bottom: y + r.bottom - r.top };
     if let Some(e) = edit_popup(h, at, text, font) {
         view(h, |v| v.edit = Some((e, target)));
     }
@@ -88,12 +94,21 @@ pub(super) fn item(h: HWND, path: &PathBuf) {
         RECT { top: r.top - s(2), bottom: r.top + s(22), left: r.left - s(10), right: r.right + s(10) },
         &text,
         font,
-        Rename::Item(path.clone()),
+        Rename::Item(path.clone(), text.clone()),
     );
+}
+
+pub(super) fn leave(h: HWND) {
+    if view(h, |v| v.edit.is_some()) == Some(true) {
+        finish(h, true);
+    }
 }
 
 pub(super) fn finish(h: HWND, commit: bool) {
     crate::undo::step(|| commit_edit(h, commit));
+    if view(h, |v| !v.inside && std::mem::take(&mut v.reveal)) == Some(true) {
+        super::render(h);
+    }
 }
 
 fn commit_edit(h: HWND, commit: bool) {
@@ -108,10 +123,9 @@ fn commit_edit(h: HWND, commit: bool) {
         Rename::Title(tab) if !text.trim().is_empty() => {
             update_tab(h, tab, |t| t.title = text.trim().chars().filter(|c| !c.is_control()).take(64).collect())
         }
-        Rename::Item(path) => {
-            let shown = with(|a| a.view(h)?.items.iter().find(|i| i.path == path).map(|i| String::from_utf16_lossy(&i.name))).flatten();
+        Rename::Item(path, shown) => {
             let file = store::name(&path);
-            if let Some(name) = names::renamed(&file, shown.as_deref().unwrap_or(&file), &text) {
+            if let Some(name) = names::renamed(&file, &shown, &text) {
                 let dest = path.with_file_name(&name);
                 let result = if names::reserved(&name) {
                     Err(std::io::Error::from(std::io::ErrorKind::InvalidFilename))
@@ -123,17 +137,8 @@ fn commit_edit(h: HWND, commit: bool) {
                 match result {
                     Ok(()) => {
                         crate::undo::moved(&path, &dest);
-                        if crate::app::edit(|a| {
-                            a.cfg.reface(&path, &dest);
-                            if let Some(t) = a.fence_of(h).map(|f| f.active_mut())
-                                && (path.parent() == Some(store::tab_dir(t).as_path())
-                                    || t.pin_keys().contains(&crate::domain::pins::key(&path)))
-                            {
-                                crate::domain::order::rename(&mut t.order, &file, &name);
-                            }
-                            a.cfg.repin(&path, &dest)
-                        }) == Some(true)
-                        {
+                        view(h, |v| v.selected.remove(&path) && v.selected.insert(dest.clone()));
+                        if crate::app::edit(|a| a.cfg.renamed(&path, &dest, store::tab_dir)) == Some(true) {
                             crate::keep::soon();
                         }
                         reload(h)

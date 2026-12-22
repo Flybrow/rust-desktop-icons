@@ -6,6 +6,7 @@ pub const BUTTON_H: i32 = 32;
 pub const FIELD_H: i32 = 36;
 pub const CHIP_H: i32 = 28;
 const GAP: i32 = 8;
+pub const ROWS: usize = 5;
 const MIN_W: i32 = 96;
 
 pub type Rect = (i32, i32, i32, i32);
@@ -16,6 +17,9 @@ pub struct Block {
     pub heading: Option<i32>,
     pub row: i32,
     pub chips: Vec<Rect>,
+    pub rows: usize,
+    pub first: usize,
+    pub bar: Option<Rect>,
     pub label: Option<i32>,
     pub label_h: i32,
     pub field: Rect,
@@ -46,22 +50,48 @@ pub fn layout(s: impl Fn(i32) -> i32, (text_h, line): (i32, i32), labels: &[i32]
     (y + s(BUTTON_H) + s(20), shown, out, top)
 }
 
-pub fn block(s: impl Fn(i32) -> i32, line: i32, chips: Option<&[i32]>, label: Option<i32>, (x0, x1): (i32, i32)) -> Block {
+pub fn spot((x, y): (i32, i32), (w, h): (i32, i32), (l, t, r, b): Rect, margin: i32) -> (i32, i32) {
+    let top = t + margin;
+    (x.clamp(l, (r - w).max(l)), y.clamp(top, (b - margin - h).max(top)))
+}
+
+pub fn most(s: impl Fn(i32) -> i32, room: i32) -> usize {
+    ((room - s(380)) / s(CHIP_H + GAP)).clamp(2, ROWS as i32) as usize
+}
+
+pub fn block(
+    s: impl Fn(i32) -> i32,
+    line: i32,
+    chips: Option<&[i32]>,
+    label: Option<i32>,
+    (x0, x1): (i32, i32),
+    (most, first): (usize, usize),
+) -> Block {
     let (mut y, mut b) = (0, Block { line, ..Block::default() });
     if let Some(widths) = chips {
         b.heading = Some(0);
         y = line + s(6);
         b.row = y;
-        let (mut x, h) = (x0, s(CHIP_H));
+        let (mut x, mut row, h, step) = (x0, 0, s(CHIP_H), s(CHIP_H) + s(GAP));
         for &w in widths {
             let w = w.min(x1 - x0);
             if x > x0 && x + w > x1 {
-                (x, y) = (x0, y + h + s(GAP));
+                (x, row) = (x0, row + 1);
             }
-            b.chips.push((x, y, x + w, y + h));
+            b.chips.push((x, row, x + w, row));
             x += w + s(GAP);
         }
-        y += h + s(16);
+        b.rows = row as usize + 1;
+        b.first = first.min(b.rows.saturating_sub(most));
+        let (first, seen) = (b.first as i32, b.rows.min(most) as i32);
+        b.chips.iter_mut().for_each(|c| {
+            let top = y + (c.1 - first) * step;
+            *c = if (first..first + seen).contains(&c.1) { (c.0, top, c.2, top + h) } else { Rect::default() };
+        });
+        let view = seen * step - s(GAP);
+        let thumb = crate::domain::scroll::thumb(view, b.rows as i32 * step - s(GAP), first * step, s(16));
+        b.bar = thumb.map(|(at, len)| (x1 + s(8), y + at, x1 + s(12), y + at + len));
+        y += view + s(16);
     }
     if let Some(h) = label {
         (b.label, b.label_h) = (Some(y), h);
@@ -76,7 +106,8 @@ impl Block {
     pub fn moved(mut self, dy: i32) -> Block {
         let down = |(l, t, r, b): Rect| (l, t + dy, r, b + dy);
         (self.heading, self.label, self.row) = (self.heading.map(|y| y + dy), self.label.map(|y| y + dy), self.row + dy);
-        self.chips = self.chips.into_iter().map(down).collect();
+        self.chips = self.chips.into_iter().map(|c| if c == Rect::default() { c } else { down(c) }).collect();
+        self.bar = self.bar.map(down);
         self.field = down(self.field);
         self
     }
@@ -132,20 +163,44 @@ mod tests {
     }
 
     #[test]
+    fn many_filters_scroll_instead_of_leaving_the_screen() {
+        let widths = [130; 60];
+        let at = |first| block(|v| v, 20, Some(&widths), Some(20), (0, 250), (3, first));
+        let (top, end) = (at(0), at(usize::MAX));
+        assert_eq!((top.rows, top.first, end.first, top.height), (60, 0, 57, at(12).height), "one filter per row, three rows shown");
+        let seen = |b: &Block| b.chips.iter().filter(|c| **c != Rect::default()).copied().collect::<Vec<_>>();
+        assert_eq!(seen(&top), [(0, 26, 130, 54), (0, 62, 130, 90), (0, 98, 130, 126)]);
+        assert_eq!((seen(&end), end.chips[59]), (seen(&top), (0, 98, 130, 126)), "the filter just added is in view");
+        assert!(top.bar.unwrap().1 == 26 && end.bar.unwrap().3 == 126 && at(0).moved(10).chips[59] == Rect::default());
+        assert_eq!(hit(&top.chips, (0, 0)), None);
+        assert_eq!((most(|v| v, 700), most(|v| v * 3 / 2, 700), most(|v| v, 2000)), (5, 2, 5));
+        assert_eq!(block(|v| v, 20, Some(&[100]), None, (0, 250), (3, 0)).bar, None);
+    }
+
+    #[test]
+    fn a_message_never_leaves_its_screen_even_taller_than_it() {
+        let area = (0, 0, 1920, 1040);
+        assert_eq!(spot((500, 300), (440, 200), area, 20), (500, 300));
+        assert_eq!(spot((1800, 1000), (440, 200), area, 20), (1480, 820));
+        assert_eq!(spot((-50, -50), (440, 4000), area, 20), (0, 20), "its title and close button stay reachable");
+        assert_eq!(spot((-900, 300), (440, 200), (-1920, 0, 0, 1040), 20), (-900, 300));
+    }
+
+    #[test]
     fn active_filters_wrap_into_rows_above_their_field() {
-        let b = block(|v| v, 20, Some(&[100, 100, 100]), Some(20), (0, 250));
+        let b = block(|v| v, 20, Some(&[100, 100, 100]), Some(20), (0, 250), (5, 0));
         assert_eq!(b.heading, Some(0));
         assert_eq!(b.chips, [(0, 26, 100, 54), (108, 26, 208, 54), (0, 62, 100, 90)], "the third filter starts a new row");
         assert_eq!((b.label, b.field), (Some(106), (0, 132, 250, 132 + FIELD_H)));
         assert_eq!(b.height, 132 + FIELD_H + 4);
-        let two = block(|v| v, 20, None, Some(40), (0, 250));
+        let two = block(|v| v, 20, None, Some(40), (0, 250), (5, 0));
         assert_eq!((two.label, two.label_h, two.field.1), (Some(0), 40, 46), "a hint on two lines pushes the field down");
-        let none = block(|v| v, 20, Some(&[]), Some(20), (0, 250));
+        let none = block(|v| v, 20, Some(&[]), Some(20), (0, 250), (5, 0));
         assert_eq!((none.chips.len(), none.label), (0, Some(26 + CHIP_H + 16)), "no filter still keeps a row for \"none\"");
-        let plain = block(|v| v, 20, None, None, (10, 250));
+        let plain = block(|v| v, 20, None, None, (10, 250), (5, 0));
         assert_eq!((plain.heading, plain.label, plain.field), (None, None, (10, 0, 250, FIELD_H)));
-        assert_eq!(block(|v| v, 20, Some(&[900]), None, (0, 250)).chips[0], (0, 26, 250, 54), "a long filter is cut to the width");
-        let down = block(|v| v, 20, Some(&[100]), Some(20), (0, 250)).moved(50);
+        assert_eq!(block(|v| v, 20, Some(&[900]), None, (0, 250), (5, 0)).chips[0], (0, 26, 250, 54), "a long filter is cut to the width");
+        let down = block(|v| v, 20, Some(&[100]), Some(20), (0, 250), (5, 0)).moved(50);
         assert_eq!((down.heading, down.row, down.chips[0].1, down.label, down.field.1), (Some(50), 76, 76, Some(120), 146));
     }
 

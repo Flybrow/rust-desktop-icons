@@ -1,0 +1,18 @@
+{
+  "lang": "ar",
+  "version": "1.6.1",
+  "cloud_asked": true,
+  "keep_on_desktop": true,
+  "auto_sort": true,
+  "roll_ms": 220,
+  "still": ["Launch", "Menus"],
+  "name_rules": [{ "pattern": "*.pdf;*.docx", "fence": 1, "tab": 1 }],
+  "screens": [
+    { "full": [0, 0, 1920, 1080], "work": [0, 0, 1920, 1032], "dpi": 120 },
+    { "full": [-1920, 0, 0, 1080], "work": [-1920, 0, 0, 1032], "dpi": 96 }
+  ],
+  "fences": [
+    { "id": 1, "x": 1560, "y": 60, "w": 360, "h": 240, "custom": [], "tabs": [{ "id": 1, "title": "Docs" }] },
+    { "id": 2, "x": -1900, "y": 60, "w": 360, "h": 240, "custom": [], "tabs": [{ "id": 2, "title": "Memo", "note": "مرحبا\n# Title" }] }
+  ]
+}

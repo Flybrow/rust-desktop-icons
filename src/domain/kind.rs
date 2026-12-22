@@ -122,7 +122,12 @@ fn folder(p: &str) -> Option<&str> {
 
 pub fn known(exe: &str, games: &[String]) -> bool {
     let exe = plain(exe);
-    let dir = folder(&exe).filter(|d| d.matches('\\').count() >= 2 && d.split('\\').nth(1) != Some("windows"));
+    let shared = |d: &str| {
+        let parts: Vec<&str> = d.split('\\').collect();
+        let cloud = parts.get(3).is_some_and(|p| p.starts_with("onedrive"));
+        parts.len() < 3 || parts[1] == "windows" || parts[1] == "users" && parts.len() <= if cloud { 5 } else { 4 }
+    };
+    let dir = folder(&exe).filter(|d| !shared(d));
     games.iter().map(|g| plain(g)).any(|g| {
         let at = folder(&g);
         g == exe || dir.is_some_and(|d| at == Some(d) || at.and_then(folder) == Some(d))
@@ -134,6 +139,10 @@ pub fn candidates(ext: Option<&str>, dir: bool, game: bool, via: Option<Kind>) -
     let mut out: Vec<Kind> = [game.then_some(Kind::Games), via, Kind::of(ext, dir)].into_iter().flatten().collect();
     out.dedup();
     out
+}
+
+pub fn document(ext: Option<&str>, dir: bool) -> bool {
+    !dir && Kind::of(ext, false) != Some(Kind::Apps)
 }
 
 pub fn ignored(name: &str, hidden: bool, own: &str) -> bool {
@@ -170,6 +179,30 @@ mod tests {
         assert!(is_game(r"C:\Games\LeafyCorner\LeafyCorner.exe") && is_game(r"D:\Jeux\Celeste\Celeste.exe"));
         assert!(is_game("playnite://playnite/start/1") && is_game(r"C:\Users\me\AppData\Roaming\itch\apps\x\x.exe"));
         assert!(!is_game(r"C:\Users\me\Documents\My Games\notes.txt") && !is_game(r"C:\Program Files\Microsoft Games\x.exe"));
+    }
+
+    #[test]
+    fn a_game_run_from_a_shared_folder_does_not_make_its_neighbors_games() {
+        let games = [r"C:\Users\Me\Downloads\Celeste\Celeste.exe", r"C:\Users\Me\Desktop\demo.exe"].map(String::from);
+        assert!(known(r"C:\Users\Me\Downloads\Celeste\Launcher.exe", &games));
+        assert!(!known(r"C:\Users\Me\Downloads\rufus.exe", &games), "Downloads is the folder of everything");
+        assert!(!known(r"C:\Users\Me\Desktop\tool.exe", &games) && known(r"C:\Users\Me\Desktop\demo.exe", &games));
+        assert!(!known(r"C:\Users\Me\setup.exe", &games) && !known(r"C:\Windows\notepad.exe", &[r"C:\Windows\solitaire.exe".into()]));
+    }
+
+    #[test]
+    fn a_desktop_synced_by_onedrive_is_a_shared_folder_too() {
+        let games = [r"C:\Users\Me\OneDrive\Desktop\demo.exe", r"C:\Users\Me\OneDrive - Work\Bureau\Celeste\Celeste.exe"].map(String::from);
+        assert!(!known(r"C:\Users\Me\OneDrive\Desktop\tool.exe", &games) && known(r"C:\Users\Me\OneDrive\Desktop\demo.exe", &games));
+        assert!(!known(r"C:\Users\Me\OneDrive - Work\Bureau\tool.exe", &games));
+        assert!(known(r"C:\Users\Me\OneDrive - Work\Bureau\Celeste\Launcher.exe", &games));
+    }
+
+    #[test]
+    fn a_program_dropped_on_a_program_is_never_its_document() {
+        assert!(["txt", "docx", "png", "unknown"].iter().all(|e| document(Some(e), false)) && document(None, false));
+        assert!(!["exe", "LNK", "url", "cmd", "msi"].iter().any(|e| document(Some(e), false)));
+        assert!(!document(None, true) && !document(Some("txt"), true), "a folder goes into the fence");
     }
 
     #[test]

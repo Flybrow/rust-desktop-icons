@@ -10,7 +10,7 @@ use windows::{
 
 unsafe fn result(d: &IFileDialog, h: HWND) -> Option<PathBuf> {
     unsafe {
-        d.Show(Some(h)).ok()?;
+        crate::undo::paused(|| d.Show(Some(h))).ok()?;
         let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as _));

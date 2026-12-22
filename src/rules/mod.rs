@@ -1,6 +1,8 @@
 pub mod age;
+mod awaited;
 mod batch;
 mod games;
+mod ready;
 
 use crate::{
     app::with, domain::kind::ignored, domain::pins::key, fence, i18n::T, keep, report, shell, shell::hide::Desk, store, tray,
@@ -11,32 +13,28 @@ use std::{
     fs,
     os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
-    time::Duration,
 };
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::WM_APP};
+
+use awaited::awaited;
+pub use awaited::{expect_on_desktop, unexpect_on_desktop};
 
 pub const WM_DESK: u32 = WM_APP + 20;
 pub const TIMER: usize = tray::timers::RULES;
 const OWN_SHORTCUT: &str = "Rust Desktop Icons.lnk";
-const SETTLE: Duration = Duration::from_secs(10);
+const CHANGED_MS: u32 = 2000;
+const TOUCHED_MS: u32 = 10_000;
 const RETRY_MS: u32 = 3000;
 const RETRY_MAX: u32 = 60_000;
-
-const BIG_WAIT: Duration = Duration::from_secs(600);
-
-const AWAIT: Duration = Duration::from_secs(600);
-
-type Awaited = (std::time::Instant, Option<(u64, std::time::SystemTime)>);
 
 thread_local! {
     static BLIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DESKS: std::cell::RefCell<Vec<PathBuf>> = Default::default();
     static LATER: std::cell::RefCell<Vec<PathBuf>> = Default::default();
-    static AWAITED: std::cell::RefCell<std::collections::HashMap<PathBuf, Awaited>> = Default::default();
-    static SINCE: std::cell::RefCell<std::collections::HashMap<PathBuf, std::time::Instant>> = Default::default();
     static WAITING: std::cell::RefCell<(HashSet<PathBuf>, u32)> = std::cell::RefCell::new((HashSet::new(), 0));
     static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static AGAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn deferred(all: bool) -> bool {
@@ -91,41 +89,6 @@ fn rebound_to(old: Option<HashSet<PathBuf>>, listed: Option<HashSet<PathBuf>>, s
     if same { old.or(listed) } else { listed.or(old) }
 }
 
-fn fresh(p: &Path, depth: u8, budget: &mut usize) -> bool {
-    let Ok(m) = fs::symlink_metadata(p) else { return true };
-    if [m.modified(), m.created()].into_iter().flatten().filter_map(|t| t.elapsed().ok()).any(|age| age < SETTLE) {
-        return true;
-    }
-    m.is_dir()
-        && depth > 0
-        && fs::read_dir(p).is_ok_and(|r| {
-            r.flatten().any(|e| {
-                *budget = budget.saturating_sub(1);
-                *budget == 0 || fresh(&e.path(), depth - 1, budget)
-            })
-        })
-}
-
-fn settled(p: &Path, waited: Duration) -> bool {
-    settles(p, 4000, waited)
-}
-
-fn settles(p: &Path, mut budget: usize, waited: Duration) -> bool {
-    fs::metadata(p).is_ok() && (!fresh(p, 4, &mut budget) || budget == 0 && waited >= BIG_WAIT)
-}
-
-fn waited(p: &Path) -> Duration {
-    SINCE.with(|s| s.borrow().get(p).map_or(Duration::ZERO, |t| t.elapsed()))
-}
-
-fn still_waiting(pending: &HashSet<PathBuf>) {
-    SINCE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.retain(|p, _| pending.contains(p));
-        pending.iter().for_each(|p| _ = s.entry(p.clone()).or_insert_with(std::time::Instant::now));
-    });
-}
-
 fn listing(desks: &[PathBuf]) -> Option<Listed> {
     shell::listed(desks).map_err(|e| report::log(&format!("auto-sort: {e}"))).ok().map(|(all, failed)| (HashSet::from_iter(all), failed))
 }
@@ -146,9 +109,14 @@ pub fn watch(tray: HWND) {
 
 pub fn bind(tray: HWND) {
     let desks = shell::desktops();
+    if shell::desktop().is_none() {
+        tray::timers::set(TIMER, Some(RETRY_MAX));
+    }
     let Some(desk) = desks.first() else { return report::log("auto-sort: no desktop folder") };
     let watches: Vec<Option<shell::Watch>> = desks.iter().map(|d| shell::Watch::new(tray, d, WM_DESK)).collect();
     BLIND.set(blind(&watches.iter().map(Option::is_some).collect::<Vec<_>>()));
+    #[cfg(debug_assertions)]
+    BLIND.set(BLIND.get() || std::env::var_os("RDI_BLIND").is_some_and(|p| Path::new(&p).exists()));
     let (seen, w) = (entries(&desks), watches.into_iter().flatten().collect::<Vec<_>>());
     if BLIND.get() && with(|a| a.cfg.auto_sort) == Some(true) {
         report::cannot_start(T::AutoSort, &desk.display().to_string());
@@ -171,13 +139,30 @@ pub fn warn_blind() {
     }
 }
 
-pub fn changed() {
-    tray::timers::set(TIMER, Some(2000));
+fn wait_for(touched: bool, asked: bool) -> Option<u32> {
+    match (touched, asked) {
+        (true, true) => None,
+        (true, false) => Some(TOUCHED_MS),
+        (false, _) => Some(CHANGED_MS),
+    }
+}
+
+pub fn changed(event: isize) {
+    if let Some(ms) = wait_for(shell::touched_only(event), ASKED.replace(true)) {
+        tray::timers::set(TIMER, Some(ms));
+    }
 }
 
 pub fn ignore(p: PathBuf) {
     games::forget(&p);
     with(|a| a.seen.as_mut().map(|s| s.insert(p)));
+}
+
+pub fn brought_back(p: PathBuf) {
+    ignore(p.clone());
+    if shell::on_desktop(&p).is_some() {
+        uncover_soon(vec![p]);
+    }
 }
 
 pub fn sheltered<R>(dir: &Path, f: impl FnOnce() -> R) -> R {
@@ -187,45 +172,6 @@ pub fn sheltered<R>(dir: &Path, f: impl FnOnce() -> R) -> R {
         let r = f();
         entries(&[desk]).unwrap_or_default().into_iter().filter(|p| !before.contains(p)).for_each(ignore);
         r
-    })
-}
-
-fn signature(p: &Path) -> Option<(u64, std::time::SystemTime)> {
-    let m = fs::metadata(p).ok()?;
-    if m.is_dir() { Some((u64::MAX, std::time::UNIX_EPOCH)) } else { Some((m.len(), m.modified().ok()?)) }
-}
-
-pub fn expect_on_desktop(paths: &[PathBuf]) {
-    if let Some(desk) = shell::desktop() {
-        paths.iter().filter_map(|p| Some((p, p.file_name()?))).for_each(|(p, n)| expect(desk.join(n), p));
-    }
-}
-
-pub fn unexpect_on_desktop(paths: &[PathBuf]) {
-    if let Some(desk) = shell::desktop() {
-        unexpect_in(&desk, paths);
-    }
-}
-
-fn unexpect_in(desk: &Path, paths: &[PathBuf]) {
-    AWAITED.with(|w| paths.iter().filter_map(|p| p.file_name()).for_each(|n| _ = w.borrow_mut().remove(&desk.join(n))));
-}
-
-pub fn expect(dest: PathBuf, src: &Path) {
-    games::forget(&dest);
-    let sig = signature(src);
-    AWAITED.with(|w| w.borrow_mut().insert(dest, (std::time::Instant::now(), sig)));
-}
-
-fn awaited(p: &Path) -> bool {
-    AWAITED.with(|w| {
-        let mut w = w.borrow_mut();
-        w.retain(|_, (at, _)| at.elapsed() < AWAIT);
-        let found = w.get(p).is_some_and(|(_, sig)| sig.is_some() && *sig == signature(p));
-        if found {
-            w.remove(p);
-        }
-        found
     })
 }
 
@@ -248,12 +194,28 @@ pub fn uncover(paths: &[PathBuf]) -> bool {
 }
 
 pub fn run(tray: bool, all: bool) {
-    if deferred(all) {
+    if deferred(all) || !all && buttons_down() {
         return tray::timers::set(TIMER, Some(RETRY_MS));
     }
+    ASKED.set(false);
     let all = all || AGAIN.take();
+    if shell::desktop().is_none() {
+        return unreachable(tray, all);
+    }
+    if let Some(t) = tray::hwnd().filter(|_| DESKS.with(|d| *d.borrow() != shell::desktops())) {
+        bind(t);
+    }
     keep::reconcile();
     crate::undo::apart(|| sort(tray, all));
+}
+
+fn unreachable(tray: bool, all: bool) {
+    if all {
+        report::cannot_start(T::SortNow, "Desktop");
+    }
+    if tray {
+        tray::timers::set(TIMER, Some(RETRY_MAX));
+    }
 }
 
 fn sort(tray: bool, all: bool) {
@@ -279,12 +241,19 @@ fn sort(tray: bool, all: bool) {
     if all || cfg.auto_sort {
         let (known, renaming) = (games::Known::new(), !all && shell::hide::renaming());
         for p in if all { loose } else { fresh.clone() } {
-            if !all && (renaming || !settled(&p, waited(&p))) {
+            let kinds = games::kinds(&p, &known);
+            let target = cfg.target_for((&store::name(&p), p.is_dir()), &kinds);
+            if !all && !keep && ready::online_only(&p) {
+                continue;
+            }
+            let waited = ready::waited(&p);
+            let reserved = !keep && target.is_some() && ready::reserved(&p, if all { ready::BIG_WAIT } else { waited });
+            let unruled = p.is_dir() && target.is_none();
+            if reserved || !all && (renaming || !unruled && !ready::settled(&p, waited)) {
                 pending.insert(p);
                 continue;
             }
-            let kinds = games::kinds(&p, &known);
-            match cfg.target_for(&store::name(&p), &kinds).map(|ft| batch.put(&cfg, &p, ft)) {
+            match target.map(|ft| batch.put(&cfg, &p, ft)) {
                 Some(Ok(true)) => {}
                 Some(Err((_, true))) if !all => _ = pending.insert(p),
                 Some(Err((e, _))) => errors.push(e),
@@ -309,7 +278,7 @@ fn sort(tray: bool, all: bool) {
         });
     }
     let wait = retry_in(&pending);
-    still_waiting(&pending);
+    ready::still_waiting(&pending);
     if tray && !pending.is_empty() {
         tray::timers::set(TIMER, Some(wait));
     }
@@ -319,11 +288,6 @@ fn sort(tray: bool, all: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        fs::{File, FileTimes},
-        os::windows::fs::{FileTimesExt, OpenOptionsExt},
-        time::SystemTime,
-    };
 
     #[test]
     fn a_desktop_that_cannot_be_read_does_not_stop_the_others() {
@@ -373,41 +337,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_the_app_put_aside_for_the_desktop_stays_there_even_after_a_pass() {
-        let d = std::env::temp_dir().join(format!("rdi-await-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(d.join("fence")).unwrap();
-        let (src, dest) = (d.join("fence").join("cut.txt"), d.join("cut.txt"));
-        fs::write(&src, "mine").unwrap();
-        expect(dest.clone(), &src);
-        let passed = seen_after((HashSet::new(), vec![]), &HashSet::new(), &HashSet::from([dest.clone()]), &HashSet::new());
-        assert!(!passed.contains(&dest), "a pass before the paste forgets it in seen");
-        fs::copy(&src, &dest).unwrap();
-        assert!(awaited(&dest), "but it is still expected, so the paste does not count as a new file");
-        assert!(!awaited(&dest), "once seen it is no longer awaited");
-        expect(dest.clone(), &src);
-        fs::write(&dest, "a new download with the same name").unwrap();
-        assert!(!awaited(&dest), "another file with that name is sorted as usual");
-        fs::remove_file(&dest).unwrap();
-        expect(dest.clone(), &src);
-        fs::write(&dest, "half").unwrap();
-        assert!(!awaited(&dest), "a paste still being copied does not match yet");
-        fs::remove_file(&dest).unwrap();
-        fs::copy(&src, &dest).unwrap();
-        assert!(awaited(&dest), "it is still expected once the copy is complete");
-        let (folder, copy) = (d.join("fence").join("Photos"), d.join("Photos"));
-        fs::create_dir_all(&folder).unwrap();
-        expect(copy.clone(), &folder);
-        std::thread::sleep(Duration::from_millis(1100));
-        fs::create_dir_all(&copy).unwrap();
-        assert!(awaited(&copy), "a folder copied out of a fence gets a new date but is still the one expected");
-        expect(copy.clone(), &folder);
-        unexpect_in(&d, std::slice::from_ref(&folder));
-        assert!(!awaited(&copy), "a folder dragged to another fence is not awaited on the desktop afterwards");
-        fs::remove_dir_all(&d).unwrap();
-    }
-
-    #[test]
     fn files_that_arrive_during_a_pass_are_sorted_by_the_next_one() {
         let set = |v: &[&str]| v.iter().map(PathBuf::from).collect::<HashSet<_>>();
         let seen = seen_after((set(&["a", "b", "late"]), vec![]), &set(&["a", "b"]), &set(&["old"]), &set(&["b"]));
@@ -431,6 +360,14 @@ mod tests {
     }
 
     #[test]
+    fn a_file_rewritten_all_day_does_not_hold_back_the_others() {
+        assert_eq!(wait_for(false, false), Some(CHANGED_MS));
+        assert_eq!(wait_for(false, true), Some(CHANGED_MS), "files still arriving push the pass back");
+        assert_eq!(wait_for(true, false), Some(TOUCHED_MS));
+        assert_eq!(wait_for(true, true), None, "a file being written never pushes back a pass already asked");
+    }
+
+    #[test]
     fn a_file_that_keeps_waiting_is_retried_less_often() {
         let p = HashSet::from([PathBuf::from("busy.docx")]);
         let waits: Vec<u32> = (0..12).map(|_| retry_in(&p)).collect();
@@ -440,37 +377,15 @@ mod tests {
     }
 
     #[test]
-    fn files_wait_until_written_and_hidden_ones_stay() {
+    fn hidden_and_half_written_files_stay_on_the_desktop() {
         let d = std::env::temp_dir().join(format!("rdi-rules-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
-        let (new, old, copied) = (d.join("new.txt"), d.join("old.txt"), d.join("copied.txt"));
-        for p in [&new, &old, &copied] {
-            fs::write(p, "x").unwrap();
-        }
-        let past = SystemTime::now() - Duration::from_secs(60);
-        let open = |p: &Path| File::options().write(true).custom_flags(0x0200_0000).open(p).unwrap();
-        open(&old).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
-        open(&copied).set_times(FileTimes::new().set_modified(past)).unwrap();
-        let settled = |p: &Path| settled(p, Duration::ZERO);
-        assert!(!settled(&new) && settled(&old) && !settled(&copied) && !settled(&d.join("missing")));
-        let (folder, inner) = (d.join("folder"), d.join("folder").join("sub"));
-        fs::create_dir_all(&inner).unwrap();
-        fs::write(inner.join("big.bin"), "x").unwrap();
-        for p in [&folder, &inner] {
-            open(p).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
-        }
-        assert!(!settled(&folder), "a folder still being filled deep inside waits");
-        open(&inner.join("big.bin")).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
-        open(&inner).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
-        open(&folder).set_times(FileTimes::new().set_modified(past).set_created(past)).unwrap();
-        assert!(settled(&folder));
-        assert!(fresh(&folder, 4, &mut 1), "a folder too big to scan whole is not taken as settled");
-        assert!(!settles(&folder, 1, Duration::from_secs(60)), "at first");
-        assert!(settles(&folder, 1, BIG_WAIT), "but a big folder is sorted once it has waited long enough");
+        let old = d.join("old.txt");
+        fs::write(&old, "x").unwrap();
         let hidden = d.join("hidden.txt");
         fs::write(&hidden, "h").unwrap();
-        std::process::Command::new("attrib").arg("+h").arg(&hidden).status().unwrap();
+        crate::win::silent("attrib").arg("+h").arg(&hidden).status().unwrap();
         assert!(movable(&old) && !movable(&hidden) && !movable(&d.join("a.crdownload")) && !movable(&d.join(OWN_SHORTCUT)));
         fs::remove_dir_all(d).unwrap();
     }

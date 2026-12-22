@@ -88,7 +88,11 @@ pub fn cloud_roots() -> Vec<std::path::PathBuf> {
 }
 
 pub fn light_theme() -> bool {
-    reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(1)
+    light(reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme"))
+}
+
+fn light(value: Option<u32>) -> bool {
+    value != Some(0)
 }
 
 pub(super) fn reg_set(key: &str, name: &str, value: &str) -> bool {
@@ -107,6 +111,12 @@ pub fn set_desktop_verbs(fence: &str, portal: &str) -> bool {
         ];
         ok && set.iter().all(|s| *s)
     })
+}
+
+#[cfg(test)]
+#[test]
+fn windows_is_light_until_the_dark_mode_was_chosen() {
+    assert!(light(None) && light(Some(1)) && !light(Some(0)), "a new Windows account has no value and shows light apps");
 }
 
 #[cfg(test)]

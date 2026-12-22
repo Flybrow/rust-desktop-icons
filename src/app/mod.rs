@@ -1,6 +1,7 @@
 pub mod desk_icons;
 mod faces;
 mod fences;
+use fences::tidy;
 mod instance;
 mod res;
 pub use res::{installed_fonts, make as res_font, note_font};
@@ -9,7 +10,7 @@ pub mod theme;
 mod view;
 
 use crate::{
-    domain::{Config, Fence},
+    domain::{Config, Fence, motions::Motion},
     fence,
     i18n::{self, T},
     report, rules, settings, shell, store, tray,
@@ -25,7 +26,7 @@ pub use view::{Filter, Item, Note, Rename, View};
 use windows::{
     Win32::{
         Foundation::*,
-        Graphics::Gdi::{HBITMAP, HFONT},
+        Graphics::Gdi::HFONT,
         System::Ole::OleInitialize,
         UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -36,7 +37,6 @@ pub struct App {
     pub cfg: Config,
     pub views: Vec<View>,
     fonts: faces::Faces<HFONT>,
-    glyphs: Vec<(char, HBITMAP)>,
     pub taskbar: u32,
     pub seen: Option<HashSet<PathBuf>>,
     pub desk: Vec<shell::Watch>,
@@ -53,7 +53,6 @@ impl App {
             cfg,
             views: vec![],
             fonts: faces::Faces::new(256),
-            glyphs: vec![],
             taskbar,
             seen: None,
             desk: vec![],
@@ -75,6 +74,10 @@ impl App {
 
     pub fn rtl(&self) -> bool {
         i18n::rtl(self.lang())
+    }
+
+    pub fn moves(&self, m: Motion) -> bool {
+        self.cfg.moves(m) && (!m.follows_windows() || crate::win::animations())
     }
 
     pub fn view(&mut self, h: HWND) -> Option<&mut View> {
@@ -101,10 +104,25 @@ impl App {
     }
 }
 
+#[cfg(test)]
+pub fn fake(cfg: Config) {
+    APP.with(|a| *a.borrow_mut() = Some(App::new(cfg, 0)));
+}
+
+#[cfg(test)]
+pub fn fake_view(h: HWND) {
+    with(|a| a.views.push(View::new(h, &a.cfg.fences[0])));
+}
+
 pub fn save_now() {
     fence::save_notes();
     with(|a| a.save());
     check_save();
+    crate::keep::settle();
+}
+
+pub fn unsaved() -> bool {
+    with(|a| a.save_error.is_some() || a.save_reported) != Some(false)
 }
 
 pub fn check_save() {
@@ -114,7 +132,7 @@ pub fn check_save() {
 }
 
 pub fn refaced(from: &Path, to: &Path) {
-    if with(|a| a.cfg.face(from).is_some()) == Some(true) {
+    if with(|a| a.cfg.faced(from)) == Some(true) {
         edit(|a| a.cfg.reface(from, to));
     }
 }
@@ -158,6 +176,10 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
+pub fn moves(m: Motion) -> bool {
+    with(|a| a.moves(m)) == Some(true)
+}
+
 pub fn text(k: crate::i18n::T) -> String {
     with(|a| a.t(k).to_string()).unwrap_or_default()
 }
@@ -178,6 +200,7 @@ pub fn run() {
         });
     }
     unsafe {
+        windows::Win32::System::Diagnostics::Debug::SetErrorMode(windows::Win32::System::Diagnostics::Debug::SEM_FAILCRITICALERRORS);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let has = |arg| std::env::args().any(|a| a == arg);
         let (relaunch, ask) = (has(shell::RELAUNCH_ARG), tray::Ask::from(has(shell::NEW_ARG), has(shell::PORTAL_ARG)));
@@ -218,6 +241,7 @@ pub fn run() {
         }
         theme::apply(false);
         tray::add_icon(tray);
+        tidy(damaged.is_none());
         recover();
         crate::keep::resume();
         crate::keep::sync(false);
@@ -232,8 +256,6 @@ pub fn run() {
         crate::keep::offer_cloud();
         rules::watch(tray);
         register_verb();
-        let tabs = with(|a| a.cfg.fences.iter().flat_map(|f| &f.tabs).filter(|t| t.files()).map(store::tab_dir).collect::<Vec<_>>());
-        shell::menu::warm(shell::desktop().into_iter().chain(tabs.unwrap_or_default()).collect());
         crate::visibility::recover();
         crate::visibility::hotkeys::register();
         crate::visibility::hotkeys::warn();
@@ -244,7 +266,7 @@ pub fn run() {
         if let Some(code) = crate::update::failed_install(&std::env::args().collect::<Vec<_>>()) {
             tray::updates::install_failed(code);
         }
-        tray::updates::spawn(tray);
+        tray::updates::schedule();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             if !crate::visibility::key(&msg) && !fence::key(&msg) {
@@ -252,6 +274,7 @@ pub fn run() {
                 DispatchMessageW(&msg);
             }
         }
+        shell::clip::keep();
         crate::fence::commit_edits();
         crate::keep::drain();
         crate::visibility::shutdown();

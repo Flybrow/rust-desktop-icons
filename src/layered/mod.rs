@@ -25,6 +25,7 @@ pub struct Frame {
     pub h: i32,
     pub canvas: Dib,
     pub mask: Dib,
+    pub rtl: bool,
     dc: HDC,
     old: HGDIOBJ,
 }
@@ -40,7 +41,7 @@ impl Frame {
             let old = SelectObject(dc, mask.bmp.into());
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, COLORREF(WHITE));
-            Some(Self { w, h, canvas, mask, dc, old })
+            Some(Self { w, h, canvas, mask, rtl: false, dc, old })
         }
     }
 
@@ -54,6 +55,11 @@ impl Frame {
     }
 
     pub fn text_w(&self, font: HFONT, text: &mut [u16], r: &mut RECT, flags: DRAW_TEXT_FORMAT) {
+        let rtl = self.rtl && crate::domain::bidi::mixed(text);
+        self.draw(font, text, r, if rtl { flags | DT_RTLREADING } else { flags });
+    }
+
+    pub fn draw(&self, font: HFONT, text: &mut [u16], r: &mut RECT, flags: DRAW_TEXT_FORMAT) {
         if text.is_empty() {
             return;
         }
@@ -201,6 +207,25 @@ mod tests {
     fn empty_or_negative_sizes_make_no_bitmap() {
         assert!(Dib::new(0, 10).is_none() && Dib::new(10, -4).is_none() && Frame::new(-1, -1).is_none());
         assert_eq!(Dib::new(3, 2).map(|mut d| d.px().len()), Some(6));
+    }
+
+    #[test]
+    fn an_arabic_sentence_reads_from_the_right_down_to_its_final_dot() {
+        let font = crate::app::res_font("Segoe UI", 20, 400, 0);
+        let text_drawn = |text: &str, rtl: bool, flags: DRAW_TEXT_FORMAT| {
+            let mut f = Frame::new(300, 40).unwrap();
+            f.rtl = rtl;
+            f.text(font, text, RECT { left: 4, top: 4, right: 296, bottom: 36 }, DT_LEFT | DT_SINGLELINE | flags);
+            f.flush();
+            f.mask.px().to_vec()
+        };
+        let drawn = |rtl: bool, flags: DRAW_TEXT_FORMAT| text_drawn("\u{645}\u{631}\u{62d}\u{628}\u{627} RDI.", rtl, flags);
+        for name in ["01 intro.mp4", ".gitignore", "C++", "*.pdf", "New folder (2)"] {
+            assert!(text_drawn(name, true, DT_LEFT) == text_drawn(name, false, DT_LEFT), "{name} is not written from the right");
+        }
+        assert_eq!(drawn(true, DT_LEFT), drawn(false, DT_RTLREADING));
+        assert_ne!(drawn(true, DT_LEFT), drawn(false, DT_LEFT), "the dot and the Latin word were on the wrong side");
+        let _ = unsafe { DeleteObject(font.into()) };
     }
 
     #[test]

@@ -30,7 +30,12 @@ pub(super) fn passes(frame: &mut Frame, a: &mut App, g: &Geo) -> [Labels; 3] {
         if let rows::Nav::Page(i) = *e
             && i != g.now
         {
-            frame.text(side_font, a.t(rows::PAGES[i].0), RECT { left: s(52), top: y0, right: side - s(14), bottom: y1 }, left);
+            frame.text(
+                side_font,
+                a.t(rows::PAGES[i].0),
+                RECT { left: s(rows::TEXT_X), top: y0, right: side - s(rows::TEXT_END), bottom: y1 },
+                left,
+            );
         }
     }
     frame.clip(content);
@@ -92,7 +97,12 @@ pub(super) fn passes(frame: &mut Frame, a: &mut App, g: &Geo) -> [Labels; 3] {
     frame.clear_mask();
     if let Some(&(y0, y1)) = g.list.iter().position(|e| *e == rows::Nav::Page(g.now)).and_then(|i| g.pages.get(i)) {
         frame.text(icons, &rows::PAGES[g.now].1.to_string(), RECT { left: s(20), top: y0, right: s(44), bottom: y1 }, center);
-        frame.text(chips, a.t(rows::PAGES[g.now].0), RECT { left: s(52), top: y0, right: side - s(14), bottom: y1 }, left);
+        frame.text(
+            chips,
+            a.t(rows::PAGES[g.now].0),
+            RECT { left: s(rows::TEXT_X), top: y0, right: side - s(rows::TEXT_END), bottom: y1 },
+            left,
+        );
     }
     frame.clip(content);
     for (r, &(y, hh)) in g.rows.iter().zip(&g.layout) {

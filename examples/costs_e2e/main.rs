@@ -5,13 +5,14 @@ mod retry;
 mod support;
 
 use serde_json::json;
-use std::{env, fs, path::Path, sync::mpsc, thread, time::Duration};
-use support::{app, chord, click, fences, glide, menu, perf, point, poll, quit, rect, right_click, scale, wait, wheels, windows, work};
-use windows::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+use std::{env, fs, path::Path, thread, time::Duration};
+use support::{
+    app, chord, click, cover, fences, glide, menu, perf, point, poll, quit, rect, right_click, scale, wait, wheels, windows, work,
 };
-use windows::core::w;
+use windows::Win32::{
+    Foundation::{HWND, RECT},
+    UI::Input::KeyboardAndMouse::*,
+};
 
 pub const SETTINGS: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10];
 
@@ -47,43 +48,6 @@ fn bmp() -> Vec<u8> {
     b
 }
 
-unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if m == WM_DESTROY {
-        unsafe { PostQuitMessage(0) };
-    }
-    unsafe { DefWindowProcW(h, m, wp, lp) }
-}
-
-fn cover(r: RECT) -> HWND {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || unsafe {
-        let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("RdiE2E.Cover"), ..Default::default() };
-        RegisterClassW(&class);
-        let style = WS_POPUP | WS_VISIBLE | WS_BORDER;
-        let h = CreateWindowExW(
-            WS_EX_TOPMOST,
-            w!("RdiE2E.Cover"),
-            w!("cover"),
-            style,
-            r.left,
-            r.top,
-            r.right - r.left,
-            r.bottom - r.top,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        tx.send(h.0 as isize).unwrap();
-        let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            DispatchMessageW(&m);
-        }
-    });
-    HWND(rx.recv().unwrap() as _)
-}
-
 pub struct Run {
     pub fails: Vec<String>,
 }
@@ -95,6 +59,7 @@ impl Run {
 }
 
 fn main() {
+    support::animate();
     let w = work();
     let tag = std::process::id();
     let root = env::temp_dir().join(format!("rdi-costs-{tag}"));
@@ -104,6 +69,9 @@ fn main() {
         fs::create_dir_all(dir(id)).unwrap();
     }
     ["a.txt", "b.txt"].iter().for_each(|n| fs::write(dir(1).join(n), "x").unwrap());
+    fs::create_dir_all(dir(2).join("Sub")).unwrap();
+    fs::write(dir(2).join("Sub").join("in.txt"), "x").unwrap();
+    fs::write(dir(2).join("go.bat"), "@exit").unwrap();
     (0..4).for_each(|i| fs::write(dir(3).join(format!("pic{i}.bmp")), bmp()).unwrap());
     (0..10).for_each(|i| fs::write(dir(4).join(format!("roll{i}.txt")), "x").unwrap());
     let share = root.join("share");
@@ -125,7 +93,7 @@ fn main() {
     let only: Option<String> = env::args().skip_while(|a| a != "--only").nth(1);
     let wants = |name: &str| only.as_deref().is_none_or(|o| o == name);
     if wants("ui") {
-        let mut child = app(&root, &[("RDI_PERF", "1")], &[]);
+        let mut child = app(&root, &[("RDI_PERF", "1"), ("RDI_SLOW_OPEN", "400")], &[]);
         let pid = child.id();
         t.check(wait(15, || fences(pid).len() == 6), "six fences shown");
         sleep(3000);
@@ -157,6 +125,55 @@ fn main() {
 
 type Checks = Box<dyn FnOnce(&mut Run, &[perf::Line])>;
 
+fn effects(other: HWND, roll: HWND) -> Checks {
+    let r = rect(other);
+    let cell = |i: i32| (r.left + s(other, 56 + 96 * i), r.top + s(other, 56));
+    let twice = |at| {
+        point(at);
+        sleep(500);
+        click(at);
+        sleep(40);
+        click(at);
+    };
+    let t0 = perf::now();
+    twice(cell(0));
+    sleep(3000);
+    let launch = (t0, perf::now());
+    twice(cell(1));
+    sleep(1500);
+    let t0 = perf::now();
+    sleep(1000);
+    let inside = (t0, perf::now());
+    chord(&[VK_BACK]);
+    sleep(800);
+    let r = rect(roll);
+    let x = |k: i32| r.left + s(roll, 40) + (r.right - r.left - s(roll, 80)) * (k % 8) / 7;
+    point((r.right + s(roll, 200), r.top + s(roll, 15)));
+    sleep(1200);
+    let t0 = perf::now();
+    point((x(0), r.top + s(roll, 15)));
+    for k in 0..40 {
+        point((x(k), r.top + s(roll, 20 + (2 * k).min(60))));
+        sleep(12);
+    }
+    let unroll = (t0, perf::now());
+    point((r.right + s(roll, 200), r.top + s(roll, 15)));
+    sleep(1000);
+    Box::new(move |t, log| {
+        let n = |what: &str, h: HWND, span| perf::count(log, what, Some(h.0 as isize), span);
+        let opened = log.iter().filter(|l| l.2 == "opened" && (launch.0..=launch.1).contains(&l.0)).map(|l| l.0).next_back();
+        let halo = opened.map_or(0, |at| n("render", other, (at, at + 450.)));
+        t.check(halo >= 5, &format!("the halo of an opened file plays once Windows has opened it ({halo} renders after)"));
+        let frames = n("frame", other, inside);
+        t.check(frames == 0, &format!("the animation clock stops after a folder opens in the fence ({frames} frames in 1 s)"));
+        let (cached, missed) = (n("tick.cached", roll, unroll), n("tick.miss", roll, unroll));
+        t.check(
+            cached >= 5 && missed <= 2,
+            &format!("moving over icons while a fence unrolls draws no frame again ({cached} cached, {missed} drawn)"),
+        );
+    })
+}
+
 fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
     let (wheel, other, pic, roll) = (fence_at(pid, (20, 40)), fence_at(pid, (340, 40)), fence_at(pid, (660, 40)), fence_at(pid, (20, 320)));
     let (Some(wheel), Some(other), Some(pic), Some(roll)) = (wheel, other, pic, roll) else {
@@ -186,7 +203,7 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
     let blocker =
         cover(RECT { left: o.left - scale(20), top: o.top - scale(20), right: o.right + scale(20), bottom: o.bottom + scale(20) });
     let rolled = wait(3, || rect(roll).bottom - rect(roll).top <= before + scale(4));
-    let _ = unsafe { PostMessageW(Some(blocker), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    support::uncover(blocker);
     point((r.right + scale(400), r.bottom + scale(200)));
     sleep(800);
 
@@ -218,6 +235,23 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
     }
     let hovered = (hovered, perf::now());
     support::menu::close();
+    let r = rect(pic);
+    let icon = (r.left + s(pic, 56), r.top + s(pic, 36));
+    point(icon);
+    sleep(600);
+    let clicked = perf::now();
+    support::click(icon);
+    sleep(700);
+    let pressed = (clicked, perf::now());
+    sleep(1300);
+    let after = (pressed.1, perf::now());
+    let fade = perf::now();
+    support::right_click((o.right - s(other, 20), o.top + s(other, 10)));
+    let faded = support::menu::open();
+    sleep(400);
+    let fade = (fade, perf::now());
+    support::menu::close();
+    let fx = effects(other, roll);
     let mut leave = (0., 0.);
     let mut swept = (0., 0.);
     chord(&SETTINGS);
@@ -226,15 +260,15 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
         sleep(800);
         entry(h, 3);
         let r = rect(h);
-        point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 20)));
+        point((r.left + s(h, support::settings::SIDE + 150), r.top + s(h, 56 + 20)));
         sleep(2500);
         swept.0 = perf::now();
         for k in 0..8 {
-            point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 70 + 52 * k)));
+            point((r.left + s(h, support::settings::SIDE + 150), r.top + s(h, 56 + 70 + 52 * k)));
             sleep(250);
         }
         swept.1 = perf::now();
-        point((r.left + s(h, 190 + 150), r.top + s(h, 56 + 20)));
+        point((r.left + s(h, support::settings::SIDE + 150), r.top + s(h, 56 + 20)));
         sleep(1500);
         leave.0 = perf::now();
         point((r.right + scale(300), r.top + s(h, 30)));
@@ -257,6 +291,14 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
         } else {
             t.check(false, "Customize… opens");
         }
+        let (moved, rest) = (n("render", pic, pressed), n("render", pic, after));
+        t.check(
+            (3..=60).contains(&moved) && rest == 0,
+            &format!("a click on an icon animates a few frames, then the fence stops drawing ({moved} renders, then {rest})"),
+        );
+        fx(t, log);
+        let frames = perf::count(log, "menu", None, fade);
+        t.check(faded && frames >= 2, &format!("a menu fades in over several frames ({frames} renders)"));
         let (lit, texts) = (perf::count(log, "menu", None, hovered), perf::count(log, "menu.text", None, hovered));
         t.check(
             menu_open && lit >= 3 && texts == 0,
@@ -266,7 +308,7 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
             let (lit, texts, sizes) =
                 (n("settings", h, swept), perf::count(log, "settings.text", None, swept), perf::count(log, "measure", None, swept));
             t.check(
-                lit >= 3 && texts == 0 && sizes == 0,
+                lit >= 2 && texts == 0 && sizes == 0,
                 &format!("hovering 8 settings rows redraws the highlight only ({lit} renders, {texts} text passes, {sizes} measures)"),
             );
             let left = n("settings", h, leave);

@@ -13,6 +13,9 @@ pub fn now() -> f64 {
 }
 
 pub fn log(data: &Path) -> Vec<Line> {
+    if let Some(dir) = std::env::var_os("SHOTS") {
+        let _ = fs::copy(data.join("perf.log"), Path::new(&dir).join(format!("perf-{:.0}.log", now())));
+    }
     fs::read_to_string(data.join("perf.log"))
         .unwrap_or_default()
         .lines()

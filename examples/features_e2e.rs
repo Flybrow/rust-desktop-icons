@@ -17,7 +17,20 @@ use windows::Win32::{
     },
 };
 
-const SIDEBAR: [i32; 11] = [0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+const PAGES: [&str; 12] = [
+    "General",
+    "Fences",
+    "Icons",
+    "Title bar",
+    "Animations",
+    "Fences#2",
+    "Opening",
+    "Context menu",
+    "Desktop",
+    "Sorting rules",
+    "Keyboard shortcuts",
+    "Privacy",
+];
 
 fn main() {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
@@ -46,7 +59,7 @@ fn main() {
         f
     };
     let expire = json!({"tabs": [{"id": 1, "title": "Docs", "expire": {"days": 30, "fence": 2, "tab": 2}}], "group": 1});
-    let cfg = json!({"auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"),
+    let cfg = json!({"lang": "en", "auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"),
         "settings_key": {"mods": 7, "vk": 121},
         "name_rules": [{"pattern": "facture*.pdf", "fence": 2, "tab": 2}],
         "fences": [fence(1, 20, "Docs", expire), fence(2, 330, "Archive", json!({})), fence(3, 1320, "Mate", json!({"group": 1})),
@@ -149,23 +162,26 @@ fn main() {
         check(false, "the browse fence is shown");
     }
 
+    quit(&mut app);
+    let mut app = support::app(&root, &[], &[]);
+    let pid = app.id();
+    check(wait(10, || fences(pid).len() == 4), "the fences come back after a restart");
+    thread::sleep(Duration::from_millis(1500));
     chord(&[VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10]);
     check(wait(3, || windows(pid, "RustDesktopIcons.Settings").len() == 1), "the settings shortcut opens the settings");
     if let Some(s) = windows(pid, "RustDesktopIcons.Settings").first().copied() {
-        let r = rect(s);
-        let k = unsafe { GetDpiForWindow(s) } as i32;
-        let sc = |v: i32| v * k / 96;
-        for (page, entry) in SIDEBAR.into_iter().enumerate() {
-            point((r.left + sc(60), r.top + sc(56 + 12 + 40 * entry + 20)));
-            thread::sleep(Duration::from_millis(150));
-            press(true);
-            press(false);
-            thread::sleep(Duration::from_millis(400));
+        let mut opened = 0;
+        for (page, name) in PAGES.into_iter().enumerate() {
+            opened += support::settings::page(s, &data, name) as usize;
             if let Some(dir) = &shots {
                 capture(&rect(s), &dir.join(format!("settings_{page}.bmp")));
             }
         }
-        check(windows(pid, "RustDesktopIcons.Settings").len() == 1, "every settings page opens without closing the window");
+        let still = windows(pid, "RustDesktopIcons.Settings").len() == 1;
+        check(
+            still && opened == PAGES.len(),
+            &format!("every settings page opens without closing the window ({opened} of {})", PAGES.len()),
+        );
     }
 
     quit(&mut app);

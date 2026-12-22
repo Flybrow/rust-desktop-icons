@@ -1,21 +1,21 @@
 use crate::{
     app::App,
-    domain::{Spot, hotkey::Slot, inherit::Field, screens::Adapt},
+    domain::{Spot, hotkey::Slot, inherit::Field, motions::Motion, screens::Adapt},
     i18n::T,
     layered::glyph as g,
 };
 
 pub const TOP: i32 = crate::layered::chrome::TOP;
-pub const SIDE: i32 = 190;
+pub const SIDE: i32 = 226;
 pub const WIDTH: i32 = SIDE + 720;
-pub const HEIGHT: i32 = 600;
+pub const HEIGHT: i32 = 640;
 
 pub use super::layout::{
     CARD_END, CARD_X, CHIP_PAD, CHIP_TEXT, CTL_W, ITEM, LINK_X, NOTE_GAP, SECOND_LINE, cards, framed, hit, layout, link, on_reset,
     sidebar_at, total,
 };
 
-pub use super::pages::{GROUPS, Nav, PAGES, breaks, build, current, name, sidebar, tallest, target};
+pub use super::pages::{GROUPS, Nav, PAGES, TEXT_END, TEXT_X, breaks, build, current, name, sidebar, tallest, target};
 
 thread_local! {
     static SIZES: std::cell::RefCell<std::collections::HashMap<(isize, i32, String), i32>> = Default::default();
@@ -99,6 +99,8 @@ pub enum Act {
     Chameleon,
     AutoHeight,
     Speed,
+    Motion(Motion),
+    Motions,
     KeepOnDesktop,
     Screens,
     DblClick,
@@ -168,7 +170,7 @@ impl Act {
     }
 
     pub fn global(self) -> bool {
-        matches!(self, Act::Theme | Act::Speed | Act::ApplyAll | Act::List | Act::TypeFilter)
+        matches!(self, Act::Theme | Act::ApplyAll | Act::List | Act::TypeFilter)
     }
 }
 
@@ -234,8 +236,20 @@ pub(super) fn note(label: &str) -> Row {
     plain(label, Ctl::Note, None, g::INFO)
 }
 
-pub fn speed_label(a: &App, ms: u32) -> String {
-    if ms == 0 { a.t(T::Instant).into() } else { format!("{ms} ms") }
+pub(super) fn motion(m: Motion) -> char {
+    match m {
+        Motion::Hover => g::MOUSE,
+        Motion::Press => g::DOWN,
+        Motion::Select => g::CHECK,
+        Motion::Launch => g::OPEN,
+        Motion::Arrive => g::ADD,
+        Motion::Reorder => g::SORT,
+        Motion::Roll => g::ROLL,
+        Motion::Size => g::SIZE,
+        Motion::Tabs => g::TAB,
+        Motion::Fade => g::EYE,
+        Motion::Menus => g::LABEL,
+    }
 }
 
 pub fn adapt_label(a: &App, m: Adapt) -> &'static str {
@@ -293,6 +307,6 @@ mod tests {
         assert_eq!(fields.len(), Field::ALL.len());
         assert!(Field::ALL.iter().all(|f| fields.contains(f)));
         assert!([Act::Theme, Act::Lock, Act::Check, Act::ResetFence].iter().all(|a| a.field().is_none()));
-        assert!(Act::List.global() && !Act::Color.global() && Act::Speed.global() && Act::TypeFilter.global());
+        assert!(Act::List.global() && !Act::Color.global() && Act::TypeFilter.global());
     }
 }

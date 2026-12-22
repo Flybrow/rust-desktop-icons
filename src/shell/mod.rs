@@ -1,3 +1,4 @@
+pub mod assoc;
 mod autostart;
 pub mod clip;
 mod data;
@@ -5,6 +6,7 @@ pub mod details;
 mod dnd;
 pub mod hide;
 mod icons;
+mod ids;
 mod link;
 pub mod menu;
 mod ops;
@@ -16,22 +18,25 @@ pub mod thumb;
 pub mod vdesk;
 mod verbs;
 pub mod vwatch;
+pub mod wallpaper;
 mod watch;
 
 use crate::win::wide_path;
 pub use autostart::{RUN, set_autostart, sync_autostart};
 pub use data::files;
-pub use dnd::{DragImage, drag_out, drop_target};
-pub use icons::draw_icon;
-pub use link::{folder_target, link_info, link_into, located};
-pub use ops::{delete, transfer, transfer_to};
+pub use dnd::{DragImage, Landing, drag_out, drop_target};
+pub use icons::{draw_icon, forget_moving};
+pub use ids::{file_id, file_ids};
+#[cfg(test)]
+pub use link::link_into;
+pub use link::{bring_all, bring_into, document, folder_target, holds_files, launches, link_info, located, to_the_bin};
+pub use ops::{delete, recycle, transfer, transfer_to};
 pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine, set_desktop_verbs};
 use std::path::{Path, PathBuf};
 pub use verbs::{face, locate, open_with, pick_icon, properties};
-pub use watch::{Watch, notify_moved};
+pub use watch::{Watch, notify_moved, touched_only};
 use windows::{
     Win32::{
-        Foundation::CloseHandle,
         Globalization::GetUserDefaultLocaleName,
         Storage::FileSystem::*,
         System::Com::CoTaskMemFree,
@@ -61,22 +66,10 @@ pub fn locale() -> &'static str {
 
 fn known(id: &GUID) -> Option<PathBuf> {
     unsafe {
-        let p = SHGetKnownFolderPath(id, KNOWN_FOLDER_FLAG(0), None).ok()?;
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DONT_VERIFY, None).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as _));
-        s.map(PathBuf::from)
-    }
-}
-
-pub fn file_id(p: &Path) -> u64 {
-    let w = wide_path(p);
-    unsafe {
-        let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-        let Ok(h) = CreateFileW(PCWSTR(w.as_ptr()), 0, share, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) else { return 0 };
-        let mut i = BY_HANDLE_FILE_INFORMATION::default();
-        let ok = GetFileInformationByHandle(h, &mut i).is_ok();
-        let _ = CloseHandle(h);
-        if ok { (i.nFileIndexHigh as u64) << 32 | i.nFileIndexLow as u64 } else { 0 }
+        s.map(PathBuf::from).filter(|p| p.is_dir())
     }
 }
 
@@ -88,7 +81,7 @@ pub fn remote(path: &str) -> bool {
     use windows::Win32::Storage::FileSystem::GetDriveTypeW;
     const DRIVE_REMOTE: u32 = 4;
     let root = format!("{}\\", path.get(..2).unwrap_or_default());
-    path.starts_with(r"\\")
+    crate::domain::names::network(path)
         || (path.get(1..2) == Some(":") && unsafe { GetDriveTypeW(PCWSTR(crate::win::wide(&root).as_ptr())) } == DRIVE_REMOTE)
 }
 
@@ -104,10 +97,7 @@ pub fn listed(dirs: &[PathBuf]) -> std::result::Result<(Vec<PathBuf>, Vec<PathBu
     let (mut all, mut failed) = (vec![], vec![]);
     for (i, d) in dirs.iter().enumerate() {
         let fail = |e: std::io::Error| format!("cannot list {} ({e})", d.display());
-        let read = std::fs::read_dir(d)
-            .map_err(fail)
-            .and_then(|r| r.map(|e| e.map(|e| e.path()).map_err(fail)).collect::<std::result::Result<Vec<_>, _>>());
-        match read {
+        match crate::store::list(d).map_err(fail) {
             Ok(found) => all.extend(found),
             Err(e) if i == 0 => return Err(e),
             Err(e) => {
@@ -167,5 +157,8 @@ pub fn open(p: &Path) {
         ..Default::default()
     };
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    #[cfg(debug_assertions)]
+    crate::perf::slow("RDI_SLOW_OPEN");
     let _ = unsafe { ShellExecuteExW(&mut info) };
+    crate::perf::mark("opened", 0, 0.);
 }

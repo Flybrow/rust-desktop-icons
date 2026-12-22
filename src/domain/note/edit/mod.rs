@@ -1,4 +1,5 @@
 use super::{Block, Doc, Line, MAX, Style};
+use crate::domain::cluster;
 use std::ops::Range;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Hash)]
@@ -10,6 +11,13 @@ pub struct Pos {
 const HISTORY: usize = 200;
 type Snap = (String, Pos, Pos);
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Run {
+    Type,
+    Back,
+    Delete,
+}
+
 #[derive(Clone, Debug)]
 pub struct Editor {
     pub doc: Doc,
@@ -18,7 +26,7 @@ pub struct Editor {
     pub pending: Option<Style>,
     history: Vec<Snap>,
     future: Vec<Snap>,
-    typing: bool,
+    run: Option<Run>,
 }
 
 pub(super) fn class(c: char) -> u8 {
@@ -34,7 +42,7 @@ pub(super) fn class(c: char) -> u8 {
 impl Editor {
     pub fn new(doc: Doc) -> Self {
         let mut e =
-            Editor { doc, caret: Pos::default(), anchor: Pos::default(), pending: None, history: vec![], future: vec![], typing: false };
+            Editor { doc, caret: Pos::default(), anchor: Pos::default(), pending: None, history: vec![], future: vec![], run: None };
         e.go(e.end(), false);
         e
     }
@@ -63,32 +71,36 @@ impl Editor {
 
     pub fn go(&mut self, p: Pos, extend: bool) {
         let line = p.line.min(self.doc.lines.len() - 1);
-        self.caret = Pos { line, col: p.col.min(self.doc.lines[line].len()) };
+        self.caret = Pos { line, col: cluster::floor(&self.doc.lines[line].text, p.col) };
         if !extend {
             self.anchor = self.caret;
         }
-        (self.pending, self.typing) = (None, false);
+        (self.pending, self.run) = (None, None);
     }
 
-    fn apply(&mut self, typing: bool, f: impl FnOnce(&mut Self)) -> bool {
+    fn apply(&mut self, run: Option<Run>, f: impl FnOnce(&mut Self)) -> bool {
+        self.attempt(run, f) == Some(true)
+    }
+
+    fn attempt(&mut self, run: Option<Run>, f: impl FnOnce(&mut Self)) -> Option<bool> {
         let (text, kept) = (self.doc.text(), (self.doc.clone(), self.caret, self.anchor, self.pending));
         f(self);
         if self.doc == kept.0 {
-            return false;
+            return Some(false);
         }
         let grown = self.doc.text().chars().count();
         if grown > MAX && grown > text.chars().count() {
             (self.doc, self.caret, self.anchor, self.pending) = kept;
-            return false;
+            return None;
         }
-        if !(typing && self.typing) {
+        if run.is_none() || run != self.run {
             self.history.push((text, kept.1, kept.2));
             if self.history.len() > HISTORY {
                 self.history.remove(0);
             }
         }
-        (self.typing, self.future) = (typing, vec![]);
-        true
+        (self.run, self.future) = (run, vec![]);
+        Some(true)
     }
 
     fn restore(&mut self, from_undo: bool) -> bool {
@@ -96,7 +108,7 @@ impl Editor {
         let Some((text, caret, anchor)) = from.pop() else { return false };
         to.push((self.doc.text(), self.caret, self.anchor));
         self.doc = Doc::parse(&text);
-        (self.caret, self.anchor, self.pending, self.typing) = (caret, anchor, None, false);
+        (self.caret, self.anchor, self.pending, self.run) = (caret, anchor, None, None);
         true
     }
 
@@ -147,17 +159,20 @@ impl Editor {
     fn split(&mut self) {
         let p = self.caret;
         let l = &mut self.doc.lines[p.line];
-        let (text, styles) = (l.text.split_off(p.col), l.styles.split_off(p.col));
         let block = if l.block.listed() { l.block.kind() } else { Block::Text };
-        self.doc.lines.insert(p.line + 1, Line { block, text, styles });
+        if p.col == 0 && !l.is_empty() {
+            self.doc.lines.insert(p.line, Line { block, text: vec![], styles: vec![] });
+        } else {
+            let (text, styles) = (l.text.split_off(p.col), l.styles.split_off(p.col));
+            self.doc.lines.insert(p.line + 1, Line { block, text, styles });
+        }
         self.caret = Pos { line: p.line + 1, col: 0 };
     }
 
     pub fn insert(&mut self, s: &str) -> bool {
-        let text: String =
-            s.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ").chars().filter(|c| !c.is_control() || *c == '\n').collect();
+        let text = super::lines(s);
         let typing = text.chars().count() == 1 && text != " " && text != "\n" && !self.selecting();
-        self.apply(typing, |e| {
+        let done = self.attempt(typing.then_some(Run::Type), |e| {
             let st = e.style();
             e.clear();
             for (i, part) in text.split('\n').enumerate() {
@@ -172,11 +187,12 @@ impl Editor {
                 e.caret.col += n;
             }
             (e.anchor, e.pending) = (e.caret, None);
-        })
+        });
+        done.is_some_and(|changed| changed || !text.is_empty())
     }
 
     pub fn enter(&mut self) -> bool {
-        self.apply(false, |e| {
+        self.apply(None, |e| {
             e.clear();
             let l = &mut e.doc.lines[e.caret.line];
             if l.block.listed() && l.is_empty() {
@@ -198,19 +214,20 @@ impl Editor {
     }
 
     pub fn cut(&mut self) -> bool {
-        self.apply(false, |e| {
+        self.apply(None, |e| {
             e.clear();
         })
     }
 
     pub fn backspace(&mut self, word: bool) -> bool {
-        self.apply(false, |e| {
+        let run = (!word && !self.selecting()).then_some(Run::Back);
+        self.apply(run, |e| {
             let p = e.caret;
             if e.clear() {
                 return;
             }
             if p.col > 0 {
-                e.remove(if word { e.word_left(p) } else { Pos { col: p.col - 1, ..p } }, p);
+                e.remove(if word { e.word_left(p) } else { Pos { col: cluster::erased(&e.line(p).text, p.col), ..p } }, p);
             } else if e.line(p).block != Block::Text {
                 e.doc.lines[p.line].block = Block::Text;
             } else if p.line > 0 {
@@ -220,13 +237,14 @@ impl Editor {
     }
 
     pub fn delete(&mut self, word: bool) -> bool {
-        self.apply(false, |e| {
+        let run = (!word && !self.selecting()).then_some(Run::Delete);
+        self.apply(run, |e| {
             let p = e.caret;
             if e.clear() {
                 return;
             }
             if p.col < e.line(p).len() {
-                e.remove(p, if word { e.word_right(p) } else { Pos { col: p.col + 1, ..p } });
+                e.remove(p, if word { e.word_right(p) } else { e.next(p) });
             } else if p.line + 1 < e.doc.lines.len() {
                 e.join(p.line);
             }

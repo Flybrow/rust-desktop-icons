@@ -2,7 +2,7 @@ use super::super::{bar_font, cell, columns, detail, header, label_font, layout, 
 use super::{Sizes, marks};
 use crate::{
     app::with,
-    domain::{self, color, columns::Mode, grid},
+    domain::{self, color, columns::Mode, grid, motion::Look},
     layered::{Dib, Frame},
     render::{Radii, blit_fit, fade, flat, frost, opaque_if_flat, premul, tint},
     shell,
@@ -12,6 +12,8 @@ use windows::Win32::{
     Foundation::*,
     Graphics::Gdi::{DT_CENTER, DT_END_ELLIPSIS, DT_SINGLELINE, DT_VCENTER, FW_NORMAL},
 };
+
+use std::collections::HashMap;
 
 type Shape = ((i32, i32, i32, i32, i32, isize), (i32, i32, i32, i32));
 
@@ -44,6 +46,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
     let (rows, head, sort) = (g.rows(), g.head_rect(), (f.active().sort, f.active().desc));
     let (rx0, ry0, rx1, ry1) = rows;
     let alpha = with(|a| {
+        frame.rtl = a.rtl();
         let pre = detail::Prefix { modified: a.t(crate::i18n::T::SortDate).into(), size: a.t(crate::i18n::T::SortSize).into() };
         let titles = spans.iter().map(|sp| a.t(crate::i18n::column(sp.0)).to_string()).collect();
         let header = columns::Header { spans: &spans, sort, titles };
@@ -54,6 +57,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let mask =
             a.view(h).map(|v| v.inside).map(|inside| a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), peeking));
         let mask = mask.unwrap_or_default();
+        let lifts = a.moves(domain::motions::Motion::Hover);
         let flow = layout::flow(a, h, gw, shape)?;
         let tail = (layout::tail(a, h, gw, (cell, icon)), layout::margin(a, h));
         let tools = a.view(h).is_some_and(|v| v.note.is_some()).then(|| note::ToolFonts::new(a, h));
@@ -117,8 +121,18 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         frame.target(&icons);
         let thumb = |i: usize| v.items[i].thumb.as_ref().filter(|_| f.look.thumbs);
         let solid: Vec<(usize, i32, i32)> = cells.iter().copied().filter(|c| v.items[c.0].icon >= 0).collect();
+        let fx = v.fx.running() || v.fx.held();
+        let looks: HashMap<usize, Look> =
+            cells.iter().filter(|_| fx).map(|c| (c.0, v.fx.look(&v.items[c.0].path, now))).filter(|(_, l)| !l.still()).collect();
+        let look = |i: usize| looks.get(&i).copied().unwrap_or_default();
+        let placed = |i: usize, (x, y): (i32, i32)| {
+            let n = (icon as f32 * look(i).scale).round() as i32;
+            let lift = if lifts && v.hover == Some(i) { (s(2) as f32 * look(i).hover).round() as i32 } else { 0 };
+            (x + (icon - n) / 2, y + (icon - n) / 2 - lift, n)
+        };
         for &(i, x, y) in solid.iter().filter(|c| !mask.icons && thumb(c.0).is_none()) {
-            shell::draw_icon(frame.dc(), v.items[i].icon, cell::icon_at((x, y), shape, icon, s), icon);
+            let (ix, iy, n) = placed(i, cell::icon_at((x, y), shape, icon, s));
+            shell::draw_icon(frame.dc(), v.items[i].icon, (ix, iy), (n, icon));
         }
         frame.target(&frame.mask);
         if cached.is_some() || key.is_none() {
@@ -128,14 +142,19 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         }
         dims.iter().for_each(|r| frame.dim(*r, 150));
         for &(i, x, y) in solid.iter().filter(|_| !mask.icons) {
-            let (ix, iy) = cell::icon_at((x, y), shape, icon, s);
+            let (ix, iy, n) = placed(i, cell::icon_at((x, y), shape, icon, s));
             match thumb(i) {
-                Some(t) => blit_fit(icons.px(), w, &t.px, (t.w, t.h), (ix, iy), icon),
-                None => opaque_if_flat(icons.px(), w, (ix, iy, ix + icon, iy + icon)),
+                Some(t) => blit_fit(icons.px(), w, &t.px, (t.w, t.h), (ix, iy), n),
+                None => opaque_if_flat(icons.px(), w, (ix, iy, ix + n, iy + n)),
             }
         }
         if let Some(c) = f.look.tint {
             tint(icons.px(), c);
+        }
+        for &(i, x, y) in solid.iter().filter(|c| !mask.icons && looks.contains_key(&c.0)) {
+            if let Some(glow) = look(i).halo {
+                marks::halo(icons.px(), w, placed(i, cell::icon_at((x, y), shape, icon, s)), glow);
+            }
         }
         let under = f.look.color;
         let (body, (fg, shade), ink) = (f.look.alpha, color::text_on(under), color::ink(under));
@@ -163,7 +182,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         }
         let glass = f.look.glass.then_some(ink == 0);
         let k = marks::Ctx { shape, icon, ink, rad, glass, rows: (ry0, ry1), s: &s };
-        marks::highlights(&mut c, &cells, v, (fi, f.look.labels), &k);
+        marks::highlights(&mut c, &cells, v, (fi, f.look.labels), &look, &k);
         marks::masks(&mut c, &solid, mask, named, &k);
         marks::gaps(&mut c, &cells, v, &k);
         marks::band(&mut c, &g, v, &k);
@@ -209,7 +228,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
                 m
             });
             let (hf, hint) = (hidden.as_ref().unwrap_or(f), hint.filter(|_| !mask.titles));
-            let tabs = (!rolled).then_some(f.tab);
+            let tabs = (!rolled).then(|| v.fx.tab_at(f.tab, now));
             header::paint(&mut frame, &g, (ft, fq, glyphs, loupe), (hf, hint.as_deref()), tabs, field.as_ref(), s);
         }
         let mut c = frame.canvas();

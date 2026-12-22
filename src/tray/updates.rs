@@ -3,6 +3,7 @@ use crate::{
     dialog::{self, Button, Spec},
     i18n::T,
     report,
+    tray::timers,
     update::{self, Release, permille},
 };
 use std::{
@@ -12,12 +13,12 @@ use std::{
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
-    time::Duration,
 };
 use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
 pub const WM_UPDATE: u32 = WM_APP + 2;
 static AUTO: AtomicBool = AtomicBool::new(false);
+static WAITING: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static ASKED: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -30,6 +31,7 @@ static DISMISSED: Mutex<Option<[u64; 3]>> = Mutex::new(None);
 
 thread_local! {
     static PENDING: RefCell<Option<Release>> = const { RefCell::new(None) };
+    static STARTED: std::cell::Cell<Option<[u64; 3]>> = const { std::cell::Cell::new(None) };
 }
 
 enum Msg {
@@ -66,7 +68,7 @@ fn still_wanted(version: [u64; 3]) -> bool {
 fn ignored(m: &Msg) -> bool {
     let (installing, cancelled) = (INSTALLING.load(Ordering::Acquire), CANCELLED.load(Ordering::Acquire));
     match m {
-        Msg::Current | Msg::Failed | Msg::Available(_) => installing,
+        Msg::Current | Msg::Failed | Msg::Available(_) => installing && !cancelled,
         Msg::Progress | Msg::DownloadFailed => cancelled,
         _ => false,
     }
@@ -93,14 +95,21 @@ fn check(h: isize, manual: bool) {
         return check(h, true);
     }
     if let Some(m) = msg {
-        if let (false, Msg::Available(r)) = (manual, &m) {
-            wait_for_user();
-            if !still_wanted(r.version) {
-                return;
-            }
+        let offer = if let (false, Msg::Available(r)) = (manual, &m) { Some(r.version) } else { None };
+        if offer.is_some_and(|v| !alone(&WAITING, wait_for_user) || !still_wanted(v)) {
+            return;
         }
         post(h, m);
     }
+}
+
+fn alone(flag: &AtomicBool, f: impl FnOnce()) -> bool {
+    if flag.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    f();
+    flag.store(false, Ordering::Release);
+    true
 }
 
 fn away(state: i32) -> bool {
@@ -113,22 +122,21 @@ fn wait_for_user() {
         if !unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| away(s.0)) {
             return;
         }
-        thread::sleep(Duration::from_secs(60));
+        thread::sleep(std::time::Duration::from_secs(60));
     }
 }
 
-pub fn spawn(h: HWND) {
-    let h = h.0 as isize;
-    thread::spawn(move || {
-        let fake = cfg!(debug_assertions) && std::env::var_os("RDI_FAKE_VERSION").is_some();
-        thread::sleep(Duration::from_secs(if fake { 2 } else { 30 }));
-        loop {
-            if AUTO.load(Ordering::Relaxed) {
-                check(h, false);
-            }
-            thread::sleep(Duration::from_secs(6 * 3600));
-        }
-    });
+pub fn schedule() {
+    let fake = cfg!(debug_assertions) && std::env::var_os("RDI_FAKE_VERSION").is_some();
+    timers::set(timers::UPDATE, Some(if fake { 2000 } else { 30_000 }));
+}
+
+pub fn tick(h: HWND) {
+    timers::set(timers::UPDATE, Some(6 * 3_600_000));
+    if AUTO.load(Ordering::Relaxed) {
+        let h = h.0 as isize;
+        thread::spawn(move || check(h, false));
+    }
 }
 
 pub fn check_now(h: HWND) {
@@ -159,7 +167,7 @@ fn later() {
     if INSTALLING.load(Ordering::Acquire) {
         CANCELLED.store(true, Ordering::Release);
     }
-    let version = PENDING.with(|p| p.borrow_mut().take().map(|r| r.version));
+    let version = PENDING.with(|p| p.borrow_mut().take().map(|r| r.version)).or_else(|| STARTED.take());
     *DISMISSED.lock().unwrap_or_else(|e| e.into_inner()) = version;
     dialog::close();
 }
@@ -176,6 +184,7 @@ fn alive(id: u32) -> bool {
 fn install() {
     let (Some(rel), Some(tray)) = (PENDING.with(|p| p.borrow_mut().take()), super::hwnd()) else { return };
     INSTALLING.store(true, Ordering::Release);
+    STARTED.set(Some(rel.version));
     let id = begin_download();
     dialog::progress(Some(0.), t(T::Downloading).replace("{}", "0"));
     let h = tray.0 as isize;
@@ -275,6 +284,14 @@ mod tests {
     }
 
     #[test]
+    fn only_one_offer_waits_for_the_end_of_a_game() {
+        let flag = super::AtomicBool::new(false);
+        let mut second = true;
+        assert!(super::alone(&flag, || second = super::alone(&flag, || ())));
+        assert!(!second && super::alone(&flag, || ()), "a check made meanwhile offers nothing, a later one does");
+    }
+
+    #[test]
     fn the_update_flow_keeps_to_what_the_user_did() {
         use super::*;
         ASKED.store(true, Ordering::Release);
@@ -291,11 +308,21 @@ mod tests {
         INSTALLING.store(true, Ordering::Release);
         assert!(ignored(&Msg::Current) && ignored(&Msg::Failed), "no notice replaces the download progress");
         CANCELLED.store(true, Ordering::Release);
+        assert!(!ignored(&Msg::Current) && !ignored(&Msg::Failed), "a check asked while a cancelled download stops gets its answer");
         assert!(ignored(&Msg::Progress) && ignored(&Msg::DownloadFailed), "a cancelled download stays closed and quiet");
         RUNNING.store(true, Ordering::Release);
         CANCELLED.store(false, Ordering::Release);
         later();
         assert!(!CANCELLED.load(Ordering::Acquire), "closing the popup while msiexec runs cancels nothing it cannot stop");
+        RUNNING.store(false, Ordering::Release);
+        STARTED.set(Some([1, 7, 0]));
+        later();
+        AUTO.store(true, Ordering::Relaxed);
+        assert!(
+            CANCELLED.load(Ordering::Acquire) && !still_wanted([1, 7, 0]),
+            "an update cancelled while it downloads is not offered again"
+        );
+        AUTO.store(false, Ordering::Relaxed);
         INSTALLING.store(false, Ordering::Release);
         RUNNING.store(false, Ordering::Release);
         assert!(!ignored(&Msg::Current));

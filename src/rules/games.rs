@@ -47,14 +47,17 @@ pub fn forget(p: &Path) {
 }
 
 pub fn recheck() {
+    let Some(cfg) = with(|a| a.cfg.clone()).filter(|c| c.auto_sort) else { return };
     let waiting: HashSet<PathBuf> = WAITING.with(|w| w.borrow_mut().drain().collect());
-    let Some(cfg) = with(|a| a.cfg.clone()).filter(|c| c.auto_sort && !waiting.is_empty()) else { return };
+    if waiting.is_empty() {
+        return;
+    }
     let (keep, games, pinned) = (cfg.keep_on_desktop && keep::live(), Known::new(), cfg.pin_keys());
     let (mut batch, mut errors) = (Batch::new(keep), vec![]);
     let user = shell::desktop();
     for p in super::loose(waiting, |p| keep || p.parent() == user.as_deref(), &pinned, |p| p.exists() && movable(p)) {
         let kinds = kinds(&p, &games);
-        match kinds.contains(&Kind::Games).then(|| cfg.target_for(&store::name(&p), &kinds)).flatten() {
+        match kinds.contains(&Kind::Games).then(|| cfg.target_for((&store::name(&p), p.is_dir()), &kinds)).flatten() {
             Some(ft) => {
                 if let Err((e, _)) = batch.put(&cfg, &p, ft) {
                     errors.push(e);
@@ -90,7 +93,7 @@ mod tests {
         WAITING.with(|w| w.borrow_mut().clear());
         wait(&put, &[Kind::Apps]);
         wait(&kept, &[Kind::Apps]);
-        super::super::expect(put.clone(), &put);
+        super::super::awaited::expect(put.clone(), &put);
         super::super::ignore(kept.clone());
         let waiting = WAITING.with(|w| w.borrow().clone());
         assert!(waiting.is_empty(), "a shortcut the user placed is never sorted by the hourly check ({waiting:?})");

@@ -1,11 +1,17 @@
 use super::{View, with};
-use crate::{domain::Fence, fence, i18n::T, report, shell, store, win::*};
+use crate::{
+    domain::{Fence, layouts::Around},
+    fence,
+    i18n::T,
+    report, shell, store,
+    win::*,
+};
 use windows::Win32::{
     Foundation::{HWND, RECT},
     UI::WindowsAndMessaging::*,
 };
 
-pub fn recover() {
+pub fn tidy(sound: bool) {
     let desks = shell::desktops().into_iter().filter(|_| crate::keep::live());
     let local = |p: &std::path::PathBuf| !shell::remote(&p.to_string_lossy());
     let portals = with(|a| {
@@ -15,6 +21,12 @@ pub fn recover() {
     for p in store::drop_parts(&dirs) {
         report::log(&format!("interrupted copy removed: {}", p.display()));
     }
+    if sound {
+        store::pins::prune(&with(|a| a.cfg.short.pins.clone()).unwrap_or_default());
+    }
+}
+
+pub fn recover() -> bool {
     let dirs = store::filled_dirs();
     let w = work_area_at((0, 0));
     let at = (w.left + sys_scale(40), w.top + sys_scale(40));
@@ -22,10 +34,10 @@ pub fn recover() {
         let title = a.t(T::Recovered).to_string();
         a.cfg.recover(&dirs, &title, at).inspect(|_| a.save())
     });
-    if let Some(Some(id)) = found {
-        report::log(&format!("orphan fence folders recovered into fence {id}"));
-        super::check_save();
-    }
+    let Some(Some(id)) = found else { return false };
+    report::log(&format!("orphan fence folders recovered into fence {id}"));
+    super::check_save();
+    true
 }
 
 pub fn register_verb() {
@@ -79,12 +91,11 @@ fn create(portal: Option<std::path::PathBuf>, note: bool) {
 
 pub fn duplicate(id: u64) {
     crate::visibility::end_peek();
-    let Some(f) = super::edit(|a| {
-        let src = a.cfg.fence(id)?;
-        let r = work_area(&RECT { left: src.x, top: src.y, right: src.x + src.w, bottom: src.y + src.h });
-        a.cfg.duplicate(id, [r.left, r.top, r.right - r.left, r.bottom - r.top], sys_scale(16), &crate::store::dir_ids())
-    })
-    .flatten() else {
+    let size = |r: RECT| [r.left, r.top, r.right - r.left, r.bottom - r.top];
+    let Some((from, bar, margin)) = fence::around(id) else { return };
+    let (area, others) = (size(work_area(&from)), fence::footprints().into_iter().map(size).collect::<Vec<_>>());
+    let at = Around { area, from: size(from), others: &others, gap: margin, bar, margin };
+    let Some(f) = super::edit(|a| a.cfg.duplicate(id, &at, &crate::store::dir_ids())).flatten() else {
         return;
     };
     let errors = open(&f);
@@ -111,11 +122,13 @@ pub fn rebuild() {
 
 pub fn reopen() {
     crate::visibility::end_peek();
-    crate::fence::save_notes();
+    crate::fence::finish_notes();
     crate::fence::commit_edits();
+    let at = front();
     let Some((old, fences)) = with(|a| (std::mem::take(&mut a.views), a.cfg.fences.clone())) else {
         return;
     };
+    let held = old.iter().find(|v| v.hwnd == at).map(|v| v.id);
     for v in old {
         unsafe { DestroyWindow(v.hwnd).ok() };
     }
@@ -123,5 +136,6 @@ pub fn reopen() {
     crate::fence::bind_owner();
     crate::visibility::desks::sync();
     crate::visibility::rehide();
+    held.and_then(fence::window).filter(|h| visible(*h)).into_iter().for_each(activate);
     report::failures(T::ErrSave, &errors);
 }

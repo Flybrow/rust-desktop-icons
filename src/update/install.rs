@@ -3,16 +3,16 @@ use std::{
     env, io,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, ExitStatus},
+    process::ExitStatus,
 };
 
 fn chain(first: &str) -> String {
-    format!("/v:on /c \"{first} & set rc=!errorlevel!& start \"\" /b \"!RDI_EXE!\" {} !rc! & exit !rc!\"", crate::shell::RELAUNCH_ARG)
+    format!("/d /v:on /c \"{first} & set rc=!errorlevel!& start \"\" /b \"!RDI_EXE!\" {} !rc! & exit !rc!\"", crate::shell::RELAUNCH_ARG)
 }
 
 fn run(first: &str, vars: &[(&str, &Path)]) -> io::Result<ExitStatus> {
     let sys = env::var_os("SystemRoot").map(PathBuf::from).ok_or(io::ErrorKind::NotFound)?.join("System32");
-    Command::new(sys.join("cmd.exe")).raw_arg(chain(first)).envs(vars.iter().copied()).creation_flags(0x0800_0000).status()
+    crate::win::silent(sys.join("cmd.exe")).raw_arg(chain(first)).envs(vars.iter().copied()).status()
 }
 
 pub fn install(msi: &Path) -> Res<u32> {

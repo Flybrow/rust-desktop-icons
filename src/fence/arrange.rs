@@ -34,8 +34,13 @@ pub(super) fn submenus(a: &mut App, m: HMENU, (t, list): (&Tab, bool)) {
     }
 }
 
+pub(super) fn listed(h: HWND) -> bool {
+    let Some((tab, portal)) = read(h, |f| (f.active().id, f.active().portal.is_some())) else { return false };
+    view(h, |v| !(portal && v.missing) && v.browse.is_empty() && v.shown == Some((tab, None))) == Some(true)
+}
+
 fn names(h: HWND) -> Option<Vec<String>> {
-    view(h, |v| v.browse.is_empty().then(|| v.all().iter().map(|i| store::name(&i.path)).collect())).flatten()
+    listed(h).then(|| view(h, |v| v.all().iter().map(|i| store::name(&i.path)).collect())).flatten()
 }
 
 fn set_order(h: HWND, sort: Sort, order: Option<Vec<String>>) {
@@ -43,7 +48,7 @@ fn set_order(h: HWND, sort: Sort, order: Option<Vec<String>>) {
         let t = f.active_mut();
         (t.sort, t.desc) = (sort, false);
         if let Some(order) = order {
-            t.order = order::keep_gaps(&t.order, order);
+            t.order = order::keep(&t.order, order, |n| !t.shows(n));
         }
     });
     reload(h);

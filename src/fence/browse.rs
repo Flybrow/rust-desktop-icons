@@ -27,14 +27,24 @@ pub(super) fn open(h: HWND, p: &Path, ctrl: bool) {
         Some(dir) => enter(h, &dir),
         None => {
             shell::open(p);
+            super::fx::start(h, [p.to_path_buf()], crate::domain::motion::Kind::Launch);
             super::select::clear(h);
         }
     }
 }
 
 pub(super) fn enter(h: HWND, p: &Path) {
+    if view(h, |v| v.browse.last().is_some_and(|d| d == p)) == Some(true) {
+        return;
+    }
+    super::fx::clear(h);
     let tab = read(h, |f| f.active().id);
     view(h, |v| {
+        let depth = match v.shown.as_ref().map(|(_, dir)| dir) {
+            Some(Some(dir)) => depth(&v.browse, dir),
+            _ => 0,
+        };
+        v.browse.truncate(depth);
         super::filter::clear(v);
         if let Some(id) = tab.filter(|id| v.browse.is_empty() && v.shown == Some((*id, None))) {
             let own = super::loader::bare(v.all().to_vec());
@@ -46,14 +56,12 @@ pub(super) fn enter(h: HWND, p: &Path) {
     bind(h);
 }
 
-pub(super) fn forget(h: HWND) {
-    view(h, |v| v.browse.clear());
+fn depth(trail: &[PathBuf], shown: &Path) -> usize {
+    trail.iter().rposition(|d| d == shown).map_or(trail.len(), |i| i + 1)
 }
 
 pub(super) fn away(h: HWND, to: HWND) -> bool {
-    let mut pid = 0;
-    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(to, Some(&mut pid)) };
-    pid != std::process::id() || (to != h && super::hwnds().contains(&to))
+    !crate::win::ours(to) || (to != h && super::hwnds().contains(&to))
 }
 
 pub(super) fn left(h: HWND, to: HWND) {
@@ -81,6 +89,7 @@ pub(super) fn folder(p: &Path) -> Option<PathBuf> {
 }
 
 pub(super) fn back(h: HWND) -> bool {
+    super::edit::leave(h);
     let popped = view(h, |v| v.browse.pop().is_some() && unfilter(v)) == Some(true);
     if popped {
         bind(h);
@@ -93,10 +102,16 @@ pub(super) fn watch(h: HWND, active: usize) -> Option<shell::Watch> {
     shell::Watch::new(h, &dir, WM_CHANGED + active as u32)
 }
 
-pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
+pub(super) fn on_arrow(h: HWND, screen: (i32, i32)) -> bool {
     let g = layout::geo_now(h);
-    let along = g.along_bar(to_client(h, screen));
-    let backed = current(h).is_some() && along.is_some_and(|a| a < g.length() / 3) && !super::tabs::dragged(h, screen) && back(h);
+    current(h).is_some() && g.along_bar(to_client(h, screen)).is_some_and(|a| a < g.length() / 3)
+}
+
+pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
+    if super::filter::active(h) {
+        return false;
+    }
+    let backed = on_arrow(h, screen) && !crate::win::dragged(h, screen) && back(h);
     view(h, |v| v.backed = backed);
     backed
 }
@@ -104,4 +119,12 @@ pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
 pub(super) fn bar_double(h: HWND, screen: (i32, i32)) -> bool {
     let before = view(h, |v| std::mem::take(&mut v.backed)) == Some(true);
     bar_click(h, screen) || before
+}
+
+#[cfg(test)]
+#[test]
+fn a_shortcut_back_to_an_open_folder_keeps_the_way_home() {
+    let trail = ["a", "b", "a"].map(PathBuf::from);
+    assert_eq!(depth(&trail, Path::new("a")), 3, "the last visit, not the first");
+    assert_eq!((depth(&trail, Path::new("b")), depth(&trail, Path::new("c"))), (2, 3));
 }

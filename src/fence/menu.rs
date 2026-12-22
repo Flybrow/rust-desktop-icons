@@ -1,5 +1,5 @@
 use super::{
-    TABS, actions, arrange, columns, cursor, desks, edit, fence_of, filter, gaps, group, host, items, layout, peek, system, tabs, update,
+    TABS, actions, arrange, columns, desks, edit, fence_of, filter, gaps, group, host, items, layout, peek, system, tabs, to_client, update,
 };
 use crate::{
     app::{App, with},
@@ -100,8 +100,24 @@ fn build(a: &mut App, f: &Fence, gap_ok: bool, across: bool) -> HMENU {
     m
 }
 
-pub(super) fn context(h: HWND, keyboard: bool) {
-    let p = cursor(h);
+pub(super) fn held<R: Default + PartialEq>(h: HWND, menu: impl FnOnce() -> R) -> (HWND, R) {
+    let (id, before) = (super::read(h, |f| f.id), front());
+    let picked = menu();
+    let now = id.and_then(super::window).unwrap_or(h);
+    if host::is(front()) {
+        let back = visible(before) && !super::holds(before) && before != h && picked == R::default();
+        activate(if back { before } else { now });
+    }
+    (now, picked)
+}
+
+pub(super) fn track(h: HWND, m: HMENU, at: (i32, i32), rtl: bool) -> (HWND, usize) {
+    held(h, || crate::layered::menu::track(host::for_menu(h), m, at, rtl))
+}
+
+pub(super) fn context(h: HWND, clicked: Option<(i32, i32)>) {
+    let (keyboard, screen) = (clicked.is_none(), clicked.unwrap_or_else(cursor_pos));
+    let p = to_client(h, screen);
     if !keyboard && columns::context(h, p) {
         return;
     }
@@ -109,13 +125,13 @@ pub(super) fn context(h: HWND, keyboard: bool) {
         tabs::select(h, i);
     }
     if let Some(t) = items::item_at(h, p).filter(|_| !keyboard) {
-        return super::short::on_item(h, &t);
+        return super::short::on_item(h, &t, screen);
     }
     let Some(f) = fence_of(h) else { return };
     let (gap_ok, across) = (gaps::allowed(h), layout::geo_now(h).side.vertical());
     let Some((m, rtl)) = with(|a| (build(a, &f, gap_ok, across), a.rtl())) else { return };
-    let at = if keyboard { super::keyboard_spot(h, None) } else { cursor_pos() };
-    let id = crate::layered::menu::track(host::for_menu(h), m, at, rtl);
+    let at = if keyboard { super::keyboard_spot(h, None) } else { screen };
+    let (h, id) = track(h, m, at, rtl);
     if arrange::handle(h, id) || group::handle(h, id) || desks::handle(h, id) || gaps::handle(h, id, None) {
         return;
     }

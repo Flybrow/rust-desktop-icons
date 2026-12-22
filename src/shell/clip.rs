@@ -7,7 +7,7 @@ use windows::{
             Com::STGMEDIUM,
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
-            Ole::{DROPEFFECT_COPY, DROPEFFECT_MOVE, OleGetClipboard, OleSetClipboard, ReleaseStgMedium},
+            Ole::{DROPEFFECT_COPY, DROPEFFECT_MOVE, OleFlushClipboard, OleGetClipboard, OleSetClipboard, ReleaseStgMedium},
         },
     },
     core::w,
@@ -17,15 +17,28 @@ fn effect_format() -> u16 {
     unsafe { RegisterClipboardFormatW(w!("Preferred DropEffect")) as u16 }
 }
 
+fn patient<R>(mut f: impl FnMut() -> windows::core::Result<R>) -> Option<R> {
+    (0..6).find_map(|i| {
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        f().ok()
+    })
+}
+
 pub fn set(paths: &[PathBuf], cut: bool) -> bool {
     let Some(obj) = data::object(paths) else { return false };
     let effect = if cut { DROPEFFECT_MOVE.0 } else { DROPEFFECT_COPY.0 };
-    data::set_global(&obj, effect_format(), &effect.to_le_bytes()) && unsafe { OleSetClipboard(&obj).is_ok() }
+    data::set_global(&obj, effect_format(), &effect.to_le_bytes()) && patient(|| unsafe { OleSetClipboard(&obj) }).is_some()
+}
+
+pub fn keep() {
+    let _ = unsafe { OleFlushClipboard() };
 }
 
 pub fn get() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
-        let obj = OleGetClipboard().ok()?;
+        let obj = patient(|| OleGetClipboard())?;
         let files = data::files(&obj);
         let cut = obj.GetData(&data::format(effect_format())).ok().is_some_and(|mut m: STGMEDIUM| {
             let g: HGLOBAL = m.u.hGlobal;
@@ -49,7 +62,7 @@ pub fn set_text(h: HWND, text: &str) -> bool {
         let done = !p.is_null() && {
             std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
             let _ = GlobalUnlock(g);
-            OpenClipboard(Some(h)).is_ok() && {
+            patient(|| OpenClipboard(Some(h))).is_some() && {
                 let set = EmptyClipboard().is_ok() && SetClipboardData(UNICODE, Some(HANDLE(g.0))).is_ok();
                 let _ = CloseClipboard();
                 set
@@ -64,7 +77,7 @@ pub fn set_text(h: HWND, text: &str) -> bool {
 
 pub fn text(h: HWND) -> Option<String> {
     unsafe {
-        OpenClipboard(Some(h)).ok()?;
+        patient(|| OpenClipboard(Some(h)))?;
         let out = GetClipboardData(UNICODE).ok().and_then(|d| {
             let g = HGLOBAL(d.0);
             let p = GlobalLock(g) as *const u16;
@@ -78,4 +91,18 @@ pub fn text(h: HWND) -> Option<String> {
         let _ = CloseClipboard();
         out
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_clipboard_held_for_a_moment_by_another_program_is_asked_again() {
+    let mut left = 3;
+    let busy = |n: &mut i32| {
+        *n -= 1;
+        if *n > 0 { Err(windows::Win32::Foundation::E_FAIL.into()) } else { Ok(*n) }
+    };
+    assert_eq!(patient(|| busy(&mut left)), Some(0));
+    let mut tries = 0;
+    assert_eq!(patient(|| (tries += 1, busy(&mut 99)).1), None);
+    assert_eq!(tries, 6, "it gives up after 50 ms");
 }

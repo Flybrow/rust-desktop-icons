@@ -6,6 +6,13 @@ pub struct List {
     pub hot: usize,
 }
 
+pub fn notches(rest: &mut i32, delta: i32, per: i32) -> i32 {
+    *rest += delta;
+    let n = *rest / per;
+    *rest -= n * per;
+    n
+}
+
 impl List {
     pub fn new(len: usize, rows: usize, hot: usize) -> List {
         let mut l = List { len, rows: rows.max(1), top: 0, hot: hot.min(len.saturating_sub(1)) };
@@ -51,10 +58,7 @@ impl List {
     }
 
     pub fn wheel(&mut self, rest: &mut i32, delta: i32, per_row: i32) {
-        *rest += delta;
-        let rows = *rest / per_row;
-        *rest -= rows * per_row;
-        self.scroll(-rows as isize);
+        self.scroll(-notches(rest, delta, per_row) as isize);
     }
 
     pub fn drag(&mut self, thumb_top: i32, track: i32, thumb: i32) {

@@ -1,4 +1,4 @@
-pub const SPEEDS: [u32; 5] = [0, 120, 220, 350, 500];
+pub const SPEEDS: [u32; 4] = [120, 220, 350, 500];
 pub const DEFAULT_MS: u32 = 350;
 pub const REST: f32 = 0.22;
 pub const STEP_MS: f32 = 34.;

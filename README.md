@@ -40,7 +40,7 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
   <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Tabs and portals</b></td><td align="left">Many tabs, any folder, opened inside</td></tr>
   <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Rich text right in a fence: lists, tasks, colors, fonts</td></tr>
   <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>One click or two</b></td><td align="left">Open like File Explorer, rename with a slow click, lock icons in place</td></tr>
-  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Short context menu</b></td><td align="left">Opens at once (an option), your own commands pinned, any icon changed</td></tr>
+  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Short context menu</b></td><td align="left">Opens at once (an option), with the apps that open the file and your own commands pinned</td></tr>
   <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groups and virtual desktops</b></td><td align="left">Move together, show up where you want</td></tr>
   <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Sorting rules</b></td><td align="left">New files sorted by kind, name or age</td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Drag &amp; drop anything</b></td><td align="left">In, out and between fences</td></tr>
@@ -91,7 +91,7 @@ and your scripts still find them; anything from another folder gets a shortcut. 
 **My Desktop is backed up by OneDrive?** With the setting off, files moved into fences would leave that backup, so the app notices it
 and offers to keep them on the desktop: they still show in their fences and OneDrive keeps backing them up.
 
-**What happens if I uninstall?** Every file in your fences goes back to the desktop.
+**What happens if I uninstall?** Every file in your fences goes back to the desktop, and each note is saved there as a text file.
 
 **Is it private?** No account, no telemetry, no ads. The only network call is the update check on GitHub; updates are
 downloaded over HTTPS from this repository only and checked against their SHA-256 before installing.

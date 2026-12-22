@@ -7,7 +7,7 @@ use crate::{
 };
 use windows::Win32::{
     Foundation::RECT,
-    Graphics::Gdi::{DT_CENTER, DT_NOCLIP, DT_RIGHT, DT_SINGLELINE, DT_VCENTER},
+    Graphics::Gdi::{DT_CENTER, DT_LEFT, DT_NOCLIP, DT_RIGHT, DT_RTLREADING, DT_SINGLELINE, DT_VCENTER},
 };
 
 type Rect = (i32, i32, i32, i32);
@@ -25,9 +25,11 @@ pub(in crate::fence) fn text(frame: &Frame, b: &Body, scroll: i32, color: Option
     for r in b.layout.rows.iter().filter(|r| r.y - scroll < frame.h && r.y + r.h - scroll > -b.origin.1) {
         let l = &b.doc.lines[r.line];
         for (a, z, st) in l.runs(r.start, r.end).into_iter().filter(|run| run.2.color == color) {
-            let (x, y) = (r.x + r.xs[a - r.start], r.y + r.base - b.ascent(l, st));
-            let mut t = b.wide(l, (a, z));
-            frame.text_w(b.font(l, st), &mut t, &mut rect(moved(b, scroll, (x, y, x + 100_000, r.y + r.h))), DT_SINGLELINE | DT_NOCLIP);
+            let y = r.y + r.base - b.ascent(l, st);
+            for (a, z, x, odd) in r.pieces(a, z) {
+                let flags = DT_SINGLELINE | DT_NOCLIP | if odd { DT_RTLREADING } else { DT_LEFT };
+                frame.draw(b.font(l, st), &mut b.wide(l, (a, z)), &mut rect(moved(b, scroll, (x, y, x + 100_000, r.y + r.h))), flags);
+            }
         }
         if color.is_some() || r.start != 0 {
             continue;
@@ -37,10 +39,15 @@ pub(in crate::fence) fn text(frame: &Frame, b: &Body, scroll: i32, color: Option
             Block::Number => format!("{}.", b.numbers[r.line]),
             _ => continue,
         };
-        let flags = if l.block == Block::Bullet { DT_CENTER } else { DT_RIGHT };
+        let flags = match (l.block == Block::Bullet, r.rtl) {
+            (true, _) => DT_CENTER,
+            (false, true) => DT_LEFT | DT_RTLREADING,
+            (false, false) => DT_RIGHT,
+        };
         let y = r.y + r.base - b.ascent(l, Default::default());
-        let area = moved(b, scroll, (0, y, b.indent - s(6), r.y + r.h));
-        frame.text(b.font(l, Default::default()), &mark, rect(area), flags | DT_SINGLELINE);
+        let area = moved(b, scroll, b.mirrored(r, (0, y, b.indent - s(6), r.y + r.h)));
+        let mut mark: Vec<u16> = mark.encode_utf16().collect();
+        frame.draw(b.font(l, Default::default()), &mut mark, &mut rect(area), flags | DT_SINGLELINE);
     }
 }
 
@@ -63,7 +70,7 @@ fn tasks(b: &Body) -> impl Iterator<Item = (&crate::domain::note::Row, bool)> {
 
 pub(in crate::fence) fn done(b: &Body, scroll: i32) -> Vec<Rect> {
     let rows = b.layout.rows.iter().filter(|r| b.doc.lines[r.line].block == Block::Task(true));
-    rows.map(|r| moved(b, scroll, (r.x, r.y, r.x + r.xs.last().copied().unwrap_or(0) + 4, r.y + r.h))).collect()
+    rows.map(|r| moved(b, scroll, (r.x, r.y, r.x + r.w + 4, r.y + r.h))).collect()
 }
 
 pub(in crate::fence) fn under(c: &mut Canvas, b: &Body, scroll: i32, edit: Option<&Note>, (ink, glass): (u32, bool), rows: (i32, i32)) {

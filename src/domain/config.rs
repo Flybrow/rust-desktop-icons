@@ -20,6 +20,8 @@ pub struct Config {
     pub autostart: bool,
     pub auto_sort: bool,
     pub roll_ms: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
+    pub still: Vec<super::motions::Motion>,
     pub look: Look,
     pub fences: Vec<Fence>,
     pub version: Option<String>,
@@ -63,6 +65,7 @@ impl Default for Config {
             autostart: true,
             auto_sort: true,
             roll_ms: anim::DEFAULT_MS,
+            still: vec![],
             look: Look::default(),
             fences: vec![],
             version: None,
@@ -122,12 +125,13 @@ impl Config {
         }
     }
 
-    pub fn rule_target(&self, kind: Kind) -> Option<(u64, u64)> {
-        self.fences.iter().find_map(|f| f.tabs.iter().find(|t| t.files() && t.kinds.contains(&kind)).map(|t| (f.id, t.id)))
+    pub fn rule_target(&self, kind: Kind, takes: impl Fn(&Tab) -> bool) -> Option<(u64, u64)> {
+        let fits = |t: &&Tab| t.files() && t.kinds.contains(&kind) && takes(t);
+        self.fences.iter().find_map(|f| f.tabs.iter().find(fits).map(|t| (f.id, t.id)))
     }
 
-    pub fn rule_for(&self, kinds: &[Kind]) -> Option<(u64, u64)> {
-        kinds.iter().chain([&Kind::Other]).find_map(|k| self.rule_target(*k))
+    pub fn rule_for(&self, kinds: &[Kind], takes: impl Fn(&Tab) -> bool) -> Option<(u64, u64)> {
+        kinds.iter().chain([&Kind::Other]).find_map(|k| self.rule_target(*k, &takes))
     }
 
     pub fn parse(bytes: &[u8]) -> serde_json::Result<Self> {
@@ -160,7 +164,7 @@ impl Config {
         self.short = std::mem::take(&mut self.short).sanitized();
         self.sanitize_faces();
         self.inherit();
-        self.roll_ms = *anim::SPEEDS.iter().min_by_key(|s| s.abs_diff(self.roll_ms)).unwrap_or(&anim::DEFAULT_MS);
+        self.sanitize_motions();
         self
     }
 }
@@ -226,12 +230,14 @@ mod tests {
         b.tabs[0].kinds = vec![Kind::Images, Kind::Apps];
         b.tabs.push(Tab { id: 6, portal: Some("C:\\x".into()), kinds: vec![Kind::Music], ..Tab::default() });
         let mut c = Config { fences: vec![a, b], ..Config::default() };
-        assert_eq!(c.rule_target(Kind::Images), Some((1, 5)));
-        assert_eq!(c.rule_target(Kind::Apps), Some((2, 2)));
-        assert_eq!(c.rule_target(Kind::Music), None);
-        assert_eq!((c.rule_for(&[Kind::Music]), c.rule_for(&[])), (None, None));
+        let target = |c: &Config, k: Kind| c.rule_target(k, |_| true);
+        let sorted = |c: &Config, k: &[Kind]| c.rule_for(k, |_| true);
+        assert_eq!(target(&c, Kind::Images), Some((1, 5)));
+        assert_eq!(target(&c, Kind::Apps), Some((2, 2)));
+        assert_eq!(target(&c, Kind::Music), None);
+        assert_eq!((sorted(&c, &[Kind::Music]), sorted(&c, &[])), (None, None));
         c.toggle_rule(2, 2, Kind::Other);
-        assert_eq!((c.rule_for(&[Kind::Music]), c.rule_for(&[Kind::Images])), (Some((2, 2)), Some((1, 5))));
+        assert_eq!((sorted(&c, &[Kind::Music]), sorted(&c, &[Kind::Images])), (Some((2, 2)), Some((1, 5))));
         c.toggle_rule(2, 2, Kind::Other);
         c.auto_sort = false;
         c.toggle_rule(1, 5, Kind::Music);

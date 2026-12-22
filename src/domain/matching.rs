@@ -1,6 +1,6 @@
-use super::{Config, Sort, Tab, kind::Kind};
+use super::{Config, Sort, Tab, kind::Kind, pins::key};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const AGES: [u32; 7] = [7, 14, 30, 60, 90, 180, 365];
 
@@ -21,8 +21,12 @@ pub struct Expire {
 }
 
 pub fn patterns(text: &str) -> Vec<String> {
+    parts(text, &[';', ','])
+}
+
+fn parts(text: &str, seps: &[char]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for p in text.split([';', ',']).map(str::trim).filter(|p| !p.is_empty()) {
+    for p in text.split(seps).map(str::trim).filter(|p| !p.is_empty()) {
         if !out.iter().any(|o| o.to_lowercase() == p.to_lowercase()) {
             out.push(p.to_string());
         }
@@ -63,8 +67,14 @@ impl Config {
             .collect()
     }
 
-    pub fn target_for(&self, name: &str, kinds: &[Kind]) -> Option<(u64, u64)> {
-        self.name_target(name).or_else(|| self.rule_for(kinds))
+    pub fn target_for(&self, (name, folder): (&str, bool), kinds: &[Kind]) -> Option<(u64, u64)> {
+        let takes = |t: &Tab| t.takes(name, folder);
+        self.name_target(name, takes).or_else(|| self.rule_for(kinds, takes))
+    }
+
+    pub fn portal_in(&self, dir: &Path) -> bool {
+        let dir = key(dir);
+        self.fences.iter().flat_map(|f| &f.tabs).filter_map(|t| t.portal.as_ref()).any(|p| Path::new(&key(p)).starts_with(&dir))
     }
 
     pub fn move_targets(&self, here: Option<(u64, u64)>) -> Vec<(u64, Tab, String)> {
@@ -75,8 +85,14 @@ impl Config {
             .collect()
     }
 
-    pub fn name_target(&self, name: &str) -> Option<(u64, u64)> {
-        self.name_rules.iter().find(|r| !r.pattern.trim().is_empty() && glob(r.pattern.trim(), name)).map(|r| (r.fence, r.tab))
+    pub fn name_target(&self, name: &str, takes: impl Fn(&Tab) -> bool) -> Option<(u64, u64)> {
+        let fits = |r: &&NameRule| parts(&r.pattern, &[';']).iter().any(|p| glob(p, name)) && self.tab(r.fence, r.tab).is_none_or(&takes);
+        self.name_rules.iter().find(fits).map(|r| (r.fence, r.tab))
+    }
+
+    pub fn add_name_rule(&mut self, rule: NameRule) {
+        self.name_rules.push(rule);
+        self.auto_sort = true;
     }
 
     pub fn expiring(&self) -> Vec<(u64, u64, Expire)> {
@@ -121,6 +137,10 @@ impl Config {
 }
 
 impl Tab {
+    pub fn takes(&self, name: &str, folder: bool) -> bool {
+        folder || self.shows(name)
+    }
+
     pub fn shows(&self, name: &str) -> bool {
         let pats = patterns(&self.filter);
         pats.is_empty() || pats.iter().any(|p| glob(p, name))

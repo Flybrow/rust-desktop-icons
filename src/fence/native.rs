@@ -74,8 +74,9 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), more: bool) {
     let since = unsafe { windows::Win32::System::SystemInformation::GetTickCount() as i64 - GetMessageTime() as i64 };
     crate::perf::mark("menu.since_click", h.0 as isize, since as f64);
     crate::perf::flush();
-    let pick = native.track(host::for_menu(h), at, !pinning);
+    let (h, pick) = super::menu::held(h, || native.track(host::for_menu(h), at, !pinning));
     ROOT.set(0);
+    crate::tray::timers::trim_soon();
     view(h, |v| v.native = None);
     match pick {
         Pick::Own(HERE) => folder.iter().for_each(|p| super::browse::enter(h, p)),
@@ -95,16 +96,24 @@ pub(super) fn pin(fence: HWND, host: HWND, m: HMENU, pos: u32) {
     let cm = with(|a| a.view(fence)?.native.clone()).flatten();
     let Some(c) = cm.filter(|_| root != 0).and_then(|cm| menu::command_at(&cm, HMENU(root as _), m, pos)) else { return };
     let Some(label) = with(|a| a.t(T::PinToShort).to_string()) else { return };
+    let face = crate::win::bitmap_at(m, pos).and_then(crate::win::bitmap::read);
     let small = crate::win::menu();
     crate::win::item(small, 1, &label, false);
     let (x, y) = crate::win::cursor_pos();
     let picked = unsafe { TrackPopupMenuEx(small, (TPM_RECURSE | TPM_RETURNCMD | TPM_RIGHTBUTTON).0, x, y, host, None) }.0 == 1;
     let _ = unsafe { DestroyMenu(small) };
     if picked {
+        keep_face(&c, face);
         change(|cfg| {
             cfg.short.on = true;
             cfg.short.pin(c);
         });
+    }
+}
+
+pub(super) fn keep_face(c: &crate::domain::short::Command, face: Option<crate::win::bitmap::Pixels>) {
+    if let Some(e) = face.and_then(|p| crate::store::pins::keep_icon(c, &p).err()) {
+        crate::report::log(&format!("pinned command icon not saved: {e}"));
     }
 }
 

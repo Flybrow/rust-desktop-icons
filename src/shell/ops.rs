@@ -32,10 +32,38 @@ pub fn delete(h: HWND, paths: &[PathBuf], permanent: bool) -> bool {
     run(Some(h), FO_DELETE, paths, None, if permanent { FILEOPERATION_FLAGS(0) } else { FOF_ALLOWUNDO })
 }
 
+pub fn recycle(p: &Path) -> std::io::Result<()> {
+    let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT;
+    let stopped = || std::io::Error::from_raw_os_error(windows::Win32::Foundation::ERROR_CANCELLED.0 as i32);
+    run(None, FO_DELETE, &[p.to_path_buf()], None, flags).then_some(()).ok_or_else(stopped)
+}
+
 pub fn transfer(h: HWND, paths: &[PathBuf], dest: &Path, cut: bool) -> bool {
-    run(Some(h), verb(cut), paths, Some(&[dest.to_path_buf()]), FOF_ALLOWUNDO | FOF_RENAMEONCOLLISION)
+    std::fs::create_dir_all(dest).is_ok()
+        && run(Some(h), verb(cut), paths, Some(&[dest.to_path_buf()]), FOF_ALLOWUNDO | FOF_RENAMEONCOLLISION)
 }
 
 pub fn transfer_to(h: HWND, paths: &[PathBuf], dests: &[PathBuf], cut: bool) -> bool {
     paths.len() == dests.len() && run(Some(h), verb(cut), paths, Some(dests), FOF_ALLOWUNDO | FOF_MULTIDESTFILES)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn a_file_pasted_into_a_missing_folder_keeps_its_name() {
+        let d = std::env::temp_dir().join(format!("rdi-ops-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        for cut in [false, true] {
+            let (src, dir) = (d.join("report.txt"), d.join(format!("gone-{cut}")));
+            fs::write(&src, "r").unwrap();
+            assert!(transfer(HWND::default(), std::slice::from_ref(&src), &dir, cut));
+            assert_eq!(fs::read_to_string(dir.join("report.txt")).unwrap(), "r", "not a file named like the folder");
+            assert_eq!(src.exists(), !cut);
+        }
+        fs::remove_dir_all(d).unwrap();
+    }
 }

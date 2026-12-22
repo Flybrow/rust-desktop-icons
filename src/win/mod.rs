@@ -1,8 +1,13 @@
-use std::{os::windows::ffi::OsStrExt, path::Path};
+use std::{
+    ffi::OsStr,
+    os::windows::{ffi::OsStrExt, process::CommandExt},
+    path::Path,
+    process::Command,
+};
 use windows::{
     Win32::{
         Foundation::*,
-        Graphics::Gdi::{GetMonitorInfoW, HBITMAP, HBRUSH, HFONT, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect},
+        Graphics::Gdi::{GetMonitorInfoW, HBITMAP, HBRUSH, HFONT, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect},
         System::{
             LibraryLoader::GetModuleHandleW,
             Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
@@ -11,8 +16,8 @@ use windows::{
             Controls::{Dialogs::*, EM_LIMITTEXT, EM_SETSEL},
             HiDpi::{GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow, MDT_EFFECTIVE_DPI},
             Input::KeyboardAndMouse::{
-                GetAsyncKeyState, GetKeyState, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent,
-                VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
+                DragDetect, GetAsyncKeyState, GetKeyState, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS,
+                TrackMouseEvent, VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
             },
             WindowsAndMessaging::*,
         },
@@ -20,15 +25,20 @@ use windows::{
     core::*,
 };
 
+pub mod bitmap;
 mod dialogs;
+mod input;
+mod memory;
 mod menus;
 mod token;
 mod zorder;
 
 pub use dialogs::*;
+pub use input::{Click, message_pos, typed, wheel, wheel_px};
+pub use memory::trim;
 pub use menus::*;
 pub use token::{elevated, elevated_pid, user_sid};
-pub use zorder::keep_bottom;
+pub use zorder::{activate, free_mouse, front, keep_bottom, ours, visible};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -36,6 +46,27 @@ pub fn wide(s: &str) -> Vec<u16> {
 
 pub fn wide_path(p: &Path) -> Vec<u16> {
     p.as_os_str().encode_wide().chain([0]).collect()
+}
+
+pub fn pump(msg: &mut MSG, alive: impl Fn() -> bool) -> bool {
+    if !alive() {
+        return false;
+    }
+    let more = unsafe { GetMessageW(msg, None, 0, 0) }.as_bool();
+    if !more {
+        unsafe { PostQuitMessage(msg.wParam.0 as i32) };
+    }
+    more
+}
+
+pub fn silent(program: impl AsRef<OsStr>) -> Command {
+    let mut c = Command::new(program);
+    c.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    c
+}
+
+pub fn quitting() -> bool {
+    unsafe { PeekMessageW(&mut MSG::default(), None, WM_QUIT, WM_QUIT, PM_NOREMOVE) }.as_bool()
 }
 
 pub fn inst() -> HINSTANCE {
@@ -62,14 +93,6 @@ pub fn work_area(r: &RECT) -> RECT {
 
 pub fn work_area_at((x, y): (i32, i32)) -> RECT {
     work_area(&RECT { left: x, top: y, right: x + 1, bottom: y + 1 })
-}
-
-pub fn wheel(wp: WPARAM) -> i32 {
-    (wp.0 >> 16) as i16 as i32
-}
-
-pub fn typed(wp: WPARAM) -> Option<char> {
-    (wp.0 >= 0x20 && wp.0 != 0x7F).then(|| char::from_u32(wp.0 as u32)).flatten()
 }
 
 pub fn scale(h: HWND, v: i32) -> i32 {
@@ -121,10 +144,34 @@ pub fn buttons_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON].into_iter().any(held)
 }
 
+pub fn dragged(h: HWND, (x, y): (i32, i32)) -> bool {
+    let still = || {
+        let (at, reach) = (cursor_pos(), |m| unsafe { GetSystemMetrics(m) });
+        (at.0 - x).abs() <= reach(SM_CXDRAG) && (at.1 - y).abs() <= reach(SM_CYDRAG)
+    };
+    while buttons_down() || !still() {
+        if !unsafe { DragDetect(h, POINT { x, y }) }.as_bool() {
+            return false;
+        }
+        if !still() {
+            return true;
+        }
+    }
+    false
+}
+
 fn qpc_ms(ticks: i64) -> f64 {
     let mut freq = 0i64;
     let _ = unsafe { QueryPerformanceFrequency(&mut freq) };
     ticks as f64 * 1000. / freq.max(1) as f64
+}
+
+pub fn animations() -> bool {
+    let mut on = BOOL(1);
+    let ok = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    ok.is_err() || on.as_bool()
 }
 
 pub fn now_ms() -> f64 {
@@ -172,9 +219,12 @@ pub fn sys_scale(v: i32) -> i32 {
 
 pub fn scale_at((x, y): (i32, i32), v: i32) -> i32 {
     let m = unsafe { MonitorFromRect(&RECT { left: x, top: y, right: x + 1, bottom: y + 1 }, MONITOR_DEFAULTTONEAREST) };
+    v * dpi_of(m).max(96) as i32 / 96
+}
+
+pub fn dpi_of(m: HMONITOR) -> u32 {
     let (mut dx, mut dy) = (0, 0);
-    let dpi = if unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) }.is_ok() { dx } else { unsafe { GetDpiForSystem() } };
-    v * dpi.max(96) as i32 / 96
+    if unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) }.is_ok() { dx } else { unsafe { GetDpiForSystem() } }
 }
 
 pub fn register(class: PCWSTR, proc: WNDPROC) {
@@ -215,7 +265,7 @@ pub fn desk_view() -> Option<(HWND, HWND)> {
 
 pub fn desk_host() -> Option<HWND> {
     match desk_view() {
-        Some((h, _)) if unsafe { IsWindowVisible(h) }.as_bool() => Some(h),
+        Some((h, _)) if visible(h) => Some(h),
         _ => progman(),
     }
 }

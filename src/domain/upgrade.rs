@@ -1,7 +1,7 @@
 use super::{Config, Fence, Kind, Sort, inherit::Field, system::Sys};
 use std::path::Path;
 
-pub(super) const FIXTURES: [(&str, &str); 10] = [
+pub(super) const FIXTURES: [(&str, &str); 11] = [
     ("0.1.0", include_str!("fixtures/v0.1.0.json")),
     ("0.7.0", include_str!("fixtures/v0.7.0.json")),
     ("0.7.14", include_str!("fixtures/v0.7.14.json")),
@@ -12,6 +12,7 @@ pub(super) const FIXTURES: [(&str, &str); 10] = [
     ("1.3.0", include_str!("fixtures/v1.3.0.json")),
     ("1.5.0", include_str!("fixtures/v1.5.0.json")),
     ("1.6.0", include_str!("fixtures/v1.6.0.json")),
+    ("1.6.1", include_str!("fixtures/v1.6.1.json")),
 ];
 
 fn load(v: &str) -> Config {
@@ -162,4 +163,16 @@ fn v1_6_click_modes_and_locked_icons_survive() {
     assert_eq!(c.face(std::path::Path::new(r"c:\fences\1\game.lnk")).map(|f| f.index), Some(3));
     let gaps: Vec<Option<Gap>> = locked.tabs[0].order.iter().map(|n| super::order::gap(n)).collect();
     assert_eq!(gaps, [None, Some(Gap::Space), None, Some(Gap::Line)]);
+}
+
+#[test]
+fn v1_6_1_screen_scaling_and_pattern_lists_survive() {
+    let c = load("1.6.1");
+    assert_eq!(c.screens.iter().map(|s| s.dpi).collect::<Vec<_>>(), [120, 96]);
+    assert!(load("1.6.0").screens.iter().chain(&load("1.3.0").screens).all(|s| s.dpi == 0));
+    use super::motions::Motion;
+    assert_eq!((c.still.clone(), c.motion_ms(Motion::Roll), c.moves(Motion::Menus)), (vec![Motion::Launch, Motion::Menus], 220, false));
+    assert!(load("1.6.0").still.is_empty() && load("1.6.0").any_moves());
+    assert_eq!(c.name_target("Report.DOCX", |_| true), Some((1, 1)));
+    assert_eq!((c.name_target("a.txt", |_| true), fence(&c, 2).tabs[0].note.as_deref()), (None, Some("مرحبا\n# Title")));
 }

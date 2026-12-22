@@ -1,14 +1,16 @@
+mod copy;
 mod files;
+mod path;
+pub mod pins;
 
 use crate::domain::{Config, Tab};
+pub use copy::{PART, STAGED, copy_into, passing};
 #[cfg(test)]
-use files::copying;
-pub use files::{
-    PART, busy, candidates, copy_new, evacuate, evacuate_with, locked, move_into, move_named, put_new, rename_new, synced, unique,
-    unique_by,
-};
+use copy::{copying, relocate};
+pub use files::{evacuate, evacuate_with, held, locked, move_into, move_named, synced};
 #[cfg(test)]
-use files::{inside, relocate};
+use path::inside;
+pub use path::{candidates, copy_new, put_new, rename_new, unique, unique_by};
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -33,7 +35,8 @@ fn stamp(p: &Path) -> Stamp {
 }
 
 pub fn root() -> PathBuf {
-    env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from).join("RustDesktopIcons")
+    let base = if cfg!(test) { Some(env::temp_dir().join("rdi-unit-tests")) } else { env::var_os("LOCALAPPDATA").map(PathBuf::from) };
+    base.unwrap_or_else(env::temp_dir).join("RustDesktopIcons")
 }
 
 pub fn fence_dir(id: u64) -> PathBuf {
@@ -167,6 +170,10 @@ pub fn in_fences(p: &Path) -> bool {
     p.parent().and_then(Path::parent).is_some_and(|q| crate::shell::same_path(q, &root().join("fences")))
 }
 
+pub fn leaves_the_drive(paths: &[PathBuf]) -> bool {
+    crate::shell::desktop().is_some_and(|d| paths.iter().all(|p| in_fences(p) && !crate::domain::names::same_root(p, &d)))
+}
+
 pub fn ensure(dirs: &[PathBuf]) -> Vec<String> {
     dirs.iter().filter_map(|d| fs::create_dir_all(d).err().map(|e| format!("{} ({e})", d.display()))).collect()
 }
@@ -176,8 +183,15 @@ pub fn tab_dirs() -> io::Result<Vec<PathBuf>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
         r => r?,
     };
-    let paths = entries.map(|e| e.map(|e| e.path())).collect::<io::Result<Vec<_>>>()?;
-    Ok(paths.into_iter().filter(|p| p.is_dir()).collect())
+    Ok(whole(entries.map(|e| e.map(|e| e.path())))?.into_iter().filter(|p| p.is_dir()).collect())
+}
+
+fn whole(entries: impl Iterator<Item = io::Result<PathBuf>>) -> io::Result<Vec<PathBuf>> {
+    entries.collect()
+}
+
+pub fn list(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    whole(fs::read_dir(dir)?.map(|e| e.map(|e| e.path())))
 }
 
 fn ids(filled: bool) -> Vec<u64> {
@@ -219,16 +233,26 @@ fn ours(name: &str) -> bool {
         || name.ends_with(".log")
         || name.ends_with(".log.old")
         || name.starts_with("rdi_hook-")
+        || pins::ours(name)
         || name.starts_with(crate::update::PACKAGE) && name.ends_with(".msi")
 }
 
 fn clear(dir: &Path) {
     for p in fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
-        if p.is_file() && ours(&name(&p)) {
-            let _ = fs::remove_file(&p);
+        if p.is_file() && ours(&name(&p)) && fs::remove_file(&p).is_err() {
+            let _ = fs::rename(&p, std::env::temp_dir().join(format!("{}-{}", std::process::id(), name(&p))));
         }
     }
     let _ = fs::remove_dir(dir);
+}
+
+pub fn set_aside() -> Vec<PathBuf> {
+    let files = fs::read_dir(root()).into_iter().flatten().flatten().map(|e| e.path());
+    files.filter(|p| damaged(&name(p))).collect()
+}
+
+fn damaged(n: &str) -> bool {
+    n.starts_with("config.json") && n.contains(".bad-")
 }
 
 pub fn remove_app_files() {
@@ -236,6 +260,7 @@ pub fn remove_app_files() {
     let _ = fs::remove_dir(r.join("fences"));
     clear(&r.join("hook"));
     clear(&r.join("installer"));
+    clear(&r.join("pins"));
     clear(&r);
 }
 

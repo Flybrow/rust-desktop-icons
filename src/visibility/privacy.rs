@@ -22,7 +22,7 @@ fn fence_side(h: HWND) -> bool {
     let near = |w: HWND| {
         matches!(crate::win::class_of(w).as_str(), "RustDesktopIcons.Fence" | "RustDesktopIcons.MenuHost" | "RustDesktopIcons.Search")
     };
-    std::iter::successors(Some(h), |w| unsafe { GetWindow(*w, GW_OWNER) }.ok()).take(4).any(|w| super::ours(w) && near(w))
+    std::iter::successors(Some(h), |w| unsafe { GetWindow(*w, GW_OWNER) }.ok()).take(4).any(|w| crate::win::ours(w) && near(w))
 }
 
 fn refresh() {

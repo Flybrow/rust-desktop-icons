@@ -20,15 +20,26 @@ pub fn open(class: PCWSTR, ex: WINDOW_EX_STYLE, width: i32, top: impl FnOnce(&RE
     Some(h)
 }
 
+pub fn under(anchor: RECT, (w, h): (i32, i32), area: RECT, right: bool, gap: i32) -> (i32, i32) {
+    let x = if right { anchor.right - w } else { anchor.left };
+    let y = if anchor.bottom + gap + h <= area.bottom { anchor.bottom + gap } else { (anchor.top - gap - h).max(area.top) };
+    (x.min(area.right - w).max(area.left), y)
+}
+
 pub fn follow_dpi(h: HWND, lp: LPARAM) {
     let r = unsafe { &*(lp.0 as *const RECT) };
     let _ = unsafe { SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE) };
 }
 
 pub fn show(h: HWND) {
-    unsafe {
-        let _ = ShowWindow(h, SW_SHOW);
-        let _ = SetForegroundWindow(h);
+    let _ = unsafe { ShowWindow(h, SW_SHOW) };
+    activate(h);
+}
+
+pub fn offer(h: HWND) {
+    match crate::fence::typing() || crate::message::typing() || crate::search::active() {
+        true => drop(unsafe { ShowWindow(h, SW_SHOWNA) }),
+        false => show(h),
     }
 }
 
@@ -55,14 +66,27 @@ pub fn resize(h: HWND, (w, ht): (i32, i32), at: Option<(i32, i32)>) {
 }
 
 pub fn paint(h: HWND, name: &str, draw: impl FnOnce(&mut Frame, &mut App) -> Option<()>) {
+    paint_as(h, name, None, draw)
+}
+
+pub fn paint_as(h: HWND, name: &str, at: Option<((i32, i32), u8)>, draw: impl FnOnce(&mut Frame, &mut App) -> Option<()>) {
     let wr = window_rect(h);
     let Some(mut frame) = Frame::new(wr.right - wr.left, wr.bottom - wr.top) else { return };
-    if crate::perf::span(name, h.0 as isize, || with(|a| draw(&mut frame, a)).flatten()).is_none() {
+    if crate::perf::span(name, h.0 as isize, || {
+        with(|a| {
+            frame.rtl = a.rtl();
+            draw(&mut frame, a)
+        })
+        .flatten()
+    })
+    .is_none()
+    {
         return;
     }
     #[cfg(debug_assertions)]
     frame.dump(name);
     #[cfg(not(debug_assertions))]
     let _ = name;
-    frame.present(h, (wr.left, wr.top), 255);
+    let (pos, alpha) = at.unwrap_or(((wr.left, wr.top), 255));
+    frame.present(h, pos, alpha);
 }

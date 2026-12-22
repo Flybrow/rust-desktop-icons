@@ -1,14 +1,17 @@
 use super::pages::target;
 use crate::{app::App, i18n::T, layered::glyph as g};
-use std::ops::Range;
+
+pub const TEXT_X: i32 = 52;
+pub const TEXT_END: i32 = 14;
 
 pub const GROUPS: [(T, char); 2] = [(T::LookMenu, g::TINT), (T::Behavior, g::MOUSE)];
 
-pub const PAGES: [(T, char, Option<usize>); 11] = [
+pub const PAGES: [(T, char, Option<usize>); 12] = [
     (T::General, g::SETTINGS, None),
     (T::Fences, g::COLOR, Some(0)),
     (T::IconsPage, g::SIZE, Some(0)),
     (T::TitleBar, g::TAB, Some(0)),
+    (T::Motions, g::SPEED, Some(0)),
     (T::Fences, g::HEIGHT, Some(1)),
     (T::Opening, g::OPEN, Some(1)),
     (T::ItemMenu, g::LABEL, Some(1)),
@@ -18,9 +21,9 @@ pub const PAGES: [(T, char, Option<usize>); 11] = [
     (T::Privacy, g::HIDE, None),
 ];
 
-pub(super) const OWN: Range<usize> = 1..6;
+pub(super) const OWN: [usize; 5] = [1, 2, 3, 5, 6];
 pub(super) const ICONS: usize = 2;
-pub(super) const OPENING: usize = 5;
+pub(super) const OPENING: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Nav {
@@ -50,7 +53,7 @@ pub fn breaks(list: &[Nav]) -> Vec<bool> {
 
 pub fn allowed(a: &App) -> Vec<usize> {
     match target(a) {
-        Some(f) => OWN.filter(|p| f.holds_items() || ![ICONS, OPENING].contains(p)).collect(),
+        Some(f) => OWN.into_iter().filter(|p| f.holds_items() || ![ICONS, OPENING].contains(p)).collect(),
         None => (0..PAGES.len()).collect(),
     }
 }

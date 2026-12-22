@@ -8,7 +8,7 @@ use crate::{
     shell::clip,
     win::key_down,
 };
-use std::cell::Cell;
+
 use windows::Win32::{
     Foundation::{HWND, WPARAM},
     System::Diagnostics::Debug::MessageBeep,
@@ -48,7 +48,7 @@ fn act(h: HWND, k: VIRTUAL_KEY, (ctrl, shift): (bool, bool)) -> Option<Act> {
             VK_BACK => e.backspace(ctrl),
             VK_DELETE => e.delete(ctrl),
             VK_LEFT | VK_RIGHT => {
-                e.step(k == VK_RIGHT, ctrl, shift);
+                e.arrow(k == VK_RIGHT, ctrl, shift);
                 false
             }
             VK_UP | VK_DOWN => {
@@ -106,7 +106,10 @@ pub(in crate::fence) fn key(h: HWND, vk: u16) -> bool {
         return false;
     }
     match act(h, k, (ctrl, key_down(VK_SHIFT))) {
-        Some(Act::Finish) => finish(h),
+        Some(Act::Finish) => {
+            finish(h);
+            crate::message::front();
+        }
         Some(Act::Copy(t)) => {
             copy(h, &t);
         }
@@ -136,24 +139,11 @@ fn copy(h: HWND, t: &str) -> bool {
     ok
 }
 
-thread_local! {
-    static HIGH: Cell<u16> = const { Cell::new(0) };
-}
-
 pub(in crate::fence) fn typed(h: HWND, wp: WPARAM) -> bool {
     if !editing(h) {
         return false;
     }
-    let u = wp.0 as u16;
-    if (0xD800..0xDC00).contains(&u) {
-        HIGH.with(|c| c.set(u));
-        return true;
-    }
-    let c = if (0xDC00..0xE000).contains(&u) {
-        char::decode_utf16([HIGH.with(|c| c.take()), u]).next().and_then(|r| r.ok())
-    } else {
-        crate::win::typed(wp)
-    };
+    let c = crate::win::typed(wp);
     if c.is_some_and(|c| super::pick::typed(h, c)) {
         return true;
     }

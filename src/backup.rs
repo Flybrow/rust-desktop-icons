@@ -3,6 +3,7 @@ use crate::{
     domain::{
         Config,
         backup::{self, Imported},
+        pins::key,
     },
     i18n::T,
     report, shell, store, visibility,
@@ -12,8 +13,7 @@ use windows::Win32::Foundation::HWND;
 
 fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension("json.tmp");
-    store::synced(&tmp, bytes)?;
-    fs::rename(&tmp, path).inspect_err(|_| {
+    store::synced(&tmp, bytes).and_then(|_| fs::rename(&tmp, path)).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
 }
@@ -44,6 +44,13 @@ pub fn import(h: HWND) {
         Some(_) => backup::foreign(from.as_deref(), shell::machine().as_deref()),
         None => !report::confirm(h, T::ImportSamePc),
     };
+    let known = from.is_some() && !foreign;
+    let servers = with(|a| a.cfg.strange_servers(&other, foreign)).filter(|_| !known).unwrap_or_default();
+    let trusted = servers.is_empty() || report::confirm_about(h, T::ImportServers, &backup::listed(&servers));
+    if crate::win::quitting() {
+        return;
+    }
+    let other = if trusted { other } else { other.without(&servers) };
     let dirs = if foreign { store::dir_ids() } else { vec![] };
     crate::undo::step(|| adopt(|c| c.import(other, foreign, &dirs)));
 }
@@ -51,7 +58,7 @@ pub fn import(h: HWND) {
 pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
     let prefs = |a: &mut app::App| (a.cfg.autostart, a.cfg.auto_update);
     let before = with(prefs);
-    let Some(Imported { orphans, gone, foreign, .. }) = edit(|a| {
+    let Some(Imported { mut orphans, gone, foreign, .. }) = edit(|a| {
         let mut i = make(&a.cfg);
         a.cfg = std::mem::take(&mut i.cfg);
         i
@@ -68,7 +75,10 @@ pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
     }
     app::theme::apply(true);
     app::screens::adapt();
-    let errors: Vec<String> = orphans.iter().flat_map(|t| crate::fence::evacuate(&store::tab_dir(t))).collect();
+    let pinned = with(|a| a.cfg.pin_keys()).unwrap_or_default();
+    orphans.iter_mut().for_each(|t| t.pins.retain(|p| !pinned.contains(&key(&p.path))));
+    let mut errors: Vec<String> = orphans.iter().flat_map(|t| crate::fence::evacuate(&store::tab_dir(t))).collect();
+    errors.extend(crate::keep::bring_back(&orphans));
     if foreign {
         app::recover();
     }

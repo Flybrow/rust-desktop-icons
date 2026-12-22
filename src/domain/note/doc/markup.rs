@@ -164,6 +164,12 @@ impl Doc {
         Doc { lines, font, size }
     }
 
+    pub fn exported(&self) -> String {
+        let mark = |b: Block, n: usize| if b.listed() { b.mark(n) } else { String::new() };
+        let lines = self.lines.iter().zip(self.numbers()).map(|(l, n)| mark(l.block, n) + &l.text.iter().collect::<String>());
+        lines.collect::<Vec<_>>().join("\r\n")
+    }
+
     pub fn text(&self) -> String {
         let numbers = self.numbers();
         let body = self.lines.iter().zip(numbers).map(|(l, n)| l.markup(n)).collect::<Vec<_>>().join("\n");

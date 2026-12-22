@@ -33,3 +33,60 @@ fn interrupted_copies_are_dropped_and_real_files_kept() {
     assert_eq!(left, ["c.rdi (x).part", "keep.txt", "rdi.part.txt"]);
     fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+fn files_that_arrive_while_a_folder_is_emptied_are_moved_too() {
+    let d = tmp("arrive");
+    let (dir, desk) = (d.join("1"), d.join("desk"));
+    [&dir, &desk].iter().for_each(|p| fs::create_dir_all(p).unwrap());
+    fs::write(dir.join("a.txt"), "a").unwrap();
+    let mut late = Some(dir.join("late.txt"));
+    let (moved, errors) = evacuate_with(&dir, &desk, |_| late.take().into_iter().for_each(|p| fs::write(p, "l").unwrap()));
+    assert_eq!((moved.len(), errors.len()), (2, 0));
+    assert!(desk.join("late.txt").exists() && !dir.exists(), "nothing stays in a folder no tab shows any more");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("b.txt"), "b").unwrap();
+    let mut n = 0;
+    let errors = evacuate_with(&dir, &desk, |_| {
+        n += 1;
+        fs::write(dir.join(format!("n{n}.txt")), "n").unwrap()
+    });
+    assert_eq!(errors.1, [dir.display().to_string()], "a folder that keeps filling up is reported, never forgotten");
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn an_empty_folder_is_removed_too() {
+    let d = tmp("empty");
+    let (dir, desk) = (d.join("1"), d.join("desk"));
+    [&dir, &desk].iter().for_each(|p| fs::create_dir_all(p).unwrap());
+    assert_eq!(evacuate(&dir, &desk), (vec![], vec![]));
+    assert!(!dir.exists(), "an uninstall leaves no folder behind");
+    assert_eq!(evacuate(&dir, &desk), (vec![], vec![]), "a folder that is gone is no failure");
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn what_an_archive_drops_is_copied_not_linked() {
+    let d = tmp("archive");
+    assert!(passing(&d.join("a.txt")) && !passing(std::path::Path::new(r"C:\Windows\explorer.exe")));
+    let (src, dir) = (d.join("7zO1"), d.join("fence"));
+    fs::create_dir_all(src.join("pack")).unwrap();
+    fs::write(src.join("a.txt"), "a").unwrap();
+    fs::write(src.join("pack").join("in.txt"), "i").unwrap();
+    let (one, two) = (copy_into(&src.join("a.txt"), &dir).unwrap(), copy_into(&src.join("a.txt"), &dir).unwrap());
+    let pack = copy_into(&src.join("pack"), &dir).unwrap();
+    assert!(copy_into(&src, &src.join("pack")).is_err(), "never into itself");
+    fs::remove_dir_all(&src).unwrap();
+    assert_eq!((one, two), (dir.join("a.txt"), dir.join("a (2).txt")));
+    assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap() + &fs::read_to_string(pack.join("in.txt")).unwrap(), "ai");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 3, "no half copy left");
+    let (pack, out) = (d.join("linked"), d.join("out"));
+    [&pack, &out].iter().for_each(|p| fs::create_dir_all(p).unwrap());
+    fs::write(pack.join("a.txt"), "a").unwrap();
+    let made = crate::win::silent("cmd").args(["/c", "mklink", "/j"]).args([&pack.join("join"), &out]).output().unwrap();
+    assert!(made.status.success());
+    let told = copy_into(&pack, &dir).unwrap_err().to_string();
+    assert!(told.contains("join") && !dir.join("linked").exists(), "a copy that would lack something is refused and says why: {told}");
+    fs::remove_dir_all(d).unwrap();
+}

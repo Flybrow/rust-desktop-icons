@@ -12,6 +12,7 @@ mod drop;
 mod edit;
 mod field;
 mod filter;
+mod fx;
 mod gaps;
 mod ghost;
 mod glassbar;
@@ -30,12 +31,14 @@ mod moveto;
 mod native;
 mod nav;
 mod note;
+mod openwith;
 mod owner;
 mod pacer;
 mod paint;
 mod peek;
 mod press;
 mod proc;
+mod roots;
 mod select;
 mod short;
 mod slide;
@@ -62,12 +65,26 @@ use windows::{
 };
 
 pub use actions::evacuate;
-pub use edit::key;
+pub use edit::{key, renaming};
 pub use items::{reload, reload_all, windows as hwnds};
-pub use note::{edits as note_edits, open_new as edit_note, save_all as save_notes};
+pub use note::{edits as note_edits, finish_all as finish_notes, open_new as edit_note, save_all as save_notes};
+
+pub fn apply_all() {
+    items::windows().into_iter().for_each(layout::apply);
+}
+
+pub fn settle_edits() {
+    finish_notes();
+    items::windows().into_iter().for_each(edit::leave);
+}
 
 pub fn commit_edits() {
     items::windows().into_iter().for_each(|h| edit::finish(h, true));
+}
+
+pub fn typing() -> bool {
+    let h = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
+    edit::renaming() || note::editing(h) || filter::typing(h)
 }
 
 pub fn writing(h: HWND) -> bool {
@@ -92,18 +109,18 @@ pub fn redraw_all() {
         render(h);
     }
 }
+pub use owner::left as programs_front;
 pub use owner::{ADOPT, adopt, bind as bind_owner};
 pub use paint::render;
 pub use proc::proc;
+pub use roots::probe_all as drives_changed;
 pub use tabs::bind;
-pub use wallpaper::changed as wallpaper_changed;
+pub use wallpaper::{changed as wallpaper_changed, redraw as wallpaper_redraw};
 use window::top;
-pub use window::{create, footprints, raise};
+pub use window::{around, create, footprints, raise};
 
 pub const CLASS: PCWSTR = w!("RustDesktopIcons.Fence");
 pub const WM_CHANGED: u32 = WM_APP + 10;
-const TITLE: i32 = 34;
-const GLASS_TITLE: i32 = 40;
 const BORDER: i32 = 6;
 const MK_CONTROL: usize = 0x0008;
 const MK_SHIFT: usize = 0x0004;
@@ -178,6 +195,10 @@ fn update_tab(h: HWND, tab: u64, f: impl FnOnce(&mut crate::domain::Tab)) {
 
 pub fn window(fence: u64) -> Option<HWND> {
     with(|a| a.views.iter().find(|v| v.id == fence).map(|v| v.hwnd)).flatten()
+}
+
+pub fn holds(h: HWND) -> bool {
+    host::is(h) || items::windows().contains(&h)
 }
 
 fn restyle(h: HWND) {

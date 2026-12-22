@@ -1,12 +1,16 @@
 use super::{items, window::raise};
-use crate::win::desk_host;
+use crate::{
+    tray::timers,
+    win::{desk_host, front, ours},
+};
 use std::cell::Cell;
 use windows::Win32::{
     Foundation::HWND,
     UI::{Accessibility::*, WindowsAndMessaging::*},
 };
 
-pub const ADOPT: usize = crate::tray::timers::ADOPT;
+pub const ADOPT: usize = timers::ADOPT;
+const SETTLE_MS: u32 = 100;
 
 thread_local! {
     static HOOKS: Cell<[isize; 2]> = const { Cell::new([0; 2]) };
@@ -34,7 +38,19 @@ pub fn adopt() {
     stray.for_each(|h| raise(h, false));
 }
 
+pub fn left() -> bool {
+    timers::set(timers::LEFT, None);
+    let to = front();
+    if !ours(to) {
+        items::windows().into_iter().for_each(|f| super::select::away(f, to));
+    }
+    !ours(to)
+}
+
 unsafe extern "system" fn event(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, _: i32, _: u32, _: u32) {
+    if e == EVENT_SYSTEM_FOREGROUND && !ours(h) && !left() {
+        timers::set(timers::LEFT, Some(SETTLE_MS));
+    }
     if e == EVENT_SYSTEM_FOREGROUND || (obj == OBJID_WINDOW.0 && crate::win::is_desktop(h)) {
         adopt();
     }
@@ -50,6 +66,7 @@ pub fn bind() {
     for h in HOOKS.get() {
         let _ = unsafe { UnhookWinEvent(HWINEVENTHOOK(h as _)) };
     }
+    crate::perf::mark("owner.bind", 0, 0.);
     let hook = |from, to, pid| unsafe { SetWinEventHook(from, to, None, Some(event), pid, 0, WINEVENT_OUTOFCONTEXT).0 as isize };
     let hooks = [hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0), hook(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, pid)];
     if hooks.contains(&0) {

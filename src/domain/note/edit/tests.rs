@@ -248,3 +248,86 @@ fn word_moves_cross_line_ends_and_stop_at_the_note_edges() {
     e.step(false, false, false);
     assert_eq!(e.caret, at(0, 0));
 }
+
+#[test]
+fn enter_at_the_start_of_a_line_pushes_it_down_as_it_is() {
+    for (text, want) in [("# Title", "\n# Title"), ("[x] done", "[ ] \n[x] done"), ("- a", "- \n- a"), ("plain", "\nplain")] {
+        let mut e = ed(text);
+        e.go(at(0, 0), false);
+        assert!(e.enter());
+        assert_eq!((e.doc.text().as_str(), e.caret), (want, at(1, 0)));
+    }
+}
+
+#[test]
+fn turning_lines_into_tasks_keeps_the_done_ones() {
+    let mut e = ed("[x] a\nb");
+    e.go(at(0, 0), false);
+    e.go(at(1, 1), true);
+    assert!(e.set_block(Block::Task(false)));
+    assert_eq!(e.doc.text(), "[x] a\n[ ] b");
+}
+
+#[test]
+fn typing_over_the_same_text_is_not_a_refusal() {
+    let mut e = ed("ab");
+    e.go(at(0, 0), false);
+    e.go(at(0, 2), true);
+    assert!(e.insert("ab") && !e.selecting() && !e.undo(), "nothing changed, and nothing to undo");
+    assert!(!ed("").insert(&"x".repeat(MAX + 1)), "too long is one");
+}
+
+#[test]
+fn letters_deleted_one_by_one_come_back_together() {
+    let mut e = ed("hello world");
+    (0..5).for_each(|_| assert!(e.backspace(false)));
+    assert!(e.insert("x") && e.backspace(false));
+    assert_eq!(e.doc.text(), "hello ");
+    assert!(e.undo() && e.undo());
+    assert_eq!(e.doc.text(), "hello ", "what was typed after is its own step");
+    assert!(e.undo());
+    assert_eq!((e.doc.text(), e.caret), ("hello world".into(), at(0, 11)));
+    e.go(at(0, 0), false);
+    (0..3).for_each(|_| assert!(e.delete(false)));
+    assert!(e.undo());
+    assert_eq!(e.doc.text(), "hello world");
+    assert!(!e.backspace(true) && !e.undo());
+}
+
+#[test]
+fn the_caret_never_stops_inside_an_emoji() {
+    let mut e = ed("a\u{1F468}\u{200D}\u{1F469}b");
+    e.go(at(0, 0), false);
+    let stops: Vec<usize> = (0..3).map(|_| (e.step(true, false, false), e.caret.col).1).collect();
+    assert_eq!(stops, [1, 4, 5]);
+    e.go(at(0, 3), false);
+    assert_eq!(e.caret, at(0, 1), "a click in its middle");
+    assert!(e.delete(false));
+    assert_eq!(e.doc.text(), "ab");
+    let mut e = ed("a\u{1F468}\u{200D}\u{1F469}");
+    assert!(e.backspace(false));
+    assert_eq!(e.doc.text(), "a");
+    let mut w = ed("cafe\u{301} noir");
+    w.word(at(0, 1));
+    assert_eq!(w.selected(), "cafe\u{301}");
+}
+
+#[test]
+fn arrows_follow_the_eye_in_a_line_written_from_the_right() {
+    let mut e = ed("\u{633}\u{644}\u{627}\u{645}\nab");
+    e.go(at(0, 1), false);
+    e.arrow(false, false, false);
+    assert_eq!(e.caret, at(0, 2), "left goes on in Arabic");
+    e.arrow(true, false, false);
+    assert_eq!(e.caret, at(0, 1));
+    e.go(at(1, 0), false);
+    e.arrow(true, false, false);
+    assert_eq!(e.caret, at(1, 1));
+}
+
+#[test]
+fn text_pasted_from_word_keeps_its_line_breaks() {
+    let mut e = ed("");
+    assert!(e.insert("one\u{b}two\u{2028}three"));
+    assert_eq!(e.doc.text(), "one\ntwo\nthree");
+}

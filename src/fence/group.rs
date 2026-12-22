@@ -1,4 +1,4 @@
-use super::{layout, read};
+use super::{fence_of, layout, read, view};
 use crate::{
     app::{App, change, with},
     i18n::T,
@@ -7,7 +7,7 @@ use crate::{
 };
 use std::cell::RefCell;
 use windows::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::HWND,
     UI::WindowsAndMessaging::{HMENU, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos},
 };
 
@@ -15,8 +15,7 @@ const WITH: usize = 1000;
 const UNGROUP: usize = 149;
 
 struct Drag {
-    start: RECT,
-    mates: Vec<(HWND, RECT)>,
+    mates: Vec<HWND>,
     moved: bool,
 }
 
@@ -63,27 +62,35 @@ pub(super) fn handle(h: HWND, id: usize) -> bool {
 }
 
 pub(super) fn grab(h: HWND) {
-    let mates = mates(h).into_iter().map(|m| (m, window_rect(m))).collect();
-    DRAG.with(|d| *d.borrow_mut() = Some(Drag { start: window_rect(h), mates, moved: false }));
+    let mates = mates(h);
+    DRAG.with(|d| *d.borrow_mut() = Some(Drag { mates, moved: false }));
 }
 
-pub(super) fn follow(left: i32, top: i32) {
-    let Some(moves) = DRAG.with(|d| {
+pub(super) fn follow(by: (i32, i32)) {
+    let Some(mates) = DRAG.with(|d| {
         let mut d = d.borrow_mut();
         let d = d.as_mut()?;
-        let (dx, dy) = (left - d.start.left, top - d.start.top);
-        d.moved |= dx != 0 || dy != 0;
-        Some(d.mates.iter().map(|(m, r)| (*m, r.left + dx, r.top + dy)).collect::<Vec<_>>())
+        d.moved |= by != (0, 0);
+        Some(d.mates.clone())
     }) else {
         return;
     };
-    for (m, x, y) in moves {
+    for m in mates {
+        view(m, |v| v.shift = by);
+        let Some(f) = fence_of(m) else { continue };
+        let r = window_rect(m);
+        let (x, y) = layout::spot_now(m, &f, (r.right - r.left, r.bottom - r.top));
         let _ = unsafe { SetWindowPos(m, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
     }
 }
 
-pub(super) fn release() {
-    if let Some(d) = DRAG.with(|d| d.borrow_mut().take()).filter(|d| d.moved) {
-        crate::app::batched(|| d.mates.iter().for_each(|(m, _)| layout::persist(*m)));
+pub(super) fn release(by: (i32, i32)) {
+    if DRAG.with(|d| d.borrow().as_ref().is_some_and(|d| d.moved)) {
+        follow(by);
+    }
+    let Some(d) = DRAG.with(|d| d.borrow_mut().take()) else { return };
+    d.mates.iter().for_each(|m| _ = view(*m, |v| v.shift = (0, 0)));
+    if d.moved {
+        crate::app::batched(|| d.mates.iter().for_each(|m| layout::persist(*m)));
     }
 }

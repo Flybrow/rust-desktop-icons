@@ -1,19 +1,26 @@
 #![allow(dead_code, unused_imports)]
+mod appbar;
+pub mod apps;
 pub mod clip;
+mod cover;
 pub mod desk;
 pub mod dump;
 mod grab;
 mod input;
-mod link;
+pub mod link;
 pub mod menu;
 pub mod perf;
+pub mod run;
 pub mod settings;
+pub mod source;
 pub mod usage;
 
-pub use grab::{capture, grab};
+pub use appbar::reserve;
+pub use cover::{cover, sheet, uncover, window};
+pub use grab::{brightness, capture, grab};
 pub use input::{
-    chord, click, ctrl_wheel, cursor, double_click, drag, glide, hold, hop, point, press, right, right_click, show_desktop, type_text,
-    wheel, wheels,
+    chord, click, ctrl_wheel, cursor, double_click, drag, drag_with, fling, glide, hold, hop, point, press, right, right_click,
+    right_flick, show_desktop, type_text, wheel, wheel_by, wheels,
 };
 pub use link::shortcut;
 
@@ -45,11 +52,14 @@ pub fn scale(v: i32) -> i32 {
     v * unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() }.max(96) as i32 / 96
 }
 
+pub fn exe() -> std::path::PathBuf {
+    std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("rust-desktop-icons.exe")
+}
+
 pub fn app(root: &Path, env: &[(&str, &str)], args: &[&str]) -> Child {
     aware();
-    let exe = std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("rust-desktop-icons.exe");
     ROOT.with(|r| *r.borrow_mut() = Some(root.to_path_buf()));
-    let mut c = Command::new(exe);
+    let mut c = Command::new(exe());
     c.args(args).env("LOCALAPPDATA", root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     for (k, v) in env {
         c.env(k, v);
@@ -79,6 +89,10 @@ pub fn poll<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
         out.is_some()
     });
     out
+}
+
+pub fn animate() {
+    unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(1 as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap() };
 }
 
 pub fn work() -> RECT {
@@ -161,13 +175,13 @@ pub fn free_desktop_spot(avoid: &[RECT]) -> Option<(i32, i32)> {
     let w = work();
     let inside = |r: &RECT, (x, y): (i32, i32)| x > r.left - 150 && x < r.right + 150 && y > r.top - 150 && y < r.bottom + 150;
     let on_icon = |p: &(i32, i32)| icons.iter().any(|q| (q.0 - 20..q.0 + 100).contains(&p.0) && (q.1 - 20..q.1 + 100).contains(&p.1));
+    let free = |p: &(i32, i32)| !avoid.iter().any(|r| inside(r, *p)) && on_desktop(*p);
     let spots: Vec<(i32, i32)> = (0..40)
         .flat_map(|i| {
             (0..40).map(move |j| (w.left + 60 + i * (w.right - w.left - 120) / 39, w.top + 60 + j * (w.bottom - w.top - 120) / 39))
         })
-        .filter(|&p| !avoid.iter().any(|r| inside(r, p)) && on_desktop(p))
         .collect();
-    spots.iter().find(|p| !on_icon(p)).or(spots.first()).copied()
+    spots.iter().find(|p| !on_icon(p) && free(p)).or_else(|| spots.iter().find(|p| free(p))).copied()
 }
 
 pub const WM_TRAY: u32 = WM_APP + 1;
@@ -185,6 +199,18 @@ pub fn explorer_restarted(pid: u32) {
         let _ = unsafe { PostMessageW(Some(h), msg, WPARAM(0), LPARAM(0)) };
     }
     thread::sleep(Duration::from_millis(1500));
+}
+
+pub fn titled(part: &str) -> Vec<HWND> {
+    let mut st = (0u32, "", true, Vec::<HWND>::new());
+    let _ = unsafe { EnumWindows(Some(every), LPARAM(&mut st as *mut _ as isize)) };
+    st.3.into_iter().filter(|h| unsafe { IsWindowVisible(*h) }.as_bool() && title(*h).contains(part)).collect()
+}
+
+unsafe extern "system" fn every(h: HWND, lp: LPARAM) -> BOOL {
+    let (_, _, _, out) = unsafe { &mut *(lp.0 as *mut (u32, &str, bool, Vec<HWND>)) };
+    out.push(h);
+    true.into()
 }
 
 pub fn title(h: HWND) -> String {
@@ -226,6 +252,11 @@ pub fn answer(pid: u32, keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIR
         chord(keys);
     }
     shown
+}
+
+pub fn push_button(dialog: HWND, id: i32) -> bool {
+    let Ok(button) = (unsafe { GetDlgItem(Some(dialog), id) }) else { return false };
+    unsafe { PostMessageW(Some(button), BM_CLICK, WPARAM(0), LPARAM(0)) }.is_ok()
 }
 
 pub fn dialog_items() -> Vec<((i32, i32, i32, i32), String)> {

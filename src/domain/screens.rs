@@ -1,5 +1,5 @@
 use super::{
-    Config,
+    Config, Fence,
     layouts::{Layout, last, place},
 };
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ pub type Rect = [i32; 4];
 pub(super) const KEPT: usize = 8;
 const MONITORS: usize = 16;
 const EDGE: i32 = 50_000;
+const DOCK: i32 = 16;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Adapt {
@@ -25,6 +26,8 @@ impl Adapt {
 pub struct Screen {
     pub full: Rect,
     pub work: Rect,
+    #[serde(default)]
+    pub dpi: u32,
 }
 
 impl Screen {
@@ -33,7 +36,12 @@ impl Screen {
             let (l, t) = (l.clamp(-EDGE, EDGE), t.clamp(-EDGE, EDGE));
             [l, t, r.clamp(l, EDGE), b.clamp(t, EDGE)]
         };
-        Screen { full: edges(self.full), work: edges(self.work) }
+        Screen { full: edges(self.full), work: edges(self.work), dpi: self.dpi.min(960) }
+    }
+
+    fn px(&self, v: i32, twin: &Screen) -> i32 {
+        let dpi = if self.dpi > 0 { self.dpi } else { twin.dpi };
+        v * dpi.max(96) as i32 / 96
     }
 }
 
@@ -65,12 +73,21 @@ fn closest(r: Rect, screens: &[Screen]) -> Option<usize> {
     best.or_else(|| (0..screens.len()).min_by_key(|&i| distance(r, screens[i].full)))
 }
 
-fn counterpart(old: &Screen, now: &[Screen]) -> Option<usize> {
+fn counterpart(i: usize, old: &[Screen], now: &[Screen]) -> Option<usize> {
     let primary = |s: &Screen| s.full[0] == 0 && s.full[1] == 0;
-    now.iter()
-        .position(|s| s.full == old.full)
-        .or_else(|| primary(old).then(|| now.iter().position(primary)).flatten())
-        .or_else(|| closest(old.full, now))
+    let sure = |o: &Screen| {
+        let same = now.iter().position(|s| s.full == o.full);
+        same.or_else(|| primary(o).then(|| now.iter().position(primary)).flatten())
+    };
+    let mut pairs: Vec<Option<usize>> = old.iter().map(sure).collect();
+    for k in 0..=i {
+        if pairs[k].is_none() {
+            let free: Vec<usize> = (0..now.len()).filter(|n| !pairs.contains(&Some(*n))).collect();
+            let screens: Vec<Screen> = free.iter().map(|&n| now[n]).collect();
+            pairs[k] = closest(old[k].full, &screens).map(|n| free[n]).or_else(|| closest(old[k].full, now));
+        }
+    }
+    pairs[i]
 }
 
 fn span(v: i32, len: i32, (a0, a1): (i32, i32), (b0, b1): (i32, i32)) -> (i32, i32) {
@@ -80,15 +97,53 @@ fn span(v: i32, len: i32, (a0, a1): (i32, i32), (b0, b1): (i32, i32)) -> (i32, i
     (start.clamp(b0, (b1 - size).max(b0)), size)
 }
 
-pub fn scale([x, y, w, h]: Rect, old: &[Screen], now: &[Screen]) -> Rect {
-    let found = closest([x, y, x + w, y + h], old).and_then(|i| Some((old[i].work, now[counterpart(&old[i], now)?].work)));
-    let Some((a, b)) = found.filter(|(a, b)| a != b) else { return [x, y, w, h] };
-    let ((nx, nw), (ny, nh)) = (span(x, w, (a[0], a[2]), (b[0], b[2])), span(y, h, (a[1], a[3]), (b[1], b[3])));
+fn docked(v: i32, len: i32, (a0, a1, bar_a): (i32, i32, i32), (b0, b1, bar_b): (i32, i32, i32)) -> (i32, i32) {
+    let (start, size) = span(v, len, (a0, a1), (b0, b1));
+    if v + len <= a1 {
+        return (start, size);
+    }
+    let gap = (a1 - v - bar_a).max(0) as i64 * (b1 - b0) as i64 / (a1 - a0).max(1) as i64;
+    let last = (b1 - bar_b).max(b0);
+    ((last - gap as i32).clamp(b0, last), size)
+}
+
+pub fn scale(f: &Fence, r: Rect, old: &[Screen], now: &[Screen]) -> Rect {
+    let Some((a, b)) = closest(f.strip(r, f.bar()), old).and_then(|i| Some((old[i], now[counterpart(i, old, now)?]))) else { return r };
+    let bars = (a.px(f.bar(), &b), b.px(f.bar(), &a));
+    if a.work == b.work && bars.0 == bars.1 {
+        return r;
+    }
+    let ([x, y, w, h], wa, wb) = (r, a.work, b.work);
+    let along = |v, len, i: usize, dock: bool| match dock {
+        true => docked(v, len, (wa[i], wa[i + 2], bars.0), (wb[i], wb[i + 2], bars.1)),
+        false => span(v, len, (wa[i], wa[i + 2]), (wb[i], wb[i + 2])),
+    };
+    let ((nx, nw), (ny, nh)) = (along(x, w, 0, f.vertical), along(y, h, 1, f.rolled && !f.vertical));
     [nx, ny, nw, nh]
 }
 
-fn lost(f: &super::Fence, now: &[Screen]) -> bool {
-    !now.is_empty() && now.iter().all(|s| overlap([f.x, f.y, f.x + f.w, f.y + f.h], s.full) == 0)
+pub fn settle(f: &Fence, r: Rect, old: &[Screen], now: &[Screen]) -> Rect {
+    let i = if f.vertical { 0 } else { 1 };
+    let Some((a, b)) = closest(f.strip(r, f.bar()), old).and_then(|k| Some((old[k], now.get(k)?))) else { return r };
+    let (bar_a, bar_b) = (a.px(f.bar(), b), b.px(f.bar(), &a));
+    let gap = a.work[i + 2] - r[i] - bar_a;
+    let far = (f.vertical || f.rolled) && r[i] + r[i + 2] > a.work[i + 2];
+    let mut out = r;
+    if far && (a.work, bar_a) != (b.work, bar_b) && (-bar_a..=a.px(DOCK, b)).contains(&gap) {
+        out[i] = (b.work[i + 2] - bar_b - gap.max(0)).max(b.work[i]);
+    }
+    out
+}
+
+fn shown(f: &Fence, now: &[Screen]) -> Option<(Rect, Rect)> {
+    let near = &now[closest(f.strip(f.rect(), f.bar()), now)?];
+    Some((f.strip(f.rect(), near.px(f.bar(), near)), near.work))
+}
+
+fn lost(f: &Fence, now: &[Screen]) -> bool {
+    let Some((s, _)) = shown(f, now) else { return false };
+    let seen: i64 = now.iter().map(|m| overlap(s, m.work)).sum();
+    if f.vertical || f.rolled { seen * 2 < overlap(s, s) } else { seen == 0 }
 }
 
 impl Config {
@@ -98,10 +153,10 @@ impl Config {
 
     pub fn reach(&mut self, now: &[Screen]) {
         for f in self.fences.iter_mut().filter(|f| lost(f, now)) {
-            let Some(i) = closest([f.x, f.y, f.x + f.w, f.y + f.h], now) else { continue };
-            let [l, t, r, b] = now[i].work;
-            let (w, h) = (f.w.min(r - l), f.h.min(b - t));
-            place(f, [f.x.clamp(l, (r - w).max(l)), f.y.clamp(t, (b - h).max(t)), w, h]);
+            let Some((s, [l, t, r, b])) = shown(f, now) else { continue };
+            let (bw, bh) = ((s[2] - s[0]).min(r - l), (s[3] - s[1]).min(b - t));
+            let (x, y) = (f.x.clamp(l, (r - bw).max(l)), f.y.clamp(t, (b - bh).max(t)));
+            place(f, [x, y, f.w.min(r - l), f.h.min(b - t)]);
         }
     }
 
@@ -110,8 +165,17 @@ impl Config {
             return None;
         }
         let old = std::mem::replace(&mut self.screens, now.to_vec());
-        if old.is_empty() || same(&old, now) || self.screen_adapt == Adapt::Keep {
+        if old.is_empty() || self.screen_adapt == Adapt::Keep {
             return Some(false);
+        }
+        if same(&old, now) {
+            let mut moved = false;
+            for f in &mut self.fences {
+                let r = settle(f, f.rect(), &old, now);
+                moved |= r != f.rect();
+                place(f, r);
+            }
+            return Some(moved);
         }
         let remember = self.screen_adapt == Adapt::Remember;
         let saved = remember.then(|| self.layouts.iter().position(|l| same(&l.screens, now))).flatten().map(|i| self.layouts.remove(i));
@@ -121,7 +185,8 @@ impl Config {
             last(&mut self.layouts, KEPT);
         }
         for f in &mut self.fences {
-            let r = saved.as_ref().and_then(|l| l.rect(f.id)).unwrap_or_else(|| scale([f.x, f.y, f.w, f.h], &old, now));
+            let known = saved.as_ref().and_then(|l| Some(settle(f, l.rect(f.id)?, &l.screens, now)));
+            let r = known.unwrap_or_else(|| scale(f, f.rect(), &old, now));
             place(f, r);
         }
         Some(true)

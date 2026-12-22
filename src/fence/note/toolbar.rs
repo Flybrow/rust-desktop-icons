@@ -131,12 +131,12 @@ pub(in crate::fence) fn tools(w: i32, palette: bool, s: &impl Fn(i32) -> i32) ->
 }
 
 pub(in crate::fence) fn hit(w: i32, palette: bool, (x, y): (i32, i32), s: &impl Fn(i32) -> i32) -> Option<(usize, Tool, Rect)> {
-    let slack = s(3);
-    let found = tools(w, palette, s)
-        .into_iter()
-        .enumerate()
-        .find(|(_, (_, (x0, y0, x1, y1)))| (x0 - slack..x1 + slack).contains(&x) && (y0 - slack..y1 + slack).contains(&y));
-    found.map(|(i, (t, r))| (i, t, r))
+    let tools = tools(w, palette, s);
+    let near = |slack: i32| {
+        tools.iter().position(|(_, (x0, y0, x1, y1))| (x0 - slack..x1 + slack).contains(&x) && (y0 - slack..y1 + slack).contains(&y))
+    };
+    let i = near(0).or_else(|| near(s(3)))?;
+    Some((i, tools[i].0, tools[i].1))
 }
 
 fn on(t: Tool, st: &State) -> bool {

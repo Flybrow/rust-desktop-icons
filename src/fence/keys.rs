@@ -22,18 +22,24 @@ fn paste(h: HWND) {
     if t.note.is_some() {
         return;
     }
-    let (done, moved) = if keep::on() && t.portal.is_none() {
+    let (done, moved, errors) = if keep::on() && t.portal.is_none() {
         keep::paste(h, &files, cut, f.id, t.id)
     } else {
         let dir = store::tab_dir(t);
-        let done = crate::rules::sheltered(&dir, || shell::transfer(h, &files, &dir, cut));
-        (done, done)
+        let (drives, files): (Vec<_>, Vec<_>) = files.iter().cloned().partition(|p| p.file_name().is_none());
+        let (linked, errors) = shell::bring_all(&drives, &dir);
+        let done = (!linked.is_empty() && files.is_empty()) || crate::rules::sheltered(&dir, || shell::transfer(h, &files, &dir, cut));
+        if !done && errors.is_empty() && !dir.is_dir() {
+            crate::report::alert(crate::i18n::T::FolderUnavailable, &dir.display().to_string());
+        }
+        (done, done, errors)
     };
+    crate::report::failures(crate::i18n::T::ErrMove, &errors);
     if moved {
         crate::undo::forget();
         crate::rules::unexpect_on_desktop(&files);
     }
-    if done {
+    if done || moved {
         reload_all();
     }
 }
@@ -57,7 +63,7 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
         VK_DELETE if !select::gaps(h).is_empty() => super::gaps::remove(h, &select::gaps(h)),
         VK_F2 | VK_RETURN if super::note::active(h) => super::note::begin(h),
         VK_F2 => sel.first().iter().for_each(|p| edit::item(h, p)),
-        VK_RETURN if sel.is_empty() && super::filter::first(h).is_some() => {
+        VK_RETURN if all.is_empty() && super::filter::first(h).is_some() => {
             super::filter::first(h).iter().for_each(|p| super::browse::open(h, p, ctrl))
         }
         VK_RETURN if all.len() == 1 => super::browse::open(h, &all[0], ctrl),
@@ -80,7 +86,8 @@ pub(super) fn handle(h: HWND, vk: u16) -> bool {
             peek::keep_open(h, || super::short::show(h, &all, super::keyboard_spot(h, all.first()), true));
         }
         VK_APPS | VK_F10 if (k == VK_APPS || shift) && !select::gaps(h).is_empty() => {
-            peek::keep_open(h, || super::gaps::menu_for(h, &select::gaps(h)));
+            let gaps = select::gaps(h);
+            peek::keep_open(h, || super::gaps::menu_for(h, &gaps, super::keyboard_spot(h, gaps.first())));
         }
         _ => return false,
     }

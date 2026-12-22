@@ -23,7 +23,7 @@ pub(super) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => _ = with(|a| a.dialog.as_mut().map(|d| d.pressed = m == WM_LBUTTONDOWN)),
         WM_LBUTTONUP if with(|a| a.dialog.as_mut().map(|d| std::mem::take(&mut d.pressed))).flatten() == Some(true) => click(h, xy(lp)),
-        WM_MOUSEWHEEL => scroll_by(h, wheel(wp) * scale(h, 60) / 120),
+        WM_MOUSEWHEEL => scroll_by(h, wheel_px(wp, scale(h, 60))),
         WM_KEYDOWN if matches!(VIRTUAL_KEY(wp.0 as u16), VK_DOWN | VK_UP | VK_NEXT | VK_PRIOR | VK_HOME | VK_END) => {
             let page = scale(h, 300);
             scroll_by(
@@ -54,6 +54,7 @@ pub(super) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         WM_EXITSIZEMOVE | WM_DISPLAYCHANGE => refresh(h),
         WM_DESTROY => {
             with(|a| a.dialog = None);
+            crate::tray::timers::trim_soon();
         }
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }

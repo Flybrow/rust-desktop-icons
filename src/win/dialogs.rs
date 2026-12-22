@@ -23,7 +23,7 @@ pub fn edit_popup(owner: HWND, r: RECT, text: &str, font: HFONT) -> Option<HWND>
         SendMessageW(e, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
         SendMessageW(e, EM_LIMITTEXT, Some(WPARAM(255)), None);
         SendMessageW(e, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
-        let _ = SetForegroundWindow(e);
+        activate(e);
         let _ = SetFocus(Some(e));
         Some(e)
     }
@@ -46,7 +46,7 @@ pub fn choose_color(h: HWND, init: u32) -> Option<u32> {
         Flags: CC_RGBINIT | CC_FULLOPEN,
         ..Default::default()
     };
-    unsafe { ChooseColorW(&mut cc) }.as_bool().then_some(cc.rgbResult.0 & 0xFF_FFFF)
+    crate::undo::paused(|| unsafe { ChooseColorW(&mut cc) }).as_bool().then_some(cc.rgbResult.0 & 0xFF_FFFF)
 }
 
 pub fn msgbox(h: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE, rtl: bool) -> MESSAGEBOX_RESULT {

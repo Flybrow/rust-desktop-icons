@@ -7,12 +7,18 @@ use level::{LEVELS, close_after, hit, open};
 use windows::{
     Win32::{
         Foundation::*,
+        System::SystemInformation::GetTickCount,
         UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
     core::*,
 };
 
+const SURPRISE_MS: i32 = 600;
 const CLASS: PCWSTR = w!("RustDesktopIcons.Menu");
+
+thread_local! {
+    static REBUILT: std::cell::Cell<Option<(usize, u32)>> = const { std::cell::Cell::new(None) };
+}
 
 pub fn register_class() {
     register(CLASS, Some(proc));
@@ -21,14 +27,26 @@ pub fn register_class() {
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_TIMER if wp.0 == level::FADE => {
+            if !paint::render(h) {
+                let _ = unsafe { KillTimer(Some(h), level::FADE) };
+            }
+            LRESULT(0)
+        }
+        WM_CANCELMODE => {
+            let shown = LEVELS.with_borrow(|s| s.levels.iter().map(|l| l.win).collect::<Vec<_>>());
+            shown.into_iter().for_each(|w| _ = unsafe { ShowWindow(w, SW_HIDE) });
+            unsafe { DefWindowProcW(h, m, wp, lp) }
+        }
         _ => unsafe { DefWindowProcW(h, m, wp, lp) },
     }
 }
 
 pub fn track(owner: HWND, m: HMENU, at: (i32, i32), rtl: bool) -> usize {
-    let _ = unsafe { SetForegroundWindow(owner) };
-    let front = unsafe { GetForegroundWindow() };
+    activate(owner);
+    let front = front();
     LEVELS.with_borrow_mut(|s| s.rtl = rtl);
+    REBUILT.set(None);
     let out = open(owner, m, level::Spot::Point(at, rtl)).and_then(|root| {
         unsafe { SetCapture(root) };
         run((owner, front), root)
@@ -39,7 +57,33 @@ pub fn track(owner: HWND, m: HMENU, at: (i32, i32), rtl: bool) -> usize {
         let _ = DestroyMenu(m);
         let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
     }
+    crate::tray::timers::trim_soon();
     out.unwrap_or(0)
+}
+
+pub fn refresh(owner: HWND, m: HMENU) {
+    let at = LEVELS.with_borrow(|s| {
+        s.levels.first().filter(|l| visible(l.win))?;
+        s.levels.iter().enumerate().find_map(|(l, lv)| {
+            let i = lv.anchor.filter(|&i| lv.items[i].sub == Some(m))?;
+            let id = s.levels.get(l + 1).and_then(|sub| Some(sub.items[sub.hot?].id));
+            Some((l, i, id))
+        })
+    });
+    let Some((l, i, id)) = at else { return };
+    close_after(l + 1);
+    expand(owner, (l, i), false);
+    REBUILT.set(Some((l + 1, unsafe { GetTickCount() })));
+    let Some(id) = id else { return };
+    let win = LEVELS.with_borrow_mut(|s| {
+        let lv = s.levels.get_mut(l + 1)?;
+        lv.hot = lv.items.iter().position(|e| e.id == id && !e.sep && !e.off);
+        lv.hot.map(|_| lv.win)
+    });
+    match win {
+        Some(w) => _ = paint::render(w),
+        None => step(l + 1, 1),
+    }
 }
 
 fn hover(owner: HWND, p: (i32, i32)) {
@@ -60,13 +104,7 @@ fn hover(owner: HWND, p: (i32, i32)) {
         let wanted = item.filter(|&i| lv.anchor != Some(i) && (lv.items[i].sub.is_some() || deeper)).map(|i| (l, i));
         (redraw, wanted)
     });
-    #[cfg(debug_assertions)]
-    let lit = !redraw.is_empty();
-    redraw.into_iter().for_each(paint::render);
-    #[cfg(debug_assertions)]
-    if lit {
-        level::map();
-    }
+    redraw.into_iter().for_each(|w| _ = paint::render(w));
     if let Some((l, i)) = wanted {
         match LEVELS.with_borrow(|s| s.levels[l].items[i].sub.is_some()) {
             true => expand(owner, (l, i), false),
@@ -115,11 +153,11 @@ fn step(l: usize, by: isize) {
     }
 }
 
-fn scrolled(p: (i32, i32), delta: i32) {
+fn scrolled(p: (i32, i32), wp: WPARAM) {
     let l = hit(p).map_or_else(deepest, |h| h.0);
     let win = LEVELS.with_borrow_mut(|s| {
         let lv = s.levels.get_mut(l)?;
-        let to = place::wheel(lv.scroll, delta, scale(lv.win, level::ROW), (lv.view, lv.full));
+        let to = place::wheel(lv.scroll, wheel_px(wp, 3 * scale(lv.win, level::ROW)), (lv.view, lv.full));
         (to != lv.scroll).then(|| {
             lv.scroll = to;
             lv.hot = lv.hot.filter(|&i| place::seen(lv.ys[i], to, lv.view));
@@ -148,16 +186,14 @@ fn id_at(l: usize, i: usize) -> Option<usize> {
     LEVELS.with_borrow(|s| s.levels.get(l)?.items.get(i).filter(|e| !e.sep && !e.off && e.sub.is_none()).map(|e| e.id))
 }
 
+fn surprised(p: (i32, i32), time: u32) -> bool {
+    let fresh = |(l, t)| (time.wrapping_sub(t) as i32) < SURPRISE_MS && hit(p).is_some_and(|(at, _)| at >= l);
+    REBUILT.get().is_some_and(fresh)
+}
+
 fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
     let (mut msg, mut last) = (MSG::default(), cursor_pos());
-    loop {
-        if unsafe { GetCapture() } != root || unsafe { GetForegroundWindow() } != front {
-            return None;
-        }
-        if !unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
-            unsafe { PostQuitMessage(msg.wParam.0 as i32) };
-            return None;
-        }
+    while pump(&mut msg, || unsafe { GetCapture() == root && GetForegroundWindow() == front }) {
         let p = (msg.pt.x, msg.pt.y);
         match msg.message {
             WM_MOUSEMOVE if p != last => {
@@ -166,6 +202,7 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
             }
             WM_MOUSEMOVE => {}
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONDBLCLK if hit(p).is_none() => return None,
+            WM_LBUTTONUP | WM_RBUTTONUP if surprised(p, msg.time) => hover(owner, p),
             WM_LBUTTONUP | WM_RBUTTONUP => {
                 if let Some((l, Some(i))) = hit(p) {
                     if let Some(id) = id_at(l, i) {
@@ -176,7 +213,7 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
                     }
                 }
             }
-            WM_MOUSEWHEEL => scrolled(p, wheel(msg.wParam)),
+            WM_MOUSEWHEEL => scrolled(p, msg.wParam),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 let l = deepest();
                 let rtl = LEVELS.with_borrow(|s| s.rtl);
@@ -207,4 +244,5 @@ fn run((owner, front): (HWND, HWND), root: HWND) -> Option<usize> {
             },
         }
     }
+    None
 }

@@ -1,5 +1,5 @@
 use std::{fs, path::Path};
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::*;
 
 pub fn capture(r: &RECT, path: &Path) {
@@ -47,4 +47,10 @@ pub fn grab(r: &RECT) -> (i32, i32, Vec<u8>) {
         ReleaseDC(None, screen);
     }
     (w, h, px)
+}
+
+pub fn brightness(h: HWND) -> u32 {
+    let (_, _, px) = grab(&super::rect(h));
+    let n = (px.len() / 4).max(1) as u64;
+    (px.chunks(4).map(|c| (c[0] as u64 + c[1] as u64 + c[2] as u64) / 3).sum::<u64>() / n) as u32
 }

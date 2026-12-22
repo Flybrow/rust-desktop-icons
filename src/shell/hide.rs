@@ -15,12 +15,13 @@ use windows::{
             Variant::VARIANT,
         },
         UI::{
+            Accessibility::{AccessibleObjectFromWindow, IAccessible},
             Shell::{
                 Common::{ITEMIDLIST, STRRET},
                 *,
             },
             WindowsAndMessaging::{
-                FindWindowExW, GetSystemMetrics, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETWORKAREA,
+                FindWindowExW, GetSystemMetrics, OBJID_CLIENT, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETWORKAREA,
                 SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
             },
         },
@@ -66,6 +67,17 @@ pub fn renaming() -> bool {
     })
 }
 
+unsafe fn named(folder: &IShellFolder, pidl: *const ITEMIDLIST) -> Option<PathBuf> {
+    let (mut sr, mut s) = (STRRET::default(), PWSTR::null());
+    unsafe {
+        folder.GetDisplayNameOf(pidl, SHGDN_FORPARSING, &mut sr).ok()?;
+        StrRetToStrW(&mut sr, Some(pidl), &mut s).ok()?;
+        let text = s.to_string().ok();
+        CoTaskMemFree(Some(s.0 as _));
+        text.map(PathBuf::from)
+    }
+}
+
 pub struct Desk(IFolderView2);
 
 impl Desk {
@@ -92,15 +104,7 @@ impl Desk {
                     break;
                 }
                 let pos = self.0.GetItemPosition(pidl[0]).unwrap_or_default();
-                let mut sr = STRRET::default();
-                let path = folder.GetDisplayNameOf(pidl[0], SHGDN_FORPARSING, &mut sr).ok().and_then(|_| {
-                    let mut s = PWSTR::null();
-                    StrRetToStrW(&mut sr, Some(pidl[0]), &mut s).ok()?;
-                    let text = s.to_string().ok();
-                    CoTaskMemFree(Some(s.0 as _));
-                    text
-                });
-                out.push(Entry { path: path.map(PathBuf::from).unwrap_or_default(), pidl: pidl[0], pos });
+                out.push(Entry { path: named(&folder, pidl[0]).unwrap_or_default(), pidl: pidl[0], pos });
             }
         }
         out
@@ -126,8 +130,8 @@ impl Desk {
         POINT { x: cell.x.max(75), y: cell.y.max(75) }
     }
 
-    pub fn show_at(&self, paths: &[PathBuf], (x, y): (i32, i32)) {
-        let Some(lv) = listview() else { return };
+    pub fn show_at(&self, paths: &[PathBuf], (x, y): (i32, i32)) -> bool {
+        let Some(lv) = listview() else { return false };
         let mut at = POINT { x, y };
         let _ = unsafe { ScreenToClient(lv, &mut at) };
         let entries = self.entries();
@@ -136,6 +140,7 @@ impl Desk {
         let cell = self.spacing();
         let pts: Vec<POINT> = stack::row((at.x, at.y), (cell.x, cell.y), todo.len()).into_iter().map(|(x, y)| POINT { x, y }).collect();
         self.place(&todo, &pts);
+        todo.len() >= wanted.len()
     }
 
     fn area(&self) -> (i32, i32, i32, i32) {
@@ -150,6 +155,20 @@ impl Desk {
         let mut o = POINT::default();
         let _ = unsafe { ClientToScreen(listview()?, &mut o) };
         Some((o, screen.iter().map(|r| (r.left - o.x, r.top - o.y, r.right - o.x, r.bottom - o.y)).collect()))
+    }
+
+    pub fn under(&self, (x, y): (i32, i32)) -> Option<PathBuf> {
+        let mut found = None;
+        let list = listview().filter(|l| crate::win::visible(*l))?;
+        unsafe {
+            AccessibleObjectFromWindow(list, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut found as *mut _ as _).ok()?;
+            let hit: Option<IAccessible> = found;
+            let child = i32::try_from(&hit?.accHitTest(x, y).ok()?).ok().filter(|i| *i > 0)?;
+            let pidl = self.0.Item(child - 1).ok()?;
+            let path = self.0.GetFolder::<IShellFolder>().ok().and_then(|f| named(&f, pidl));
+            CoTaskMemFree(Some(pidl as _));
+            path
+        }
     }
 
     pub fn item_at(&self, (x, y): (i32, i32)) -> bool {

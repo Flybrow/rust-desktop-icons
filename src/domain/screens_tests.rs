@@ -2,11 +2,15 @@ use super::*;
 use crate::domain::Fence;
 
 fn screen(full: Rect, taskbar: i32) -> Screen {
-    Screen { full, work: [full[0], full[1], full[2], full[3] - taskbar] }
+    Screen { full, work: [full[0], full[1], full[2], full[3] - taskbar], dpi: 96 }
 }
 
 fn fence(id: u64, r: Rect) -> Fence {
     Fence { id, x: r[0], y: r[1], w: r[2], h: r[3], ..Fence::default() }
+}
+
+fn scale(r: Rect, old: &[Screen], now: &[Screen]) -> Rect {
+    super::scale(&fence(1, r), r, old, now)
 }
 
 fn rects(c: &Config) -> Vec<Rect> {
@@ -33,6 +37,17 @@ fn unplugged_monitor_moves_its_fences_home() {
     assert_eq!(scale([100, 100, 300, 200], &two, &one), [100, 100, 300, 200]);
     let moved = [screen([-1920, 0, 0, 1080], 0), screen([0, 0, 2560, 1440], 0)];
     assert_eq!(scale([100, 100, 300, 200], &one, &moved), [133, 138, 400, 276]);
+}
+
+#[test]
+fn a_second_monitor_moved_or_resized_keeps_its_fences() {
+    let two = [screen([0, 0, 1920, 1080], 0), screen([1920, 0, 3840, 1080], 0)];
+    let left = [screen([-1920, 0, 0, 1080], 0), screen([0, 0, 1920, 1080], 0)];
+    assert_eq!(scale([2020, 100, 300, 200], &two, &left), [-1820, 100, 300, 200], "the same screen, now on the left");
+    let uhd = [screen([0, 0, 3840, 2160], 0), screen([3840, 0, 5760, 1080], 0)];
+    assert_eq!(scale([2020, 100, 300, 200], &two, &uhd), [3940, 100, 300, 200], "a bigger primary does not take them");
+    let three = [two[0], two[1], screen([3840, 0, 5760, 1080], 0)];
+    assert_eq!(scale([3940, 100, 300, 200], &three, &two), [2020, 100, 300, 200], "one screen less: the closest one");
 }
 
 #[test]
@@ -112,9 +127,9 @@ fn layouts_of_other_setups_are_kept() {
 
 #[test]
 fn damaged_screens_are_bounded() {
-    let wild = Screen { full: [-2_000_000_000, 0, 2_000_000_000, -5], work: [9, 9, 1, 1] };
+    let wild = Screen { full: [-2_000_000_000, 0, 2_000_000_000, -5], work: [9, 9, 1, 1], dpi: u32::MAX };
     let s = sanitized(vec![wild; 40]);
-    assert_eq!((s.len(), s[0].full, s[0].work), (MONITORS, [-EDGE, 0, EDGE, 0], [9, 9, 9, 9]));
+    assert_eq!((s.len(), s[0].full, s[0].work, s[0].dpi), (MONITORS, [-EDGE, 0, EDGE, 0], [9, 9, 9, 9], 960));
     let r = scale([20_000, 20_000, 10_000, 10_000], &s, &[screen([0, 0, 1920, 1080], 0)]);
     assert!(r[0] >= 0 && r[0] + r[2] <= 1920 && r[1] + r[3] <= 1080, "{r:?}");
 }
@@ -135,4 +150,74 @@ fn overlap_center_and_distance_measure_the_rects() {
     assert_eq!((center([10, 20, 30, 60]), distance([0, 0, 2, 2], [4, 6, 6, 8])), ((20, 40), 52));
     let stacked = [screen([0, 0, 1920, 1080], 0), screen([0, 1080, 1920, 2160], 0)];
     assert_eq!(scale([100, 900, 100, 200], &stacked, &[screen([0, 0, 3840, 2160], 0)]), [200, 1760, 200, 400]);
+}
+
+fn side(r: Rect) -> Fence {
+    Fence { vertical: true, ..fence(1, r) }
+}
+
+fn rolled(r: Rect) -> Fence {
+    Fence { rolled: true, ..fence(1, r) }
+}
+
+fn after(f: Fence, old: &[Screen], now: &[Screen]) -> Rect {
+    let mut c = Config { fences: vec![f], screens: old.to_vec(), ..Config::default() };
+    c.adapt(now);
+    c.reach(now);
+    rects(&c)[0]
+}
+
+#[test]
+fn a_fence_docked_on_the_right_edge_stays_docked_when_a_screen_goes() {
+    let left = screen([-1920, 0, 0, 1080], 48);
+    let (main, right) = (screen([0, 0, 1920, 1080], 48), screen([1920, 0, 3840, 1080], 48));
+    assert_eq!(after(side([-34, 100, 360, 300]), &[left, main], &[main]), [1886, 100, 360, 300], "unplugged with its screen");
+    assert_eq!(after(side([1886, 100, 360, 300]), &[main, right], &[main]), [1886, 100, 360, 300], "its own screen did not change");
+    assert_eq!(after(side([1886, 100, 360, 300]), &[main], &[left, main]), [1886, 100, 360, 300], "nor when one is added");
+    let wide = screen([0, 0, 2560, 1080], 48);
+    assert_eq!(after(side([1886, 100, 360, 300]), &[main], &[wide]), [2526, 100, 480, 300]);
+    assert_eq!(after(side([1866, 100, 360, 300]), &[main], &[wide]), [2500, 100, 480, 300], "a gap to the edge grows with it");
+    assert_eq!(after(side([0, 100, 360, 300]), &[main], &[wide]), [0, 100, 480, 300], "one on the left edge too");
+}
+
+#[test]
+fn a_rolled_fence_docked_at_the_bottom_stays_above_the_taskbar() {
+    let (hd, qhd) = (screen([0, 0, 1920, 1080], 48), screen([0, 0, 2560, 1440], 48));
+    assert_eq!(after(rolled([100, 998, 300, 240]), &[hd], &[qhd]), [133, 1358, 400, 323]);
+    let zoomed = Screen { work: [0, 0, 1920, 996], dpi: 168, ..hd };
+    assert_eq!(after(rolled([100, 998, 300, 240]), &[hd], &[zoomed])[1], 996 - 59, "a bigger scaling: the bar grows, so does the taskbar");
+    assert_eq!(after(rolled([100, 937, 300, 240]), &[zoomed], &[hd])[1], 998, "and back");
+    assert_eq!(after(rolled([100, 400, 300, 240]), &[hd], &[zoomed])[1], 400, "a fence away from the edge does not move");
+    let glass = Fence { look: crate::domain::Look { glass: true, ..Default::default() }, ..rolled([100, 992, 300, 240]) };
+    assert_eq!(after(glass, &[hd], &[qhd])[1], 1392 - 40, "a Glass bar is taller");
+    let open = fence(1, [100, 792, 300, 240]);
+    assert_eq!(after(open, &[hd], &[zoomed]), [100, 792, 300, 240], "an open fence keeps its place, as before");
+    let unknown = Screen { dpi: 0, ..hd };
+    assert_eq!(after(rolled([100, 998, 300, 240]), &[unknown], &[hd])[1], 998, "settings saved before the scaling was known");
+}
+
+#[test]
+fn a_bar_hidden_under_the_taskbar_or_past_an_edge_comes_back() {
+    let one = [screen([0, 0, 1920, 1080], 48)];
+    let back = |f: Fence| {
+        let mut c = Config { fences: vec![f], ..Config::default() };
+        let was = c.stranded(&one);
+        c.reach(&one);
+        assert!(!c.stranded(&one));
+        (was, rects(&c)[0])
+    };
+    assert_eq!(back(rolled([100, 1040, 300, 240])), (true, [100, 998, 300, 240]), "the whole bar is under the taskbar");
+    assert_eq!(back(side([1915, 100, 360, 300])), (true, [1886, 100, 360, 300]), "5 px are left of the bar");
+    assert_eq!(back(side([1886, 100, 360, 300])), (false, [1886, 100, 360, 300]));
+    assert_eq!(back(rolled([-140, 100, 300, 240])), (false, [-140, 100, 300, 240]), "more than half of the bar is in sight");
+    assert_eq!(back(fence(1, [1900, 100, 300, 200])), (false, [1900, 100, 300, 200]));
+}
+
+#[test]
+fn a_remembered_layout_follows_a_taskbar_that_changed_meanwhile() {
+    let (hd, qhd) = (screen([0, 0, 1920, 1080], 48), screen([0, 0, 2560, 1440], 48));
+    let mut c = Config { fences: vec![rolled([100, 998, 300, 240])], screens: vec![hd], ..Config::default() };
+    c.adapt(&[qhd]);
+    c.adapt(&[screen([0, 0, 1920, 1080], 72)]);
+    assert_eq!(rects(&c), vec![[100, 974, 300, 240]]);
 }

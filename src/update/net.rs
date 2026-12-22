@@ -31,9 +31,7 @@ pub fn stream(url: &str, limit: u64, mut progress: impl FnMut(u64, u64) -> bool)
         }
         out.extend_from_slice(&buf[..n]);
         #[cfg(debug_assertions)]
-        if let Some(ms) = std::env::var("RDI_SLOW_DOWNLOAD").ok().and_then(|v| v.parse().ok()) {
-            std::thread::sleep(Duration::from_millis(ms));
-        }
+        crate::perf::slow("RDI_SLOW_DOWNLOAD");
         if !progress(out.len() as u64, total) {
             return Err(CANCELLED.into());
         }

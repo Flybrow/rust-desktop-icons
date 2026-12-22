@@ -7,7 +7,7 @@ use windows::Win32::{
     Foundation::{HWND, WPARAM},
     UI::{
         Input::KeyboardAndMouse::{GetFocus, SetFocus},
-        WindowsAndMessaging::{KillTimer, SetForegroundWindow},
+        WindowsAndMessaging::KillTimer,
     },
 };
 
@@ -15,6 +15,8 @@ fn narrow(f: &Filter) -> Vec<Item> {
     let names: Vec<String> = f.all.iter().map(|i| String::from_utf16_lossy(&i.name)).collect();
     search::keep(&f.query, &names).into_iter().map(|i| f.all[i].clone()).collect()
 }
+
+const TYPING_MS: f64 = 2500.;
 
 pub(super) fn show(v: &mut View, items: Vec<Item>) {
     match &mut v.filter {
@@ -66,7 +68,7 @@ pub(super) fn focus(h: HWND) {
 }
 
 fn open(v: &mut View) {
-    v.filter = Some(Filter { query: String::new(), all: std::mem::take(&mut v.items), caret: true });
+    v.filter = Some(Filter { query: String::new(), all: std::mem::take(&mut v.items), caret: true, typed: 0. });
 }
 
 pub(super) fn active(h: HWND) -> bool {
@@ -78,17 +80,16 @@ pub(super) fn toggle(h: HWND) {
         return changed(h, clear);
     }
     changed(h, open);
-    unsafe {
-        let _ = SetForegroundWindow(h);
-        let _ = SetFocus(Some(h));
-    }
+    crate::win::activate(h);
+    let _ = unsafe { SetFocus(Some(h)) };
 }
 
 pub(super) fn on_loupe(h: HWND, screen: (i32, i32)) -> bool {
     let g = layout::geo_now(h);
     let single = super::browse::current(h).is_some();
     let end = super::read(h, |f| f.active().portal.is_some().then(|| super::header::loupe_end(g.length(), f, single))).flatten();
-    let end = if active(h) { Some(g.length()) } else { end };
+    let folded = view(h, |v| v.unroll) == Some(0.);
+    let end = if active(h) { Some(g.length()) } else { end.filter(|_| !folded) };
     end.is_some_and(|e| g.along_bar(to_client(h, screen)).is_some_and(|a| (e - g.bar..e).contains(&a)))
 }
 
@@ -112,7 +113,10 @@ pub(super) fn typed(h: HWND, wp: WPARAM) -> bool {
         if v.filter.is_none() {
             open(v);
         }
-        v.filter.iter_mut().for_each(|f| f.query.push(c))
+        v.filter.iter_mut().for_each(|f| {
+            f.query.push(c);
+            f.typed = crate::win::now_ms();
+        })
     });
     true
 }
@@ -129,12 +133,17 @@ pub(super) fn back(h: HWND) -> bool {
 pub(super) fn escape(h: HWND) -> bool {
     active(h) && {
         changed(h, clear);
+        crate::message::front();
         true
     }
 }
 
+pub(super) fn typing(h: HWND) -> bool {
+    view(h, |v| v.filter.as_ref().is_some_and(|f| crate::win::now_ms() - f.typed < TYPING_MS)) == Some(true)
+}
+
 pub(super) fn left(h: HWND) {
-    if view(h, |v| v.filter.as_ref().is_some_and(|f| f.query.is_empty())) == Some(true) {
+    if view(h, |v| v.filter.as_mut().is_some_and(|f| (f.query.is_empty(), f.typed = 0.).0)) == Some(true) {
         changed(h, clear);
     }
 }

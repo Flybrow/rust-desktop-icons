@@ -38,6 +38,7 @@ struct Drawn {
     sub: bool,
     check: bool,
     hot: bool,
+    icon: bool,
     text: String,
 }
 
@@ -57,6 +58,7 @@ fn drawn() -> Option<Vec<Drawn>> {
             sub: flags.contains('s'),
             check: flags.contains('c'),
             hot: flags.contains('h'),
+            icon: flags.contains('i'),
             text: p.get(6)?.to_string(),
         })
     };
@@ -80,6 +82,14 @@ pub fn plain() -> Vec<RECT> {
 
 pub fn first_plain() -> Option<RECT> {
     drawn()?.into_iter().find(|d| d.level == 0 && !d.sub).map(|d| d.rect)
+}
+
+pub fn iconed(text: &str) -> Option<bool> {
+    find_drawn(text).map(|d| d.icon)
+}
+
+pub fn level(n: usize) -> Vec<String> {
+    drawn().unwrap_or_default().into_iter().filter(|d| d.level == n).map(|d| d.text).collect()
 }
 
 pub fn lit() -> Vec<(usize, String)> {
@@ -140,6 +150,16 @@ pub fn right_pick(text: &str) -> bool {
     super::right(false);
     thread::sleep(Duration::from_millis(400));
     true
+}
+
+pub fn hover(path: &[&str]) -> bool {
+    path.iter().all(|text| {
+        let Some(d) = poll(3, || find_drawn(text)) else { return false };
+        let at = ((d.rect.left + d.rect.right) / 2, (d.rect.top + d.rect.bottom) / 2);
+        glide((at.0 - 10, at.1), at);
+        thread::sleep(Duration::from_millis(300));
+        true
+    })
 }
 
 fn pick_drawn(path: &[&str]) -> bool {

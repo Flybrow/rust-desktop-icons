@@ -48,6 +48,36 @@ pub fn icons(u: &mut Ui) {
     hover_follows_keys(u);
 }
 
+pub fn motions(u: &mut Ui) {
+    u.page(4);
+    let rows = [
+        ("Mouse over an icon", "Hover"),
+        ("Click on an icon", "Press"),
+        ("Selecting an icon", "Select"),
+        ("Opening an icon", "Launch"),
+        ("New file", "Arrive"),
+        ("Moving icons", "Reorder"),
+        ("Rolling and unrolling", "Roll"),
+        ("Size when changing tabs", "Size"),
+        ("Chameleon mode fade", "Fade"),
+        ("Active tab mark", "Tabs"),
+        ("Opening menus", "Menus"),
+    ];
+    for (label, name) in rows {
+        u.row(label);
+        let off = u.until(|c| c["still"] == json!([name]));
+        u.row(label);
+        u.check(off && u.until(|c| c["still"].is_null()), &format!("Animations → {label} turns off alone, then back on"));
+    }
+    u.row("All animations");
+    let off = u.until(|c| c["still"].as_array().is_some_and(|a| a.len() == rows.len()));
+    u.row("All animations");
+    u.check(off && u.until(|c| c["still"].is_null()), "Animations → All animations turns everything off, then back on");
+    u.row("Unroll speed");
+    u.pick(&["120 ms"]);
+    u.check(u.until(|c| c["roll_ms"] == 120), "Animations → Unroll speed is saved");
+}
+
 fn hover_follows_keys(u: &mut Ui) {
     let r = support::rect(u.h);
     support::click((r.left + u.s(300), r.top + u.s(25)));

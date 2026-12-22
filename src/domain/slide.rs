@@ -1,5 +1,8 @@
 use super::anim;
-use std::{collections::HashMap, hash::Hash};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::Hash,
+};
 
 pub const MS: f32 = 160.;
 
@@ -44,10 +47,16 @@ pub fn live(n: usize, moved: &[usize], over: usize) -> Option<Vec<usize>> {
     changed(rest)
 }
 
-pub fn restore<K: PartialEq>(now: &[K], orig: &[K]) -> Option<Vec<usize>> {
+pub fn restore<K: Eq + Hash>(now: &[K], orig: &[K]) -> Option<Vec<usize>> {
+    let at: HashMap<&K, usize> = orig.iter().enumerate().map(|(i, o)| (o, i)).collect();
     let mut order: Vec<usize> = (0..now.len()).collect();
-    order.sort_by_key(|&i| orig.iter().position(|o| *o == now[i]).unwrap_or(usize::MAX));
+    order.sort_by_key(|&i| at.get(&now[i]).copied().unwrap_or(usize::MAX));
     changed(order)
+}
+
+pub fn unmoved<K: Eq + Hash>(now: &[K], orig: &[K]) -> bool {
+    let (here, before): (HashSet<&K>, HashSet<&K>) = (now.iter().collect(), orig.iter().collect());
+    now.iter().filter(|k| before.contains(k)).eq(orig.iter().filter(|k| here.contains(k)))
 }
 
 #[cfg(test)]
@@ -55,11 +64,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_that_comes_or_goes_during_a_drag_is_not_a_new_order() {
+        assert!(unmoved(&["a", "new", "b", "c"], &["a", "b", "c"]) && unmoved(&["a", "c"], &["a", "b", "c"]));
+        assert!(!unmoved(&["b", "a", "c"], &["a", "b", "c"]) && !unmoved(&["c", "new", "a"], &["a", "b", "c"]));
+    }
+
+    #[test]
     fn dragging_thousands_of_icons_stays_fast() {
         let moved: Vec<usize> = (0..40_000).step_by(2).collect();
         let t = std::time::Instant::now();
         assert!(live(40_000, &moved, 1).is_some());
         assert!(t.elapsed().as_millis() < 1000, "one drag-over took {} ms", t.elapsed().as_millis());
+        let (orig, now): (Vec<String>, Vec<String>) = (0..20_000).map(|i| (format!("icon {i}"), format!("icon {}", 19_999 - i))).unzip();
+        let t = std::time::Instant::now();
+        assert!(restore(&now, &orig).is_some());
+        assert!(t.elapsed().as_millis() < 1000, "leaving the fence took {} ms", t.elapsed().as_millis());
     }
 
     #[test]

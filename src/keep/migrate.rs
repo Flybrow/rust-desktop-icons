@@ -1,7 +1,10 @@
 use super::{apply, live, pin_of, restore};
 use crate::{
     app::{change, rebuild, with},
-    domain::pins::{Pin, journal},
+    domain::{
+        Config, Tab,
+        pins::{Pin, journal},
+    },
     fence,
     i18n::T,
     report, rules, shell, store, tray,
@@ -120,7 +123,8 @@ pub fn sync(rebuild_after: bool) {
         return;
     }
     let (Some(desk), Some(t)) = (shell::desktop(), tray::hwnd()) else {
-        return report::cannot_start(T::KeepOnDesktop, "Desktop folder not found");
+        let why = "Desktop folder not found";
+        return if rebuild_after { report::cannot_start(T::KeepOnDesktop, why) } else { report::log(why) };
     };
     if BUSY.swap(true, Ordering::AcqRel) {
         return;
@@ -146,7 +150,7 @@ pub fn sync(rebuild_after: bool) {
 }
 
 pub fn resume() {
-    let Ok(text) = fs::read_to_string(journal()) else { return };
+    let Ok(text) = fs::read(journal()).map(|b| String::from_utf8_lossy(&b).into_owned()) else { return };
     if with(|a| a.cfg.keep_on_desktop) == Some(true) {
         let pinned = with(|a| a.cfg.pin_keys()).unwrap_or_default();
         let back = journal::replay(&text, &pinned, |p| p.exists());
@@ -157,7 +161,13 @@ pub fn resume() {
         back.iter().flat_map(|g| &g.2).for_each(|p| rules::ignore(p.clone()));
         change(|c| back.into_iter().for_each(|(f, t, p)| c.pin(f, t, p.into_iter().map(pin_of).collect())));
     }
-    let _ = fs::remove_file(journal());
+    settle();
+}
+
+pub fn settle() {
+    if !BUSY.load(Ordering::Acquire) && !crate::app::unsaved() {
+        let _ = fs::remove_file(journal());
+    }
 }
 
 pub fn drain() {
@@ -172,35 +182,66 @@ pub fn drain() {
     }
 }
 
+fn settled(
+    c: &mut Config,
+    keep: bool,
+    pinned: Vec<(u64, u64, Vec<Pin>)>,
+    back: &[PathBuf],
+    moved: &[(PathBuf, PathBuf)],
+    dir: impl Fn(&Tab) -> PathBuf + Copy,
+) {
+    moved.iter().for_each(|(from, to)| _ = c.renamed(from, to, dir));
+    pinned.into_iter().for_each(|(f, t, pins)| c.pin(f, t, pins));
+    c.unpin(back);
+    if !keep {
+        c.unpin(&moved.iter().map(|m| m.1.clone()).collect::<Vec<_>>());
+    }
+}
+
 pub fn finish(lp: LPARAM) {
     let Some(d) = crate::mail::take::<Done>(lp) else { return };
     BUSY.store(false, Ordering::Release);
     let (back, errors, moved) = (d.back, d.errors, d.moved);
     d.pinned.iter().flat_map(|(_, _, pins)| pins).for_each(|p| rules::ignore(p.path.clone()));
-    change(|c| {
-        for (f, t, pins) in d.pinned {
-            c.pin(f, t, pins);
-        }
-        c.unpin(&back);
-        moved.iter().for_each(|(from, to)| _ = c.reface(from, to));
-    });
-    let _ = fs::remove_file(journal());
+    change(|c| settled(c, d.keep, d.pinned, &back, &moved, store::tab_dir));
+    settle();
     crate::undo::forget();
-    report::failures(T::ErrMove, &errors);
     if with(|a| a.cfg.keep_on_desktop) != Some(d.keep) {
-        return sync(true);
-    }
-    if d.keep {
-        apply()
+        sync(true)
     } else {
-        restore()
+        if d.keep {
+            apply()
+        } else {
+            restore()
+        }
+        let found = !d.keep && crate::app::recover();
+        if d.rebuild || found { rebuild() } else { fence::reload_all() }
     }
-    if d.rebuild { rebuild() } else { fence::reload_all() }
+    report::failures(T::ErrMove, &errors);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_renamed_by_the_move_keeps_its_place_in_the_zone() {
+        use crate::domain::{Fence, Look};
+        let mut c = Config { fences: vec![Fence::new(1, "A", (0, 0, 9, 9), Look::default())], ..Config::default() };
+        let names = |l: [&str; 3]| l.map(String::from).to_vec();
+        c.fences[0].tabs[0].order = names(["b.txt", "a.txt", "c.txt"]);
+        let dir = |_: &Tab| PathBuf::from(r"C:\F\1");
+        let (inside, desk) = (|n: &str| PathBuf::from(r"C:\F\1").join(n), |n: &str| PathBuf::from(r"C:\D").join(n));
+        let pin = |n: &str| Pin { path: desk(n), id: 0 };
+        let moved = [(inside("a.txt"), desk("a (2).txt")), (inside("b.txt"), desk("b.txt"))];
+        settled(&mut c, true, vec![(1, 1, vec![pin("a (2).txt"), pin("b.txt")])], &[], &moved, dir);
+        let t = &c.fences[0].tabs[0];
+        assert_eq!((t.order.clone(), t.pins.len()), (names(["b.txt", "a (2).txt", "c.txt"]), 2));
+        let moved = [(desk("a (2).txt"), inside("a (3).txt")), (desk("b.txt"), inside("b.txt"))];
+        settled(&mut c, false, vec![], &[desk("a (2).txt"), desk("b.txt")], &moved, dir);
+        let t = &c.fences[0].tabs[0];
+        assert_eq!((t.order.clone(), t.pins.len()), (names(["b.txt", "a (3).txt", "c.txt"]), 0));
+    }
 
     #[test]
     fn the_journal_reaches_the_disk_in_batches_not_once_per_file() {

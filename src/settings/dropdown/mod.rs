@@ -1,6 +1,10 @@
 mod paint;
 
-use crate::{domain::pick::List, layered::line_width, win::*};
+use crate::{
+    domain::pick::List,
+    layered::{line_width, popup},
+    win::*,
+};
 use std::cell::RefCell;
 use windows::{
     Win32::{
@@ -33,14 +37,12 @@ pub fn register_class() {
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_CANCELMODE => unsafe {
+            let _ = ShowWindow(h, SW_HIDE);
+            DefWindowProcW(h, m, wp, lp)
+        },
         _ => unsafe { DefWindowProcW(h, m, wp, lp) },
     }
-}
-
-fn place(anchor: RECT, (w, h): (i32, i32), area: RECT, right: bool, gap: i32) -> (i32, i32) {
-    let x = if right { anchor.right - w } else { anchor.left };
-    let y = if anchor.bottom + gap + h <= area.bottom { anchor.bottom + gap } else { (anchor.top - gap - h).max(area.top) };
-    (x.min(area.right - w).max(area.left), y)
 }
 
 fn row_at(win: HWND, (x, y): (i32, i32)) -> Option<usize> {
@@ -78,7 +80,7 @@ pub fn choose(owner: HWND, anchor: Option<RECT>, items: Vec<(String, bool)>) -> 
     if items.is_empty() {
         return None;
     }
-    let wr = window_rect(owner);
+    let (wr, opener) = (window_rect(owner), Click::last());
     let (cx, cy) = cursor_pos();
     let anchor = anchor
         .filter(|a| a.right > a.left)
@@ -96,7 +98,7 @@ pub fn choose(owner: HWND, anchor: Option<RECT>, items: Vec<(String, bool)>) -> 
     let w = (widest + s(64)).max(anchor.right - anchor.left).max(s(150));
     let ht = s(ROW) * list.shown() as i32 + 2 * s(PAD);
     let right = anchor.left + (anchor.right - anchor.left) / 2 > wr.left + (wr.right - wr.left) / 2;
-    let (x, y) = place(anchor, (w, ht), work_area_at((anchor.left, anchor.bottom)), right, s(4));
+    let (x, y) = popup::under(anchor, (w, ht), work_area(&anchor), right, s(4));
     let _ = unsafe { SetWindowPos(win, Some(HWND_TOPMOST), x, y, w, ht, SWP_NOACTIVATE) };
     DROP.with_borrow_mut(|d| *d = Some(Drop { items, list, rest: 0 }));
     paint::render(win);
@@ -106,7 +108,7 @@ pub fn choose(owner: HWND, anchor: Option<RECT>, items: Vec<(String, bool)>) -> 
         let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
         SetCapture(win);
     }
-    let out = run(unsafe { GetForegroundWindow() }, win);
+    let out = run(unsafe { GetForegroundWindow() }, win, opener);
     unsafe {
         let _ = ReleaseCapture();
         let _ = DestroyWindow(win);
@@ -126,17 +128,10 @@ fn map(win: HWND, (x, y): (i32, i32)) {
     let _ = std::fs::write(crate::store::root().join("dropdown.items"), text.unwrap_or_default());
 }
 
-fn run(front: HWND, win: HWND) -> Option<usize> {
-    let mut msg = MSG::default();
+fn run(front: HWND, win: HWND, opener: Click) -> Option<usize> {
+    let (mut msg, mut pressed) = (MSG::default(), false);
     let hot = || DROP.with_borrow(|d| d.as_ref().and_then(|d| d.list.picked()));
-    loop {
-        if unsafe { GetCapture() } != win || unsafe { GetForegroundWindow() } != front {
-            return None;
-        }
-        if !unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
-            unsafe { PostQuitMessage(msg.wParam.0 as i32) };
-            return None;
-        }
+    while pump(&mut msg, || unsafe { GetCapture() == win && GetForegroundWindow() == front }) {
         match msg.message {
             WM_MOUSEMOVE => {
                 if let Some(i) = row_at(win, xy(msg.lParam)) {
@@ -146,7 +141,8 @@ fn run(front: HWND, win: HWND) -> Option<usize> {
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if msg.hwnd != win || !inside(&client_rect(win), xy(msg.lParam)) => {
                 return None;
             }
-            WM_LBUTTONUP => {
+            WM_LBUTTONDOWN => pressed = !opener.again(&msg),
+            WM_LBUTTONUP if std::mem::take(&mut pressed) => {
                 if let Some(i) = row_at(win, xy(msg.lParam)) {
                     return Some(i);
                 }
@@ -167,13 +163,14 @@ fn run(front: HWND, win: HWND) -> Option<usize> {
                     _ => {}
                 }
             }
-            WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR | WM_LBUTTONDBLCLK | WM_RBUTTONUP | WM_MBUTTONUP | WM_LBUTTONDOWN => {}
+            WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP => {}
             _ => unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             },
         }
     }
+    None
 }
 
 fn inside(r: &RECT, (x, y): (i32, i32)) -> bool {
@@ -188,12 +185,12 @@ mod tests {
     fn the_list_opens_under_its_selector_and_stays_on_screen() {
         let area = RECT { left: 0, top: 0, right: 1000, bottom: 800 };
         let chip = RECT { left: 700, top: 100, right: 820, bottom: 130 };
-        assert_eq!(place(chip, (200, 300), area, true, 4), (620, 134), "under the selector, right edges aligned");
-        assert_eq!(place(chip, (200, 300), area, false, 4), (700, 134), "left edges aligned for a selector on the left");
+        assert_eq!(popup::under(chip, (200, 300), area, true, 4), (620, 134), "under the selector, right edges aligned");
+        assert_eq!(popup::under(chip, (200, 300), area, false, 4), (700, 134), "left edges aligned for a selector on the left");
         let low = RECT { top: 700, bottom: 730, ..chip };
-        assert_eq!(place(low, (200, 300), area, true, 4), (620, 396), "above it when there is no room below");
+        assert_eq!(popup::under(low, (200, 300), area, true, 4), (620, 396), "above it when there is no room below");
         let edge = RECT { left: 950, right: 990, ..chip };
-        assert_eq!(place(edge, (200, 300), area, false, 4).0, 800, "never past the screen edge");
-        assert_eq!(place(chip, (200, 900), area, true, 4).1, 0, "a list taller than the screen starts at its top");
+        assert_eq!(popup::under(edge, (200, 300), area, false, 4).0, 800, "never past the screen edge");
+        assert_eq!(popup::under(chip, (200, 900), area, true, 4).1, 0, "a list taller than the screen starts at its top");
     }
 }

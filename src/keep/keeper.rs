@@ -1,8 +1,12 @@
 use super::{inject::Push, live};
 use crate::{
     app::{change, with},
+    domain::pins::{key, keys},
     report,
-    shell::hide::{Desk, listview},
+    shell::{
+        self,
+        hide::{Desk, listview},
+    },
     tray,
     win::buttons_down,
 };
@@ -22,13 +26,16 @@ const SOON_MS: u32 = 30;
 const RETRY_MS: u32 = 250;
 const ABSENT_MS: u32 = 100;
 
-type Reveal = (Vec<PathBuf>, (i32, i32));
+const TRIES: u8 = 8;
+
+type Reveal = (Vec<PathBuf>, (i32, i32), u8);
 
 thread_local! {
     static HOOK: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
     static QUEUED: Cell<bool> = const { Cell::new(false) };
     static STACK: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static COVER: Cell<Option<RECT>> = const { Cell::new(None) };
+    static PUSHED: RefCell<Vec<PathBuf>> = const { RefCell::new(vec![]) };
     static REVEAL: RefCell<Option<Reveal>> = const { RefCell::new(None) };
     static DONE: Cell<Option<u64>> = const { Cell::new(None) };
     static STACKED: Cell<Option<u64>> = const { Cell::new(None) };
@@ -111,14 +118,19 @@ pub fn after(ms: u32) {
     timer(SOON, Some(ms));
 }
 
-pub fn reveal(paths: Vec<PathBuf>, at: (i32, i32)) {
-    REVEAL.set(Some((paths, at)));
-    apply();
+pub fn show_at(paths: Vec<PathBuf>, at: (i32, i32)) {
+    if live() {
+        REVEAL.set(Some((paths, at, TRIES)));
+        apply();
+    }
 }
 
 fn revealed() {
-    if let Some((paths, at)) = REVEAL.take() {
-        let _ = Desk::open().map(|d| d.show_at(&paths, at));
+    let Some((paths, at, tries)) = REVEAL.take() else { return };
+    let listed = Desk::open().is_some_and(|d| d.show_at(&paths, at));
+    if !listed && tries > 0 {
+        REVEAL.set(Some((paths, at, tries - 1)));
+        timer(SOON, Some(RETRY_MS));
     }
 }
 
@@ -139,13 +151,14 @@ pub fn apply() {
         super::reconcile();
     }
     let Some(paths) = with(|a| a.cfg.keep_on_desktop.then(|| a.cfg.pinned())).flatten().filter(|_| live()) else {
-        REVEAL.set(None);
+        revealed();
         return let_go();
     };
     timer(TICK, Some(TICK_MS));
     let paths = match super::inject::push(&paths) {
         Push::Done(n) if n >= paths.len() => {
             DONE.set(pins());
+            uncover_freed(paths);
             unstack();
             return revealed();
         }
@@ -177,6 +190,16 @@ pub fn apply() {
         }
     }
     revealed();
+}
+
+fn uncover_freed(paths: Vec<PathBuf>) {
+    let hidden = keys(&paths);
+    let aimed = REVEAL.with_borrow(|r| keys(r.iter().flat_map(|r| &r.0)));
+    let mut freed = PUSHED.replace(paths);
+    freed.retain(|p| ![&hidden, &aimed].iter().any(|k| k.contains(&key(p))) && shell::on_desktop(p).is_some() && p.exists());
+    if !freed.is_empty() {
+        crate::rules::uncover_soon(freed);
+    }
 }
 
 fn unstack() {

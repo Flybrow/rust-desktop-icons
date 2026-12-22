@@ -20,9 +20,17 @@ pub fn installed(code: u32) -> bool {
     matches!(code, 0 | 1641 | 3010)
 }
 
-pub fn failed_install(args: &[String]) -> Option<u32> {
+fn relaunched(args: &[String]) -> Option<u32> {
     let at = args.iter().position(|a| a == crate::shell::RELAUNCH_ARG)?;
-    args.get(at + 1)?.parse().ok().filter(|&c| !installed(c))
+    args.get(at + 1)?.parse().ok()
+}
+
+pub fn failed_install(args: &[String]) -> Option<u32> {
+    relaunched(args).filter(|&c| !installed(c))
+}
+
+fn half_done(args: &[String]) -> bool {
+    matches!(relaunched(args), Some(1641 | 3010))
 }
 
 pub fn check() -> Res<Option<Release>> {
@@ -45,7 +53,7 @@ pub fn source() -> PathBuf {
 }
 
 pub fn clean() {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || half_done(&env::args().collect::<Vec<_>>()) {
         return;
     }
     let current = current();
@@ -84,5 +92,7 @@ mod tests {
         assert_eq!(super::failed_install(&args(&["rdi", "--relaunch", "0"])), None);
         assert_eq!(super::failed_install(&args(&["rdi", "--relaunch"])), None, "the MSI's own relaunch has no code");
         assert_eq!(super::failed_install(&args(&["rdi", "1603"])), None);
+        assert!(super::half_done(&args(&["rdi", "--relaunch", "3010"])), "the old exe still runs: the new installer must stay");
+        assert!(!super::half_done(&args(&["rdi", "--relaunch", "0"])) && !super::half_done(&args(&["rdi"])));
     }
 }

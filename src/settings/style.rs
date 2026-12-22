@@ -22,6 +22,13 @@ pub(super) fn restyle(f: impl FnOnce(&mut Look)) {
     crate::fence::restyle_one(fence);
 }
 
+pub(super) fn reload() {
+    match fence() {
+        Some(id) => crate::fence::window(id).into_iter().for_each(crate::fence::reload),
+        None => crate::fence::reload_all(),
+    }
+}
+
 pub(super) fn look() -> Look {
     with(|a| rows::target(a).map_or(&a.cfg.look, |f| &f.look).clone()).unwrap_or_default()
 }
@@ -30,7 +37,7 @@ pub(super) fn own(edit: impl FnOnce(&mut crate::domain::Config, u64)) {
     if let Some(id) = fence() {
         change(|c| edit(c, id));
         crate::fence::restyle_one(Some(id));
-        crate::fence::window(id).into_iter().for_each(crate::fence::reload);
+        reload();
     }
 }
 

@@ -20,6 +20,7 @@ fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
     let (w, ht) = (shape.w, shape.h);
     let (mut frame, mut icons) = (Frame::new(w, ht)?, Dib::new(w, ht)?);
     with(|a| {
+        frame.rtl = a.rtl();
         let font = label_font(a, h);
         let inside = a.view(h)?.inside;
         let mask = a.cfg.privacy.mask(inside, crate::visibility::privacy::desktop_active(), crate::visibility::peeking());
@@ -30,7 +31,7 @@ fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
         }
         frame.target(&icons);
         if !mask.icons {
-            shell::draw_icon(frame.dc(), item.icon, cell::icon_at((0, 0), shape, icon, s), icon);
+            shell::draw_icon(frame.dc(), item.icon, cell::icon_at((0, 0), shape, icon, s), (icon, icon));
         }
         frame.target(&frame.mask);
         Some(())

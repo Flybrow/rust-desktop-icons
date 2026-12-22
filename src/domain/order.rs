@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::{cmp::Reverse, collections::HashMap};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Sort {
@@ -103,18 +106,27 @@ pub fn add_gap(order: &[String], kind: Gap, before: Option<&str>) -> (Vec<String
 }
 
 pub fn insert_gap(saved: &[String], shown: Vec<String>, kind: Gap, before: Option<&str>) -> Vec<String> {
-    add_gap(&keep_gaps(saved, shown), kind, before).0
+    add_gap(&keep(saved, shown, |_| false), kind, before).0
 }
 
-pub fn keep_gaps(old: &[String], mut new: Vec<String>) -> Vec<String> {
-    for (i, g) in old.iter().enumerate().filter(|(_, n)| gap(n).is_some()) {
-        if new.contains(g) {
-            continue;
+pub fn keep(old: &[String], new: Vec<String>, unseen: impl Fn(&str) -> bool) -> Vec<String> {
+    let there: HashSet<String> = new.iter().map(|n| n.to_ascii_lowercase()).collect();
+    let (mut kept, mut next) = (HashMap::<Option<String>, Vec<&String>>::new(), None);
+    for n in old.iter().rev() {
+        let low = n.to_ascii_lowercase();
+        if there.contains(&low) {
+            next = Some(low);
+        } else if gap(n).is_some() || unseen(n) {
+            kept.entry(next.clone()).or_default().push(n);
         }
-        let next = old[i + 1..].iter().find_map(|n| new.iter().position(|x| x.eq_ignore_ascii_case(n)));
-        new.insert(next.unwrap_or(new.len()), g.clone());
     }
-    new
+    let mut out = Vec::with_capacity(new.len());
+    for n in new.into_iter().map(Some).chain([None]) {
+        let before = kept.remove(&n.as_ref().map(|n| n.to_ascii_lowercase()));
+        out.extend(before.into_iter().flatten().rev().cloned());
+        out.extend(n);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -195,9 +207,24 @@ mod tests {
     }
 
     #[test]
+    fn moving_an_icon_keeps_the_place_of_the_files_the_filter_hides() {
+        let v = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let hidden = |n: &str| n.ends_with(".txt");
+        let old = v(&["h1.txt", "b.pdf", "h2.txt", "h3.txt", "a.pdf", "|line|1", "h4.txt"]);
+        assert_eq!(
+            keep(&old, v(&["a.pdf", "b.pdf"]), hidden),
+            v(&["h2.txt", "h3.txt", "a.pdf", "h1.txt", "b.pdf", "|line|1", "h4.txt"]),
+            "each hidden file stays before the one that followed it"
+        );
+        assert_eq!(keep(&old, old.clone(), hidden), old);
+        assert_eq!(keep(&v(&["gone.pdf", "h.txt"]), v(&["a.pdf"]), hidden), v(&["a.pdf", "h.txt"]), "a deleted file is forgotten");
+    }
+
+    #[test]
     fn a_sort_change_keeps_the_gaps_where_they_were() {
         let old: Vec<String> = ["a", "|space|1", "|line|2", "c", "b", "|space|3"].map(String::from).to_vec();
         let by_name: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        let keep_gaps = |old: &[String], new| keep(old, new, |_| false);
         let kept = keep_gaps(&old, by_name);
         assert_eq!(kept, ["a", "b", "|space|1", "|line|2", "c", "|space|3"]);
         assert_eq!(keep_gaps(&old, kept.clone()), kept);

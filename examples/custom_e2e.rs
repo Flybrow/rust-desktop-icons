@@ -171,6 +171,14 @@ fn selection(t: &mut Run, main: HWND, other: HWND) {
     sleep(500);
     focus(main);
     t.check(opened && copied().is_empty(), "opening an icon clears the selection");
+    right_click(cell(main, 1, 0));
+    let shown = menu::open();
+    menu::close();
+    sleep(300);
+    click(empty(other));
+    sleep(400);
+    focus(main);
+    t.check(shown && copied().is_empty(), "a right-clicked icon is no longer selected once another fence is clicked");
 }
 
 fn typing(t: &mut Run, h: HWND) {
@@ -221,11 +229,95 @@ fn short(t: &mut Run, h: HWND) {
     t.check(pinned && saved_pin, "a right-click on a Windows entry pins it to the short menu");
     point(empty(h));
     sleep(300);
+    pinned_icon(t, h);
     for _ in 0..3 {
         let d = windows(t.pid, "#32770");
         d.iter().for_each(|w| support::close(*w));
         sleep(300);
     }
+}
+
+const VERB: &str = r"HKCU\Software\Classes\*\shell\RdiE2EIcon";
+const VERB_NAME: &str = "RDI icon verb";
+
+fn pinned_icon(t: &mut Run, h: HWND) {
+    use support::apps::reg;
+    reg(&["add", VERB, "/v", "MUIVerb", "/d", VERB_NAME, "/f"]);
+    reg(&["add", VERB, "/v", "Icon", "/d", r"%SystemRoot%\System32\shell32.dll,3", "/t", "REG_EXPAND_SZ", "/f"]);
+    reg(&["add", &format!(r"{VERB}\command"), "/ve", "/d", "cmd /c exit", "/f"]);
+    sleep(500);
+    right_click(cell(h, 1, 0));
+    let more = menu::open() && menu::pick(&["More options…"]) && wait(3, || menu::entries().len() > 12);
+    let pinned = more && menu::right_pick(VERB_NAME) && menu::pick(&["Pin to the short menu"]);
+    menu::close();
+    sleep(500);
+    right_click(cell(h, 1, 0));
+    let icon = menu::open() && wait(2, || menu::iconed(VERB_NAME) == Some(true));
+    t.check(pinned && icon, "a Windows entry pinned to the short menu keeps its icon");
+    let faces = t.data.join("pins");
+    let ran = fs::remove_dir_all(&faces).is_ok() && menu::pick(&[VERB_NAME]) && wait(5, || faces.is_dir());
+    sleep(500);
+    right_click(cell(h, 1, 0));
+    let back = menu::open() && wait(2, || menu::iconed(VERB_NAME) == Some(true));
+    menu::close();
+    reg(&["delete", VERB, "/f"]);
+    t.check(ran && back, &format!("a command pinned before its icon was kept gets it once it is used ({ran} {back})"));
+}
+
+fn listed() -> Vec<String> {
+    let l = menu::level(1);
+    if l.first().is_some_and(|f| f != "…") { l } else { vec![] }
+}
+
+fn slow_apps(t: &mut Run, h: HWND) {
+    let started = std::time::Instant::now();
+    right_click(cell(h, 0, 0));
+    let open = menu::open();
+    let ms = started.elapsed().as_millis();
+    let hovered = open && menu::pick(&["Open with"]);
+    let waiting = menu::level(1);
+    let filled = wait(6, || listed().len() >= 2);
+    let apps = listed();
+    menu::close();
+    t.check(
+        hovered && ms < 1500 && filled,
+        &format!("the icon menu opens at once while Windows looks for the apps ({ms} ms, {waiting:?} then {apps:?})"),
+    );
+    right_click(cell(h, 0, 0));
+    let first = menu::open();
+    menu::close();
+    sleep(3500);
+    right_click(cell(h, 0, 0));
+    let again = menu::open();
+    menu::close();
+    t.check(first && again, "closing the menu before the apps arrive leaves nothing behind");
+}
+
+fn open_with(t: &mut Run, h: HWND, fake: &support::apps::Apps) {
+    let _ = std::process::Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
+    sleep(2000);
+    right_click(cell(h, 0, 0));
+    let open = menu::open();
+    let entry = menu::entries().into_iter().find(|e| e.starts_with("Open with")).unwrap_or_default();
+    let hovered = open && menu::pick(&[entry.as_str()]);
+    let apps = wait(6, || listed().len() >= 2);
+    let listed = listed();
+    let choose = listed.last().is_some_and(|l| l.starts_with("Choose another app"));
+    let launched = apps
+        && choose
+        && menu::pick(&[entry.as_str(), listed[0].as_str()])
+        && wait(8, || fake.ran() || !support::titled("a.txt").is_empty());
+    let dir = env::var("SHOTS").map(PathBuf::from).unwrap_or_else(|_| t.shots.clone());
+    support::capture(&work(), &dir.join("open-with-no-explorer.bmp"));
+    menu::close();
+    support::titled("a.txt").iter().for_each(|w| support::close(*w));
+    for im in ["OpenWith.exe", "notepad.exe"] {
+        let _ = std::process::Command::new("taskkill").args(["/f", "/im", im]).output();
+    }
+    t.check(hovered && launched, &format!("without Explorer, Open with lists the apps ({listed:?}) and opens the file with the first one"));
+    let _ = std::process::Command::new("explorer.exe").spawn();
+    sleep(4000);
+    support::explorer_restarted(t.pid);
 }
 
 fn icon_box(h: HWND, at: (i32, i32)) -> (i32, i32, i32, i32) {
@@ -235,7 +327,7 @@ fn icon_box(h: HWND, at: (i32, i32)) -> (i32, i32, i32, i32) {
 }
 
 fn ok(pid: u32) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GetDlgItem, IsWindowVisible, SendMessageW};
+    use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SendMessageW};
     let Some(d) = support::poll(4, || windows(pid, "#32770").into_iter().find(|w| unsafe { IsWindowVisible(*w) }.as_bool())) else {
         return false;
     };
@@ -247,9 +339,7 @@ fn ok(pid: u32) -> bool {
         };
     }
     sleep(300);
-    let Ok(button) = (unsafe { GetDlgItem(Some(d), 1) }) else { return false };
-    unsafe { SendMessageW(button, BM_CLICK, None, None) };
-    true
+    support::push_button(d, 1)
 }
 
 fn calm(h: HWND) {
@@ -387,7 +477,7 @@ fn main() {
     let (data, shots) = (root.join("RustDesktopIcons"), root.join("dumps"));
     fs::create_dir_all(&shots).unwrap();
     setup(&data);
-    let mut child = app(&root, &[("RDI_TOP", "1"), ("RDI_DUMP", shots.to_str().unwrap())], &[]);
+    let mut child = app(&root, &[("RDI_TOP", "1"), ("RDI_SLOW_APPS", "2500"), ("RDI_DUMP", shots.to_str().unwrap())], &[]);
     let mut t = Run { pid: child.id(), data, shots, fails: vec![] };
     t.check(wait(10, || support::fences(t.pid).len() == 2), "two fences shown");
     sleep(1200);
@@ -401,6 +491,9 @@ fn main() {
         short(&mut t, main);
         icons(&mut t, other);
         gaps(&mut t, other);
+        let fake = support::apps::Apps::new();
+        slow_apps(&mut t, main);
+        open_with(&mut t, main, &fake);
     }
     quit(&mut child);
     let _ = fs::remove_dir_all(&root);

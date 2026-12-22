@@ -1,4 +1,4 @@
-use super::{arrange, browse, press};
+use super::{arrange, press};
 use crate::{app::App, domain::order::Gap, i18n::T, layered::glyph as g, shell::menu::OWN, win::*};
 use std::path::{Path, PathBuf};
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::HMENU};
@@ -9,7 +9,7 @@ pub(super) const OWN_SPACE: usize = 0xFFC;
 pub(super) const OWN_LINE: usize = 0xFFB;
 
 pub(super) fn allowed(h: HWND) -> bool {
-    !press::locked(h) && browse::current(h).is_none()
+    !press::locked(h) && arrange::listed(h)
 }
 
 fn fill(a: &mut App, m: HMENU, (space, line): (usize, usize)) {
@@ -57,7 +57,7 @@ pub(super) fn remove(h: HWND, gaps: &[PathBuf]) {
     }
 }
 
-pub(super) fn menu_for(h: HWND, gaps: &[PathBuf]) {
+pub(super) fn menu_for(h: HWND, gaps: &[PathBuf], at: (i32, i32)) {
     if press::locked(h) {
         return;
     }
@@ -68,7 +68,7 @@ pub(super) fn menu_for(h: HWND, gaps: &[PathBuf]) {
     }) else {
         return;
     };
-    if popup(super::host::for_menu(h), m, rtl) == 1 {
+    if let (h, 1) = super::menu::track(h, m, at, rtl) {
         remove(h, gaps);
     }
 }

@@ -2,7 +2,7 @@ use super::{Ui, f, prompt};
 use serde_json::json;
 
 pub fn rules(u: &mut Ui) {
-    u.page(8);
+    u.page(9);
     u.row("Automatically sort new desktop files");
     u.check(u.until(|c| c["auto_sort"] == true), "Sorting rules → automatic sorting toggles");
     u.row("Automatically sort new desktop files");
@@ -40,7 +40,7 @@ pub fn rules(u: &mut Ui) {
 }
 
 pub fn privacy(u: &mut Ui) {
-    u.page(10);
+    u.page(11);
     u.row("Privacy mode");
     let on = u.until(|c| c["privacy"]["on"] == true);
     u.row("Hide the fence titles");

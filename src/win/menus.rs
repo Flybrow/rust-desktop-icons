@@ -37,15 +37,30 @@ pub fn item(m: HMENU, id: usize, text: &str, checked: bool) {
     unsafe { AppendMenuW(m, MF_STRING, id, PCWSTR(wide(&label).as_ptr())).ok() };
 }
 
-pub fn icon(m: HMENU, item: u32, by_position: bool, (bmp, glyph): (HBITMAP, char)) {
-    let info = MENUITEMINFOW {
-        cbSize: size_of::<MENUITEMINFOW>() as u32,
-        fMask: MIIM_BITMAP | MIIM_DATA,
-        hbmpItem: bmp,
-        dwItemData: glyph as usize,
-        ..Default::default()
-    };
+pub fn grayed(m: HMENU, text: &str) {
+    unsafe { AppendMenuW(m, MF_STRING | MF_GRAYED | MF_DISABLED, 0, PCWSTR(wide(&literal(text)).as_ptr())).ok() };
+}
+
+pub fn decorate(m: HMENU, id: usize, p: &super::bitmap::Pixels) -> Option<HBITMAP> {
+    let b = super::bitmap::make(p)?;
+    let info = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_BITMAP, hbmpItem: b, ..Default::default() };
+    unsafe { SetMenuItemInfoW(m, id as u32, false, &info).ok() };
+    Some(b)
+}
+
+pub fn glyph(m: HMENU, item: u32, by_position: bool, ch: char) {
+    let info = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_DATA, dwItemData: ch as usize, ..Default::default() };
     unsafe { SetMenuItemInfoW(m, item, by_position, &info).ok() };
+}
+
+pub fn bitmap_at(m: HMENU, pos: u32) -> Option<HBITMAP> {
+    bitmap_of(m, pos, true)
+}
+
+pub fn bitmap_of(m: HMENU, item: u32, by_place: bool) -> Option<HBITMAP> {
+    let mut info = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_BITMAP, ..Default::default() };
+    unsafe { GetMenuItemInfoW(m, item, by_place, &mut info) }.ok()?;
+    Some(info.hbmpItem).filter(|b| super::bitmap::real(*b))
 }
 
 pub fn submenu(m: HMENU, text: &str, child: HMENU) {
@@ -57,6 +72,7 @@ pub struct Entry {
     pub id: usize,
     pub text: String,
     pub glyph: Option<char>,
+    pub bitmap: Option<HBITMAP>,
     pub check: bool,
     pub sub: Option<HMENU>,
     pub sep: bool,
@@ -83,7 +99,7 @@ pub fn entries(m: HMENU) -> Vec<Entry> {
             let mut buf = [0u16; 512];
             let mut info = MENUITEMINFOW {
                 cbSize: size_of::<MENUITEMINFOW>() as u32,
-                fMask: MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING | MIIM_DATA,
+                fMask: MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING | MIIM_DATA | MIIM_BITMAP,
                 dwTypeData: PWSTR(buf.as_mut_ptr()),
                 cch: buf.len() as u32 - 1,
                 ..Default::default()
@@ -96,6 +112,7 @@ pub fn entries(m: HMENU) -> Vec<Entry> {
                 id: info.wID as usize,
                 text,
                 glyph: char::from_u32(info.dwItemData as u32).filter(|c| *c > ' '),
+                bitmap: Some(info.hbmpItem).filter(|b| super::bitmap::real(*b)),
                 check: ticked || info.fState.contains(MFS_CHECKED),
                 sub: sub.filter(|_| !empty),
                 sep: info.fType.contains(MFT_SEPARATOR),
@@ -107,18 +124,6 @@ pub fn entries(m: HMENU) -> Vec<Entry> {
 
 pub fn separator(m: HMENU) {
     unsafe { AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null()).ok() };
-}
-
-pub fn popup(h: HWND, m: HMENU, rtl: bool) -> usize {
-    unsafe {
-        let (x, y) = cursor_pos();
-        let _ = SetForegroundWindow(h);
-        let align = if rtl { TPM_LAYOUTRTL | TPM_RIGHTALIGN } else { TPM_LEFTALIGN };
-        let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | align, x, y, None, h, None);
-        let _ = DestroyMenu(m);
-        let _ = PostMessageW(Some(h), WM_NULL, WPARAM(0), LPARAM(0));
-        r.0 as usize
-    }
 }
 
 #[cfg(test)]

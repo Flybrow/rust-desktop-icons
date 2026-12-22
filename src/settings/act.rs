@@ -64,7 +64,7 @@ fn perform(h: HWND, act: rows::Act) {
         IconSize => {
             if let Some(px) = pick(h, &icons::SIZES, l.icon, icons::label) {
                 restyle(|l| l.icon = px);
-                crate::fence::reload_all();
+                super::style::reload();
             }
         }
         Tint => {
@@ -76,7 +76,7 @@ fn perform(h: HWND, act: rows::Act) {
         Home => restyle(|l| l.home ^= true),
         List => {
             restyle(|l| l.list ^= true);
-            crate::fence::reload_all();
+            super::style::reload();
         }
         Labels => restyle(|l| l.labels ^= true),
         LabelSize => {
@@ -110,7 +110,7 @@ fn perform(h: HWND, act: rows::Act) {
         }
         Thumbs => {
             restyle(|l| l.thumbs ^= true);
-            crate::fence::reload_all();
+            super::style::reload();
         }
         Wallpaper => restyle(|l| l.wallpaper ^= true),
         Glass => {
@@ -143,10 +143,12 @@ fn perform(h: HWND, act: rows::Act) {
         AutoHeight => restyle(|l| l.auto_height ^= true),
         Speed => {
             let current = with(|a| a.cfg.roll_ms).unwrap_or(anim::DEFAULT_MS);
-            if let Some(ms) = pick(h, &anim::SPEEDS, current, |ms| with(|a| rows::speed_label(a, ms)).unwrap_or_default()) {
+            if let Some(ms) = pick(h, &anim::SPEEDS, current, |ms| format!("{ms} ms")) {
                 change(|c| c.roll_ms = ms);
             }
         }
+        Motion(m) => change(|c| c.toggle_motion(m)),
+        Motions => change(|c| c.toggle_motions()),
         ApplyAll => {
             if crate::report::confirm(h, T::ConfirmApplyAll) {
                 change(|c| c.reset_look(None));
@@ -245,6 +247,9 @@ pub(super) fn acting() -> bool {
 }
 
 pub(super) fn click(h: HWND, i: usize, link: bool) {
+    if acting() {
+        return;
+    }
     with(|a| a.panel.as_mut().map(|p| p.clicked = Some(i)));
     let pick = |r: &rows::Row| r.reset.filter(|_| link).or(r.act);
     if let Some(act) = super::shown(|r, _| r.get(i).and_then(pick)).flatten() {

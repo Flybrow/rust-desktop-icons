@@ -44,6 +44,11 @@ impl Entry {
     }
 }
 
+pub fn listable(name: &str) -> bool {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    ext.is_some_and(|e| !e.is_empty() && !["lnk", "url", "exe"].contains(&e.as_str()))
+}
+
 pub fn clean(text: &str) -> String {
     let text = text.split('\t').next().unwrap_or_default();
     let mut out = String::with_capacity(text.len());
@@ -68,7 +73,10 @@ pub struct Command {
 
 impl Command {
     pub fn new(verb: &str, path: &[String]) -> Option<Command> {
-        let path: Vec<String> = path.iter().map(|p| clean(p)).collect();
+        Self::stored(verb, path.iter().map(|p| clean(p)).collect())
+    }
+
+    fn stored(verb: &str, path: Vec<String>) -> Option<Command> {
         path.last().is_some_and(|l| !l.is_empty()).then(|| Command { verb: verb.trim().to_string(), path })
     }
 
@@ -76,12 +84,18 @@ impl Command {
         !(locked && super::press::locked_verb(&self.verb))
     }
 
+    pub fn key(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let id = if self.verb.is_empty() { self.path.join("\u{1f}") } else { self.verb.clone() };
+        Sha256::digest(id.to_lowercase()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    }
+
     pub fn label(&self) -> &str {
         self.path.last().map_or("", |s| s.as_str())
     }
 
     pub fn same(&self, other: &Command) -> bool {
-        self.by_verb(&other.verb) || self.by_path(&other.path)
+        self.by_verb(&other.verb) || self.path.join("\t").to_lowercase() == other.path.join("\t").to_lowercase()
     }
 
     pub fn by_verb(&self, verb: &str) -> bool {
@@ -134,7 +148,9 @@ impl Short {
     pub fn sanitized(mut self) -> Self {
         let (hidden, pins) = (std::mem::take(&mut self.hidden), std::mem::take(&mut self.pins));
         hidden.into_iter().for_each(|e| _ = (!self.hidden.contains(&e)).then(|| self.hidden.push(e)));
-        pins.into_iter().filter_map(|c| Command::new(&c.verb, &c.path)).for_each(|c| _ = self.pin(c));
+        let plain = |s: &String| s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
+        let stored = |c: Command| Command::stored(&c.verb, c.path.iter().map(plain).collect());
+        pins.into_iter().filter_map(stored).for_each(|c| _ = self.pin(c));
         self
     }
 }
@@ -145,6 +161,22 @@ mod tests {
 
     fn cmd(verb: &str, path: &[&str]) -> Command {
         Command::new(verb, &path.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    #[test]
+    fn only_documents_get_a_list_of_apps() {
+        assert!(["a.txt", "Photo.PNG", "x.tar.gz"].iter().all(|n| listable(n)));
+        assert!(!["Game.lnk", "site.URL", "setup.exe", "README", "dot."].iter().any(|n| listable(n)));
+    }
+
+    #[test]
+    fn a_command_key_names_one_command_whatever_the_case() {
+        let k = cmd("RdiVerb", &["Do it"]).key();
+        assert_eq!((k.len(), k.chars().all(|c| c.is_ascii_hexdigit())), (16, true));
+        assert_eq!(k, cmd("rdiverb", &["Other text"]).key());
+        assert_ne!(k, cmd("other", &["Do it"]).key());
+        assert_eq!(cmd("", &["Send to", "Mail"]).key(), cmd("", &["send to", "MAIL"]).key());
+        assert_ne!(cmd("", &["Send to", "Mail"]).key(), cmd("", &["Send to"]).key());
     }
 
     #[test]
@@ -203,8 +235,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_text_with_an_ampersand_survives_every_start() {
+        let mut s = Short::default();
+        assert!(s.pin(cmd("", &["Save && &Quit"])));
+        let again = s.clone().sanitized().sanitized();
+        assert_eq!((again.pins[0].label(), again.pins[0].key()), ("Save & Quit", s.pins[0].key()));
+        assert!(again.pins[0].same(&cmd("", &["Save && &Quit"])), "pinning it again finds it");
+    }
+
+    #[test]
     fn damaged_menus_are_cleaned() {
-        let json = r#"{"on":true,"hidden":["Open","Teleport","Open"],"pins":[{"verb":"x","path":[]},{"path":["&A"]},{"path":["a"]},5]}"#;
+        let json =
+            r#"{"on":true,"hidden":["Open","Teleport","Open"],"pins":[{"verb":"x","path":[]},{"path":[" A\u0007"]},{"path":["a"]},5]}"#;
         let s: Short = serde_json::from_str::<Short>(json).unwrap().sanitized();
         assert_eq!((s.on, s.hidden.clone(), s.pins.len(), s.pins[0].label()), (true, vec![Entry::Open], 1, "A"));
         assert_eq!(s.clone().sanitized(), s);

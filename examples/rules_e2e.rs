@@ -9,11 +9,8 @@ use std::{
     thread,
     time::{Duration, SystemTime},
 };
-use support::{app, chord, click, fences, poll, quit, rect, wait, windows, work};
-use windows::Win32::UI::{
-    HiDpi::GetDpiForWindow,
-    Input::KeyboardAndMouse::{VK_CONTROL, VK_F10, VK_MENU, VK_SHIFT},
-};
+use support::{app, chord, fences, poll, quit, wait, windows, work};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_F10, VK_MENU, VK_SHIFT};
 
 fn settled(p: &Path) {
     let old = SystemTime::now() - Duration::from_secs(120);
@@ -89,9 +86,7 @@ fn main() {
     check(desk.join(&names[3]).exists(), "with automatic sorting off, a new file stays on the desktop");
     chord(&[VK_CONTROL, VK_MENU, VK_SHIFT, VK_F10]);
     if let Some(s) = poll(3, || windows(pid, "RustDesktopIcons.Settings").first().copied()) {
-        let (r, k) = (rect(s), unsafe { GetDpiForWindow(s) } as i32);
-        click((r.left + 60 * k / 96, r.top + (56 + 12 + 40 * 10 + 20) * k / 96));
-        thread::sleep(Duration::from_millis(400));
+        support::settings::page(s, &data, "Sorting rules");
         support::settings::row(s, &data, "Sort the desktop now", false);
         let sorted = wait(5, || landed(&names[3], 1));
         if !sorted {

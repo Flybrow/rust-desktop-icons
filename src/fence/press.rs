@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Gdi::{DT_CENTER, DT_EDITCONTROL, DT_WORDBREAK};
 use windows::Win32::{
     Foundation::HWND,
     UI::{
-        Input::KeyboardAndMouse::GetDoubleClickTime,
+        Input::KeyboardAndMouse::{GetDoubleClickTime, GetFocus},
         WindowsAndMessaging::{KillTimer, SetTimer},
     },
 };
@@ -27,8 +27,9 @@ fn single(h: HWND) -> bool {
     read(h, |f| f.look.click).is_some_and(|c| c.single(shell::single_click()))
 }
 
-pub(super) fn focused(h: HWND) {
-    view(h, |v| v.fresh = true);
+pub(super) fn focused(h: HWND, left: bool) {
+    let fresh = left && unsafe { GetFocus() } != h;
+    view(h, |v| v.fresh = fresh);
 }
 
 pub(super) fn begin(h: HWND) -> bool {

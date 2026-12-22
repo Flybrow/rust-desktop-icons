@@ -199,6 +199,7 @@ pub fn stop() -> bool {
         }
         _ => {
             let tries = s.clearing.map_or(0, |c| c.2) + 1;
+            s.flight.cleared();
             s.map.write::<&str>(&[]);
             s.map.set(TRAY, tray::hwnd().map_or(0, |h| h.0 as isize as u32));
             match post(view, &s.map) {

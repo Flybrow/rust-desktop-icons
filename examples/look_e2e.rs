@@ -10,14 +10,11 @@ use std::{
     time::Duration,
 };
 use support::dump::{Dump, alpha, bands, bar, dump, edges, keep};
-use support::{app, chord, click, close, fences, grab, point, poll, quit, rect, tray, wait, windows, work};
-use windows::Win32::{
-    Foundation::HWND,
-    UI::{
-        HiDpi::GetDpiForWindow,
-        Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_F},
-        WindowsAndMessaging::{GetCaretBlinkTime, WM_LBUTTONDBLCLK},
-    },
+use support::{app, brightness, chord, click, close, fences, point, poll, quit, rect, tray, wait, windows, work};
+use windows::Win32::UI::{
+    HiDpi::GetDpiForWindow,
+    Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_F},
+    WindowsAndMessaging::{GetCaretBlinkTime, WM_LBUTTONDBLCLK},
 };
 
 const SQUARE: u64 = 1;
@@ -41,12 +38,6 @@ fn picture() -> Option<PathBuf> {
         }
     }
     None
-}
-
-fn brightness(h: HWND) -> u32 {
-    let (_, _, px) = grab(&rect(h));
-    let n = (px.len() / 4).max(1) as u64;
-    (px.chunks(4).map(|c| (c[0] as u64 + c[1] as u64 + c[2] as u64) / 3).sum::<u64>() / n) as u32
 }
 
 struct Session {

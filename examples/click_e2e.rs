@@ -154,6 +154,7 @@ fn double(t: &mut Run, h: HWND) {
     chord(&[VK_RETURN]);
     t.check(wait(3, || t.dir(2).join("Renamed").is_dir()), "the slow-click rename renames the folder");
     sleep(800);
+    click_at(empty(h));
     click_at(label(h));
     sleep(800);
     double_at(label(h));

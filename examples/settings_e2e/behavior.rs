@@ -13,12 +13,9 @@ pub fn behave(u: &mut Ui) {
         u.row(label);
         u.check(changed && u.until(|c| c["look"][key] == before), &format!("Behavior → {key} toggles for every fence"));
     };
-    u.page(4);
-    toggle(u, "Automatic height", "auto_height");
-    u.row("Unroll speed");
-    u.pick(&["Instant"]);
-    u.check(u.until(|c| c["roll_ms"] == 0), "Behavior → Fences → Unroll speed is saved");
     u.page(5);
+    toggle(u, "Automatic height", "auto_height");
+    u.page(6);
     toggle(u, "Open folders in the fence", "browse");
     toggle(u, "Back to the start when clicking elsewhere", "home");
     u.row("Open items");
@@ -34,7 +31,7 @@ pub fn behave(u: &mut Ui) {
 }
 
 pub fn short(u: &mut Ui) {
-    u.page(6);
+    u.page(7);
     u.row("Short context menu");
     u.check(u.until(|c| c["short"]["on"] == true), "Context menu → Short context menu turns on");
     u.row("Entries shown");
@@ -48,7 +45,7 @@ pub fn short(u: &mut Ui) {
 }
 
 pub fn desk(u: &mut Ui) {
-    u.page(7);
+    u.page(8);
     u.row("Hide all on desktop double-click");
     let on = u.until(|c| c["dblclick_hide"] == true);
     u.row("Hide all on desktop double-click");
@@ -63,7 +60,7 @@ pub fn desk(u: &mut Ui) {
 }
 
 pub fn keys(u: &mut Ui) {
-    u.page(9);
+    u.page(10);
     u.row("Hide or show everything");
     chord(&HIDE);
     u.check(u.until(|c| c["hide_key"] == json!({"mods": 7, "vk": 120})), "Shortcuts → a pressed combination becomes the hide shortcut");

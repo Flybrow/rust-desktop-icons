@@ -115,7 +115,10 @@ pub fn icon(h: HWND, op: NOTIFY_ICON_MESSAGE) -> bool {
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
-        WM_TRAY if lp.0 as u32 == WM_RBUTTONUP => crate::undo::step(|| menu_at(h)),
+        WM_TRAY if lp.0 as u32 == WM_RBUTTONUP => {
+            crate::fence::settle_edits();
+            crate::undo::step(|| menu_at(h))
+        }
         WM_TRAY if lp.0 as u32 == WM_LBUTTONDBLCLK => settings::open(),
         WM_ASK => match wp.0 {
             1 => crate::undo::step(|| launch(h, Ask::Fence)),
@@ -124,6 +127,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         },
         WM_QUERYENDSESSION => return LRESULT(1),
         WM_ENDSESSION if wp.0 != 0 => {
+            report::quiet();
+            crate::shell::clip::keep();
             crate::fence::commit_edits();
             crate::keep::drain();
             visibility::shutdown();
@@ -132,26 +137,36 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             quit("closed by Windows (session end or installer)")
         }
         WM_CLOSE => quit("closed on request"),
-        rules::WM_DESK => rules::changed(),
+        WM_SYSCOMMAND if wp.0 & 0xFFF0 == SC_CLOSE as usize => {}
+        rules::WM_DESK => rules::changed(lp.0),
         WM_TIMER if wp.0 == rules::TIMER => rules::run(true, false),
         WM_TIMER if wp.0 == rules::age::TIMER => rules::age::run(),
         keep::WM_KEEP => keep::finish(lp),
+        WM_TIMER if wp.0 == timers::LEFT => _ = crate::fence::programs_front(),
         WM_DISPLAYCHANGE => screens::changed(),
+        WM_DEVICECHANGE if matches!(wp.0 as u32, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE) => crate::fence::drives_changed(),
         WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => crate::fence::wallpaper_changed(),
+        WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETWORKAREA.0 => screens::work_area_changed(),
         WM_SETTINGCHANGE if crate::app::theme::changed(lp) => crate::app::theme::apply(true),
         WM_TIMER if wp.0 == screens::TIMER => screens::settled(),
         WM_TIMER if wp.0 == keep::TICK => keep::tick(),
         WM_TIMER if wp.0 == keep::SOON => keep::apply(),
         updates::WM_UPDATE => updates::received(lp),
+        report::WM_REPORT => report::received(lp),
         _ if m == keep::reply() => keep::apply(),
         _ if visibility::message(m, wp, lp) => {}
         WM_TIMER if wp.0 == timers::ICON => add_icon(h),
+        WM_TIMER if wp.0 == timers::TRIM => timers::trim(),
+        WM_TIMER if wp.0 == timers::UPDATE => updates::tick(h),
+        WM_TIMER if wp.0 == timers::WALLS => crate::shell::wallpaper::expired(),
+        crate::shell::wallpaper::WM_WALLS => crate::shell::wallpaper::arrived(),
         WM_TIMER if wp.0 == crate::fence::ADOPT => crate::fence::adopt(),
         _ if with(|a| a.taskbar) == Some(m) => {
             add_icon(h);
-            rules::bind(h);
+            crate::shell::wallpaper::forget();
             reopen();
             keep::apply();
+            rules::bind(h);
         }
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }

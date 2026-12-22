@@ -11,6 +11,20 @@ pub const AGE: usize = 13;
 pub const DESKS: usize = 14;
 pub const ICON: usize = 15;
 pub const ADOPT: usize = 16;
+pub const WALLS: usize = 17;
+pub const TRIM: usize = 18;
+pub const UPDATE: usize = 19;
+pub const LEFT: usize = 20;
+const REST_MS: u32 = 10_000;
+
+pub fn trim_soon() {
+    set(TRIM, Some(REST_MS));
+}
+
+pub fn trim() {
+    set(TRIM, None);
+    crate::win::trim();
+}
 
 pub fn set(id: usize, ms: Option<u32>) {
     let Some(t) = hwnd() else { return };

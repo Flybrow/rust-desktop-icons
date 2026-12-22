@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::{
     Config, Fence, Tab,
     matching::{Expire, NameRule},
+    motions::Motion,
 };
 
 fn app() -> App {
@@ -45,6 +46,7 @@ fn every_option_is_on_one_page_with_an_explanation() {
         Act::Browse,
         Act::Home,
         Act::Speed,
+        Act::Motions,
         Act::KeepOnDesktop,
         Act::Screens,
         Act::DblClick,
@@ -70,7 +72,7 @@ fn every_option_is_on_one_page_with_an_explanation() {
         Act::ShortEntries,
         Act::ShortPins,
     ];
-    for act in fixed.into_iter().chain(Slot::ALL.map(Act::Key)) {
+    for act in fixed.into_iter().chain(Slot::ALL.map(Act::Key)).chain(Motion::all().map(Act::Motion)) {
         assert_eq!(acts.iter().filter(|x| **x == act).count(), 1, "{act:?}");
     }
     for at in [Spot::TopLeft, Spot::TopRight, Spot::BottomLeft, Spot::BottomRight] {
@@ -78,13 +80,27 @@ fn every_option_is_on_one_page_with_an_explanation() {
     }
     let dynamic = |a: &Act| matches!(a, Act::NameRule(_) | Act::AgeRule(..) | Act::Corner(_));
     assert!(pages.iter().flatten().filter(|r| r.act.is_some_and(|x| !dynamic(&x))).all(|r| !r.label.is_empty() && !r.desc.is_empty()));
-    assert!(tallest(&mut a) >= total(&pages[8]));
+    assert!(tallest(&mut a) >= total(&pages[9]));
+}
+
+#[test]
+fn the_animations_page_shows_one_switch_per_animation() {
+    let mut a = app();
+    let state = |a: &App| -> Vec<(Option<Act>, Ctl)> {
+        build(a, 4).into_iter().filter(|r| r.act != Some(Act::Speed)).map(|r| (r.act, r.ctl)).collect()
+    };
+    let on = |a: &App, x: Act| state(a).contains(&(Some(x), Ctl::Toggle(true)));
+    assert!(Motion::all().all(|m| on(&a, Act::Motion(m))) && on(&a, Act::Motions));
+    a.cfg.toggle_motion(Motion::Tabs);
+    assert!(Motion::all().all(|m| on(&a, Act::Motion(m)) != (m == Motion::Tabs)) && on(&a, Act::Motions));
+    a.cfg.still = Motion::all().collect();
+    assert!(!Motion::all().any(|m| on(&a, Act::Motion(m))) && !on(&a, Act::Motions));
 }
 
 #[test]
 fn rules_page_lists_tabs_and_both_rule_kinds() {
     let a = app();
-    let rows = build(&a, 8);
+    let rows = build(&a, 9);
     let acts: Vec<Act> = rows.iter().filter_map(|r| r.act).collect();
     assert!(acts.contains(&Act::Rule(1, 1)) && acts.contains(&Act::Rule(2, 2)) && !acts.contains(&Act::Rule(1, 5)));
     let name = rows.iter().find(|r| r.act == Some(Act::NameRule(0))).unwrap();
@@ -97,7 +113,7 @@ fn rules_page_lists_tabs_and_both_rule_kinds() {
 fn shortcuts_show_their_keys_and_a_reset_when_changed() {
     let mut a = app();
     a.cfg.peek_key = None;
-    let rows = build(&a, 9);
+    let rows = build(&a, 10);
     let peek = rows.iter().find(|r| r.act == Some(Act::Key(Slot::Peek))).unwrap();
     let hide = rows.iter().find(|r| r.act == Some(Act::Key(Slot::HideAll))).unwrap();
     assert_eq!((peek.reset, hide.reset), (Some(Act::ResetKey(Slot::Peek)), None));
@@ -110,8 +126,8 @@ fn a_fence_gets_its_own_look_pages_with_resets_for_what_it_changed() {
     a.cfg.restyle(1, |l| l.labels = !l.labels);
     a.cfg.fences[0].locked = true;
     a.panel = Some(crate::settings::Panel::for_tests(Some(1)));
-    assert_eq!((allowed(&a), target(&a).map(|f| f.id)), (OWN.collect(), Some(1)));
-    let all: Vec<Row> = (1..6).flat_map(|p| build(&a, p)).collect();
+    assert_eq!((allowed(&a), target(&a).map(|f| f.id)), (OWN.to_vec(), Some(1)));
+    let all: Vec<Row> = OWN.iter().flat_map(|p| build(&a, *p)).collect();
     assert!(all.iter().all(|r| !r.act.is_some_and(Act::global)));
     assert!(all.iter().filter(|r| r.ctl == Ctl::Note).all(|r| r.label.contains("“Docs, Web”")), "the note names every tab of the fence");
     let labels = all.iter().find(|r| r.act == Some(Act::Labels)).unwrap();
@@ -122,7 +138,7 @@ fn a_fence_gets_its_own_look_pages_with_resets_for_what_it_changed() {
     assert!(all.iter().find(|r| r.act == Some(Act::Color)).is_some_and(|r| r.reset.is_none()));
     assert!(all.iter().any(|r| r.act == Some(Act::Lock) && r.ctl == Ctl::Toggle(true)));
     assert!(all.iter().any(|r| r.act == Some(Act::LockItems)) && all.iter().any(|r| r.act == Some(Act::ResetFence)));
-    assert_eq!((build(&a, 9)[0].label.clone(), build(&a, 0).len()), (build(&a, 1)[0].label.clone(), build(&a, 1).len()));
+    assert_eq!((build(&a, 4)[0].label.clone(), build(&a, 0).len()), (build(&a, 1)[0].label.clone(), build(&a, 1).len()));
     a.panel = Some(crate::settings::Panel::for_tests(Some(42)));
     assert_eq!(allowed(&a), (0..PAGES.len()).collect::<Vec<_>>());
 }
@@ -132,12 +148,12 @@ fn a_fence_of_notes_shows_only_settings_that_change_it() {
     let mut a = app();
     a.cfg.fences[1].tabs[0].note = Some("text".into());
     a.panel = Some(crate::settings::Panel::for_tests(Some(2)));
-    assert_eq!(allowed(&a), [1, 3, 4], "no Icons nor Opening page for text only");
-    let behave = build(&a, 4);
+    assert_eq!(allowed(&a), [1, 3, 5], "no Icons nor Opening page for text only");
+    let behave = build(&a, 5);
     assert!(behave.iter().any(|r| r.act == Some(Act::Lock)) && !behave.iter().any(|r| r.act == Some(Act::LockItems)));
     assert_eq!(build(&a, 2)[0].label, build(&a, 1)[0].label, "a page it cannot show falls back to the first one");
     a.cfg.fences[1].tabs.push(Tab { id: 9, title: "Files".into(), ..Tab::default() });
-    assert_eq!(allowed(&a), OWN.collect::<Vec<_>>(), "a tab of files brings every page back");
+    assert_eq!(allowed(&a), OWN, "a tab of files brings every page back");
 }
 
 #[test]
@@ -146,13 +162,13 @@ fn the_sidebar_lists_every_page_under_its_section_title() {
     use Nav::*;
     let all = 0..PAGES.len();
     let list = entries(&all.clone().collect::<Vec<_>>());
-    assert_eq!(list[..6], [Page(0), Group(0), Page(1), Page(2), Page(3), Group(1)]);
-    assert_eq!(list[11..], [Page(9), Page(10)]);
-    assert_eq!(entries(&OWN.collect::<Vec<_>>()), [Group(0), Page(1), Page(2), Page(3), Group(1), Page(4), Page(5)]);
+    assert_eq!(list[..7], [Page(0), Group(0), Page(1), Page(2), Page(3), Page(4), Group(1)]);
+    assert_eq!(list[12..], [Page(10), Page(11)]);
+    assert_eq!(entries(&OWN), [Group(0), Page(1), Page(2), Page(3), Group(1), Page(5), Page(6)]);
     let lines: Vec<usize> = breaks(&list).iter().enumerate().filter(|b| *b.1).map(|b| b.0).collect();
-    assert_eq!(lines, [1, 5, 11], "a line above each section title and above the pages after the last section");
+    assert_eq!(lines, [1, 6, 12], "a line above each section title and above the pages after the last section");
     let a = app();
-    assert!(tallest(&mut app()) >= 13 * ITEM && sidebar(&a) == list);
+    assert!(tallest(&mut app()) >= 14 * ITEM && sidebar(&a) == list);
     let (top, side) = (super::super::rows::TOP, list.len() as i32 * ITEM);
     assert!(
         top + 16 + side <= super::super::rows::HEIGHT && super::super::rows::HEIGHT < super::super::rows::WIDTH,
@@ -208,4 +224,19 @@ fn every_explanation_is_shown_whole_in_every_language() {
             }
         }
     }
+}
+
+#[test]
+fn every_page_name_fits_the_sidebar_in_every_language() {
+    let font = crate::app::res_font("Segoe UI", 13, 600, 0);
+    let room = super::super::rows::SIDE - super::TEXT_X - super::TEXT_END;
+    let mut wide = vec![];
+    for (lang, (code, _)) in crate::i18n::LANGS.iter().enumerate() {
+        for (name, ..) in super::PAGES {
+            let text = crate::i18n::get(lang, name);
+            let w = crate::layered::line_width(font, &text.encode_utf16().collect::<Vec<_>>());
+            wide.extend((w > room).then(|| format!("{code}: {text} {w} px")));
+        }
+    }
+    assert!(wide.is_empty(), "room for {room} px: {wide:#?}");
 }

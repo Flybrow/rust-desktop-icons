@@ -39,7 +39,8 @@ pub(super) fn render_at(h: HWND, pos: (i32, i32), size: (i32, i32)) -> bool {
     }
     let Some(f) = fence_of(h) else { return false };
     let opened = layout::open_size(h, &f);
-    let Some((frame, alpha)) = draw_fence(h, &f, (size, opened), (false, pos)) else { return false };
+    let (dx, dy) = layout::shift(h);
+    let Some((frame, alpha)) = draw_fence(h, &f, (size, opened), (false, (pos.0 - dx, pos.1 - dy))) else { return false };
     frame.present(h, pos, alpha);
     let open = view(h, |v| v.unroll == 1.) == Some(true);
     if open && opened == size {
@@ -65,6 +66,11 @@ pub(super) fn prepare(h: HWND) {
 
 pub(super) fn draw(h: HWND, open: (i32, i32)) -> Option<(Frame, u8)> {
     opened(h, &fence_of(h)?, open)
+}
+
+pub(super) fn folded(h: HWND, (open, size): Sizes) -> Option<(Frame, u8)> {
+    let f = fence_of(h)?;
+    draw_fence(h, &f, (size, open), (false, layout::origin(h, &f, size)))
 }
 
 type Sizes = ((i32, i32), (i32, i32));

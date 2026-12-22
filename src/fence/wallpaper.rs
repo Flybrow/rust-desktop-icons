@@ -14,7 +14,7 @@ type Rect = (i32, i32, i32, i32);
 pub(super) type Glass = (Rc<Frost>, (i32, i32));
 
 fn capture((x, y, w, h): Rect) -> Option<Dib> {
-    let dib = Dib::new(w.max(1), h.max(1))?;
+    let mut dib = Dib::new(w.max(1), h.max(1))?;
     unsafe {
         let dc = CreateCompatibleDC(None);
         let old = SelectObject(dc, dib.bmp.into());
@@ -24,6 +24,7 @@ fn capture((x, y, w, h): Rect) -> Option<Dib> {
         SelectObject(dc, old);
         let _ = DeleteDC(dc);
     }
+    crate::shell::wallpaper::beyond_primary(dib.px(), (x, y, w.max(1), h.max(1)));
     Some(dib)
 }
 
@@ -97,6 +98,11 @@ pub(super) fn moved(h: HWND) {
 }
 
 pub fn changed() {
+    crate::shell::wallpaper::forget();
+    redraw();
+}
+
+pub fn redraw() {
     for h in hwnds() {
         view(h, |v| (v.wall, v.frost) = (None, None));
         if fence_of(h).is_some_and(|f| behind(&f)) {

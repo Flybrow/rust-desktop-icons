@@ -91,6 +91,11 @@ fn main() {
 
     click((tasks.left + scale(19), tasks.top + scale(52)));
     check(saves(3, "[x] Lait\nPain"), "a click on a task's box checks it");
+    let size = || saved(&data)["fences"][2]["icon"].clone();
+    let before = size();
+    (0..3).for_each(|_| support::ctrl_wheel(true));
+    thread::sleep(Duration::from_millis(900));
+    check(size() == before, &format!("Ctrl+wheel over a note does not change an icon size unseen ({before} then {})", size()));
 
     let sub = |path: &str| {
         right_click(body(memo));
@@ -224,6 +229,31 @@ Pain
     check(
         typed && first && second && third,
         &format!("undo splits a note edit around a fence move ({typed} {first} {second} {third} {last:?})"),
+    );
+
+    sleep(1500);
+    click(body(tasks));
+    end();
+    sleep(500);
+    let from = (tasks.left + scale(150), tasks.top + scale(12));
+    support::drag(from, (from.0 + scale(60), from.1));
+    let moved = wait(3, || fence_cfg(&data, 3)["x"] != x0);
+    sleep(500);
+    end();
+    type_text(" demain");
+    sleep(1200);
+    support::explorer_restarted(pid);
+    sleep(2500);
+    let typed = saves(3, "[x] Lait\nPain demain");
+    undo();
+    let apart = wait(3, || state() == ("[x] Lait\nPain".into(), false));
+    let last = state();
+    sleep(1500);
+    undo();
+    let back = wait(3, || state() == ("[x] Lait\nPain".into(), true));
+    check(
+        moved && typed && apart && back,
+        &format!("a note open while the fences are rebuilt keeps its own undo step ({moved} {typed} {apart} {back} {last:?})"),
     );
 
     click(body(memo));

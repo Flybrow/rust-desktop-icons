@@ -42,7 +42,38 @@ pub fn foreign(from: Option<&str>, here: Option<&str>) -> bool {
     from.is_some_and(|f| here != Some(f))
 }
 
+const SHOWN: usize = 10;
+
+pub fn listed(servers: &[String]) -> String {
+    let more = servers.len().saturating_sub(SHOWN);
+    let rest = (more > 0).then(|| format!("… (+{more})"));
+    servers.iter().take(SHOWN).cloned().chain(rest).collect::<Vec<_>>().join("\n")
+}
+
 impl Config {
+    pub fn servers(&self, icons: bool) -> Vec<String> {
+        let portals = self.fences.iter().flat_map(|f| &f.tabs).filter_map(|t| t.portal.as_ref());
+        let icons = self.faces.iter().filter(|_| icons).map(|f| &f.file);
+        let mut found: Vec<String> =
+            portals.chain(icons).map(|p| p.to_string_lossy().into_owned()).filter(|p| super::names::network(p)).collect();
+        found.sort();
+        found.dedup();
+        found
+    }
+
+    pub fn strange_servers(&self, other: &Config, foreign: bool) -> Vec<String> {
+        let known = self.servers(true);
+        other.servers(!foreign).into_iter().filter(|s| !known.contains(s)).collect()
+    }
+
+    pub fn without(mut self, servers: &[String]) -> Config {
+        let local = |t: &Tab| !t.portal.as_ref().is_some_and(|p| servers.iter().any(|s| *s == p.to_string_lossy()));
+        self.fences.iter_mut().for_each(|f| f.tabs.retain(local));
+        self.fences.retain(|f| !f.tabs.is_empty());
+        self.faces.retain(|f| !servers.iter().any(|s| *s == f.file.to_string_lossy()));
+        self.sanitized()
+    }
+
     pub fn import(&self, other: Config, foreign: bool, dirs: &[u64]) -> Imported {
         let other =
             Config { autostart: self.autostart, auto_update: self.auto_update, theme: self.theme, layouts: self.layouts.clone(), ..other };
@@ -54,7 +85,8 @@ impl Config {
             (i.orphans, i.foreign) = (vec![], true);
             let kept = self.fences.iter().flat_map(|f| f.tabs.iter().map(move |t| (f, t))).filter(|(_, t)| t.files() && !t.pins.is_empty());
             let at = kept.clone().next().map(|(f, _)| (f.x, f.y));
-            let tabs: Vec<Tab> = kept.map(|(_, t)| t.clone()).collect();
+            let tabs: Vec<Tab> = kept.map(|(_, t)| Tab { system: vec![], kinds: vec![], expire: None, ..t.clone() }).collect();
+            i.cfg.faces = self.faces.clone();
             if let Some(at) = at.filter(|_| self.keep_on_desktop) {
                 i.cfg.gather(tabs, at);
             }
@@ -121,6 +153,41 @@ mod tests {
         let ok = export(&Config::default(), Some("abc")).unwrap();
         assert!(is_export(&ok) && is_export(&[[0xEF, 0xBB, 0xBF].as_slice(), &ok].concat()));
         assert!(!is_export(br#"{"name": "pkg", "version": "1.0.0"}"#) && !is_export(br#"{"fences": 3}"#) && !is_export(b"[]"));
+    }
+
+    #[test]
+    fn folders_on_a_server_can_be_left_out_of_a_file_from_somebody_else() {
+        let portal = |id, p: &str| Tab { id, portal: Some(p.into()), ..Tab::default() };
+        let mut a = Fence::new(1, "A", (0, 0, 300, 200), Look::default());
+        a.tabs.extend([portal(5, r"\\evil.example\s"), portal(6, r"C:\Docs")]);
+        let mut b = Fence::new(2, "B", (0, 0, 300, 200), Look::default());
+        b.tabs = vec![portal(7, "//evil.example/s"), portal(8, "//evil.example/s")];
+        let c = Config { fences: vec![a, b], ..Config::default() };
+        assert_eq!(c.servers(true), ["//evil.example/s", r"\\evil.example\s"], "each one is named once in the question");
+        let kept = c.clone().without(&c.servers(true));
+        assert!(kept.servers(true).is_empty(), "Windows never signs in to a server the user did not choose");
+        assert_eq!(kept.fences.iter().map(|f| (f.id, f.tabs.len())).collect::<Vec<_>>(), [(1, 2)]);
+    }
+
+    #[test]
+    fn the_question_tells_how_many_servers_it_does_not_show_and_leaves_out_known_ones() {
+        let of = |n: usize| {
+            let tab = |i: usize| Tab { id: i as u64 + 1, portal: Some(format!(r"\\nas{i:02}\s").into()), ..Tab::default() };
+            let mut f = Fence::new(1, "A", (0, 0, 9, 9), Look::default());
+            f.tabs = (0..n).map(tab).collect();
+            Config { fences: vec![f], ..Config::default() }
+        };
+        let shown = listed(&of(13).servers(true));
+        assert_eq!((shown.lines().count(), shown.lines().last()), (11, Some("… (+3)")));
+        assert_eq!(listed(&of(2).servers(true)).lines().count(), 2);
+        assert_eq!(of(2).strange_servers(&of(3), true), [r"\\nas02\s"], "a server this PC already uses is not asked about");
+        assert_eq!(of(3).without(&[r"\\nas02\s".into()]).servers(true).len(), 2, "and it stays when the new one is refused");
+        let mut icon = of(1);
+        icon.set_face(std::path::Path::new(r"C:\a.txt"), Some((r"\\evil\s\a.ico".into(), 0)));
+        icon.set_face(std::path::Path::new(r"C:\b.txt"), Some((r"C:\i.ico".into(), 0)));
+        assert_eq!(of(1).strange_servers(&icon, false), [r"\\evil\s\a.ico"], "an icon read from a server is asked about too");
+        assert!(of(1).strange_servers(&icon, true).is_empty(), "another PC's icons are not imported, so they are not asked about");
+        assert_eq!(icon.without(&[r"\\evil\s\a.ico".into()]).faces.len(), 1);
     }
 
     #[test]
@@ -191,8 +258,14 @@ mod tests {
             ..Config::default()
         };
         mine.pin(1, 1, vec![Pin { path: r"C:\U\Desktop\a.pdf".into(), id: 3 }]);
-        let theirs = Config { fences: vec![Fence::new(1, "X", (0, 0, 300, 200), Look::default())], ..Config::default() };
+        let own = std::path::Path::new(r"C:\U\Desktop\a.pdf");
+        mine.set_face(own, Some((r"C:\x.ico".into(), 2)));
+        mine.fences[0].tabs[0].system = vec![Sys::RecycleBin];
+        mine.fences[0].tabs[0].expire = Some(crate::domain::matching::Expire { days: 3, fence: 99, tab: 99 });
+        let mut theirs = Config { fences: vec![Fence::new(1, "X", (0, 0, 300, 200), Look::default())], ..Config::default() };
+        theirs.fences[0].tabs[0].system = vec![Sys::RecycleBin];
         let i = mine.import(theirs.clone(), true, &[1]);
+        assert_eq!(i.cfg.face(own).map(|f| f.index), Some(2), "this PC's own icons stay");
         assert_eq!(i.cfg.pinned(), mine.pinned(), "files kept on this desktop are not left loose");
         let f = i.cfg.fences.iter().find(|f| f.tabs.iter().any(|t| !t.pins.is_empty())).unwrap();
         assert_eq!((f.x, f.y, f.tabs[0].title.as_str(), i.cfg.fences.len()), (40, 60, "Bills", 2));
@@ -205,8 +278,8 @@ mod tests {
     fn undo_after_a_screen_change_keeps_the_fences_on_the_screens() {
         use crate::domain::screens::{Adapt, Screen};
         let two = [
-            Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040] },
-            Screen { full: [1920, 0, 3840, 1080], work: [1920, 0, 3840, 1040] },
+            Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040], dpi: 96 },
+            Screen { full: [1920, 0, 3840, 1080], work: [1920, 0, 3840, 1040], dpi: 96 },
         ];
         let fences = vec![Fence::new(1, "Far", (2500, 100, 300, 200), Look::default())];
         let mut c = Config { screens: two.to_vec(), screen_adapt: Adapt::Scale, fences, ..Config::default() };
@@ -219,7 +292,7 @@ mod tests {
 
     #[test]
     fn this_pc_keeps_its_own_screens_and_updates() {
-        let screens = vec![crate::domain::screens::Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040] }];
+        let screens = vec![crate::domain::screens::Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040], dpi: 96 }];
         let mine = Config {
             auto_update: false,
             version: Some("1.0.0".into()),

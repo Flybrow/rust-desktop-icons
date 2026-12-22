@@ -109,6 +109,11 @@ mod tests {
     use super::*;
     use crate::settings::rows::{Act, header, note, row, title};
 
+    fn everything() -> usize {
+        use crate::settings::nav;
+        nav::entries(&(0..nav::PAGES.len()).collect::<Vec<_>>()).len()
+    }
+
     #[test]
     fn row_layout() {
         let rows = vec![header("A"), row("b", Ctl::Button, Act::Check, 'x'), row("c", Ctl::Toggle(true), Act::AutoSort, 'x'), note("n")];
@@ -174,8 +179,8 @@ mod tests {
         for k in [96, 120, 144, 168, 192] {
             for height in [438, 506, 569, 600] {
                 let px = height * k / 96;
-                for (i, &(a, b)) in entries(13, px, k).iter().enumerate() {
-                    let hit = (sidebar_at(13, px, k, a), sidebar_at(13, px, k, b - 1));
+                for (i, &(a, b)) in entries(everything(), px, k).iter().enumerate() {
+                    let hit = (sidebar_at(everything(), px, k, a), sidebar_at(everything(), px, k, b - 1));
                     assert_eq!(hit, (Some(i), Some(i)), "scale {k}, height {height}: a click anywhere on an entry opens that entry");
                 }
             }
@@ -185,10 +190,10 @@ mod tests {
     #[test]
     fn the_sidebar_and_the_rows_fit_small_screens() {
         use crate::settings::rows::{HEIGHT, TOP, WIDTH};
-        assert_eq!(item(HEIGHT, 13), ITEM, "the usual window keeps 40 px entries");
+        assert_eq!(item(HEIGHT, everything()), ITEM, "the usual window keeps 40 px entries");
         for height in [300, 438, 506, 569] {
-            let it = item(height, 13);
-            assert!(TOP + 2 * SIDE_TOP + 13 * it <= height && it >= 1, "{height}: every entry is inside the window");
+            let it = item(height, everything());
+            assert!(TOP + 2 * SIDE_TOP + everything() as i32 * it <= height && it >= 1, "{height}: every entry is inside the window");
         }
         assert_eq!((width(1920), width(853), width(400)), (WIDTH, 829, MIN_W));
         let r = crate::settings::rows::row("r", Ctl::Toggle(true), crate::settings::rows::Act::Check, 'x');

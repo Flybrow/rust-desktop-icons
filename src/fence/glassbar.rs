@@ -1,4 +1,4 @@
-use super::header::{room, segment, strip, title_align as align};
+use super::header::{room, segment, segment_at, strip, title_align as align};
 use crate::{
     domain::{Fence, color, vertical},
     layered::Frame,
@@ -41,7 +41,7 @@ pub(super) fn text(
 pub(super) fn shapes(
     c: &mut Canvas,
     f: &Fence,
-    (active, plain): (Option<usize>, bool),
+    (active, plain): (Option<f32>, bool),
     (edge, radii): ((bool, i32), [i32; 4]),
     s: &impl Fn(i32) -> i32,
 ) {
@@ -49,7 +49,8 @@ pub(super) fn shapes(
     if let Some(col) = f.look.bar_color {
         c.rrect(strip((c.w, t), edge, s), Radii::px(radii, s), flat(premul(col, (f.look.alpha as u32 * 4 / 5) as u8)), (0, t), false);
     }
-    let Some((x0, x1)) = active.filter(|_| plain).and_then(|i| tabs(f, c.w).get(i).copied()) else { return };
+    let n = f.tabs.len();
+    let Some((x0, x1)) = active.filter(|_| plain && n > 1).map(|i| segment_at(c.w, n, i)) else { return };
     let fill = if color::ink(f.look.bar()) == 0 { premul(0, 16) } else { premul(0xFF_FFFF, 26) };
     c.rrect((x0 + s(4), cy - s(13), x1 - s(4), cy + s(13)), s(r.min(8)) as f32, flat(fill), (0, t), false);
 }

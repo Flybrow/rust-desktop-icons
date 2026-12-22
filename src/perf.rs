@@ -35,6 +35,13 @@ pub fn span<R>(what: &str, h: isize, f: impl FnOnce() -> R) -> R {
     r
 }
 
+#[cfg(debug_assertions)]
+pub fn slow(var: &str) {
+    if let Some(ms) = std::env::var(var).ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+}
+
 pub fn flush() {
     if !*ON {
         return;

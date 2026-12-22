@@ -82,6 +82,12 @@ fn height(h: HWND) -> i32 {
     tallest.min(area.bottom - area.top - scale(h, 60))
 }
 
+pub fn follow() {
+    if !act::acting() {
+        refresh();
+    }
+}
+
 pub fn refresh() {
     let Some(h) = hwnd() else { return };
     let (r, area) = (window_rect(h), work_area(&window_rect(h)));
@@ -147,7 +153,7 @@ fn show(fence: Option<u64>) {
             stop_capture();
             with(|a| a.panel.as_mut().map(|p| (p.fence, p.page, p.scroll, p.hover) = (fence, 0, 0, None)));
         }
-        let _ = unsafe { SetForegroundWindow(h) };
+        activate(h);
         return refresh();
     }
     let Some(h) = popup::open(CLASS, WS_EX_LAYERED | WS_EX_APPWINDOW, rows::WIDTH, |a| a.top + sys_scale(60)) else { return };
@@ -286,7 +292,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 act::click(h, i, link);
             }
         }
-        WM_MOUSEWHEEL if scroll_by(h, wheel(wp) * scale(h, LINE) / 120) => paint::render(h),
+        WM_MOUSEWHEEL if scroll_by(h, wheel_px(wp, scale(h, LINE))) => paint::render(h),
         WM_KEYDOWN | WM_SYSKEYDOWN if capturing().is_some() => capture(wp.0 as u16),
         WM_CHAR | WM_SYSCHAR if capturing().is_some() => {}
         WM_KEYDOWN if wp.0 as u16 == VK_ESCAPE.0 => close(),
@@ -304,6 +310,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_DESTROY => {
             let held = capturing().is_some();
             with(|a| a.panel = None);
+            crate::tray::timers::trim_soon();
             if held {
                 hotkeys::register();
             }

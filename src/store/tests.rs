@@ -1,6 +1,9 @@
 use super::*;
 use crate::domain::{Fence, Look};
-use std::ffi::OsStr;
+use std::{
+    ffi::OsStr,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 pub(super) fn tmp(tag: &str) -> PathBuf {
     let d = env::temp_dir().join(format!("rdi-test-{tag}-{}", std::process::id()));
@@ -107,13 +110,19 @@ fn relocation_across_volumes() {
     let src = d.join("dir");
     fs::create_dir_all(src.join("sub")).unwrap();
     fs::write(src.join("sub").join("f.txt"), "x").unwrap();
-    std::process::Command::new("attrib").arg("+h").arg(&src).status().unwrap();
+    crate::win::silent("attrib").arg("+h").arg(&src).status().unwrap();
     relocate(&src, &d.join("copy")).unwrap();
     assert!(!src.exists());
     let hidden = std::os::windows::fs::MetadataExt::file_attributes(&fs::metadata(d.join("copy")).unwrap()) & 0x2;
     assert_eq!(hidden, 0x2, "a moved folder keeps its attributes (desktop.ini customizations need them)");
     assert_eq!(fs::read_to_string(d.join("copy").join("sub").join("f.txt")).unwrap(), "x");
     assert!(relocate(&d.join("missing"), &d.join("x")).is_err() && !d.join("x").exists());
+    let (from, to) = (d.join("from"), d.join("to"));
+    fs::create_dir_all(&from).unwrap();
+    ["kept.txt", "gone.txt"].iter().for_each(|n| fs::write(from.join(n), "x").unwrap());
+    let lost = copy::relocate_with(&from, &to, || fs::remove_file(to.join("gone.txt")).unwrap(), |_| Ok(()));
+    assert!(lost.is_err() && from.join("gone.txt").exists(), "a file whose copy disappeared is never deleted");
+    assert!(to.join("kept.txt").exists() && !from.join("kept.txt").exists());
     fs::create_dir_all(d.join("desk")).unwrap();
     fs::write(d.join("copy").join("g.txt"), "y").unwrap();
     let (moved, errors) = evacuate(&d.join("copy"), &d.join("desk"));
@@ -258,7 +267,7 @@ fn relocation_never_follows_junctions() {
     let src = d.join("dir");
     fs::create_dir_all(src.join("sub")).unwrap();
     fs::write(src.join("sub").join("f.txt"), "x").unwrap();
-    let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(src.join("loop")).arg(&src).output().unwrap();
+    let made = crate::win::silent("cmd").args(["/c", "mklink", "/J"]).arg(src.join("loop")).arg(&src).output().unwrap();
     assert!(made.status.success() && fs::symlink_metadata(src.join("loop")).is_ok_and(|m| m.file_type().is_symlink()));
     let err = relocate(&src, &d.join("copy")).unwrap_err();
     assert!(err.to_string().contains("loop"), "{err}");
@@ -305,11 +314,55 @@ fn a_damaged_config_never_becomes_the_backup() {
 #[test]
 fn uninstall_removes_only_app_files_and_kept_installers() {
     assert!(
-        ["config.json", "config.json.bak", "keep.journal", "errors.log", "rdi_hook-ab.dll", "rust-desktop-icons-1.4.1-x64.msi"]
-            .iter()
-            .all(|n| ours(n))
+        [
+            "config.json",
+            "config.json.bak",
+            "keep.journal",
+            "errors.log",
+            "rdi_hook-ab.dll",
+            "0123456789abcdef.px",
+            "rust-desktop-icons-1.4.1-x64.msi"
+        ]
+        .iter()
+        .all(|n| ours(n))
     );
     assert!(!["report.pdf", "rust-desktop-icons-notes.txt", "photo.msi"].iter().any(|n| ours(n)));
+}
+
+#[test]
+fn every_damaged_config_is_kept() {
+    assert!(damaged("config.json.bad-1766400000") && damaged("config.json.bak.bad-1766400000"));
+    assert!(!damaged("config.json") && !damaged("config.json.bak") && !damaged("errors.log"));
+}
+
+#[test]
+fn a_folder_with_an_open_file_is_busy_not_failed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("busydir");
+    let (src, dest) = (d.join("project"), d.join("tab"));
+    fs::create_dir_all(&src).unwrap();
+    fs::create_dir_all(&dest).unwrap();
+    fs::write(src.join("report.docx"), b"x").unwrap();
+    let open = fs::OpenOptions::new().read(true).share_mode(1).open(src.join("report.docx")).unwrap();
+    let e = move_into(&src, &dest).unwrap_err();
+    assert!(held(&e, &src), "{e}");
+    assert!(!held(&e, &src.join("report.docx")), "refused access to a file is a real failure");
+    drop(open);
+    assert!(move_into(&src, &dest).is_ok());
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_file_in_use_is_not_copied_to_another_drive_first() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("inuse");
+    let src = d.join("film.mp4");
+    fs::write(&src, b"frames").unwrap();
+    let open = fs::OpenOptions::new().read(true).share_mode(1).open(&src).unwrap();
+    assert!(files::free(&src).is_err_and(|e| files::busy(&e)));
+    drop(open);
+    assert!(files::free(&src).is_ok() && files::free(&d.join("gone")).is_ok());
+    let _ = fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -319,11 +372,11 @@ fn a_file_still_open_elsewhere_is_busy_not_failed() {
     let (src, dest) = (d.join("recording.mp4"), d.join("tab"));
     fs::write(&src, b"frames").unwrap();
     fs::create_dir_all(&dest).unwrap();
-    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&src).unwrap();
+    let open = fs::OpenOptions::new().read(true).share_mode(0).open(&src).unwrap();
     let e = move_into(&src, &dest).unwrap_err();
-    assert!(busy(&e), "{e}");
-    drop(held);
-    assert!(move_into(&src, &dest).is_ok() && !busy(&io::Error::from(io::ErrorKind::NotFound)));
+    assert!(held(&e, &src), "{e}");
+    drop(open);
+    assert!(move_into(&src, &dest).is_ok() && !held(&io::Error::from(io::ErrorKind::NotFound), &src));
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -354,14 +407,14 @@ fn read_only_folders_move_whole_across_volumes() {
     fs::create_dir_all(src.join("inner")).unwrap();
     fs::write(src.join("inner").join("f.txt"), "x").unwrap();
     for p in [&src, &src.join("inner")] {
-        std::process::Command::new("attrib").arg("+r").arg(p).status().unwrap();
+        crate::win::silent("attrib").arg("+r").arg(p).status().unwrap();
     }
     relocate(&src, &d.join("moved")).expect("a read-only folder is moved");
     assert!(!src.exists(), "no empty read-only folder is left behind");
     relocate(&d.join("moved"), &d.join("back")).expect("and moved back out of the fence");
     assert!(!d.join("moved").exists() && d.join("back").join("inner").join("f.txt").exists());
-    std::process::Command::new("attrib").arg("-r").arg("/s").arg("/d").arg(d.join("back")).status().unwrap();
-    std::process::Command::new("attrib").arg("-r").arg(d.join("back")).status().unwrap();
+    crate::win::silent("attrib").arg("-r").arg("/s").arg("/d").arg(d.join("back")).status().unwrap();
+    crate::win::silent("attrib").arg("-r").arg(d.join("back")).status().unwrap();
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -377,6 +430,88 @@ fn a_name_ending_in_a_dot_moves_that_file_not_its_twin() {
     assert_eq!(fs::read_to_string(d.join("foo")).unwrap(), "plain", "the twin without the dot stays");
     let _ = fs::remove_file(raw(&to.join("foo.")));
     let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_folder_with_twins_that_differ_by_a_final_dot_crosses_drives_whole() {
+    let d = tmp("twins");
+    let raw = |p: PathBuf| PathBuf::from(format!(r"\\?\{}", p.display()));
+    let (src, dst) = (d.join("pack"), d.join("moved"));
+    fs::create_dir_all(&src).unwrap();
+    [("foo", "plain"), ("foo.", "dot"), ("bar ", "space")].iter().for_each(|(n, t)| fs::write(raw(src.join(n)), t).unwrap());
+    relocate(&src, &dst).unwrap();
+    let read = |n: &str| fs::read_to_string(raw(dst.join(n))).unwrap_or_default();
+    assert_eq!([read("foo"), read("foo."), read("bar ")], ["plain", "dot", "space"]);
+    assert!(!src.exists());
+    let _ = fs::remove_dir_all(raw(d));
+}
+
+#[test]
+fn a_file_is_deleted_only_once_its_copy_is_on_the_disk() {
+    let d = tmp("flush");
+    fs::write(d.join("a.txt"), "a").unwrap();
+    let full = copy::relocate_with(&d.join("a.txt"), &d.join("b.txt"), || {}, |_| Err(io::ErrorKind::StorageFull.into()));
+    assert!(full.is_err() && d.join("a.txt").exists() && !d.join("b.txt").exists(), "{full:?}");
+    let ro = d.join("ro.txt");
+    fs::write(&ro, "r").unwrap();
+    let mut p = fs::metadata(&ro).unwrap().permissions();
+    p.set_readonly(true);
+    fs::set_permissions(&ro, p).unwrap();
+    relocate(&ro, &d.join("moved.txt")).unwrap();
+    let moved = fs::metadata(d.join("moved.txt")).unwrap();
+    assert!(moved.permissions().readonly() && !ro.exists(), "a read-only file is flushed too and stays read-only");
+    let _ = crate::win::silent("attrib").arg("-r").arg(d.join("moved.txt")).status();
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn every_copy_of_a_big_folder_is_on_the_disk_before_its_source_goes() {
+    let d = tmp("flushall");
+    let (src, dst) = (d.join("src"), d.join("dst"));
+    fs::create_dir_all(&src).unwrap();
+    (0..100).for_each(|i| fs::write(src.join(format!("{i:03}.txt")), "x").unwrap());
+    let there = AtomicUsize::new(0);
+    let failed = copy::relocate_with(
+        &src,
+        &dst,
+        || {},
+        |p| {
+            there.fetch_add(src.join("099.txt").exists() as usize, Ordering::Relaxed);
+            if p.ends_with("000.txt") { Err(io::ErrorKind::StorageFull.into()) } else { Ok(()) }
+        },
+    );
+    assert!(failed.is_err() && src.join("000.txt").exists() && !dst.join("000.txt").exists(), "{failed:?}");
+    assert_eq!(there.into_inner(), 100, "all 100 copies are flushed, and no source goes before the last one is");
+    assert_eq!(fs::read_dir(&dst).unwrap().count(), 99);
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_reader_of_the_new_copy_does_not_stop_a_move() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp("reader");
+    fs::write(d.join("a.txt"), "a").unwrap();
+    let to = d.join("b.txt");
+    let mut held = None;
+    let open = || held = fs::OpenOptions::new().read(true).share_mode(1).open(&to).ok();
+    copy::relocate_with(&d.join("a.txt"), &to, open, copy::flush).unwrap();
+    assert!(held.is_some() && !d.join("a.txt").exists());
+    drop(held);
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn the_longest_names_cross_drives() {
+    let d = tmp("longname");
+    let name = format!("{}.txt", "n".repeat(250));
+    let (from, to) = (d.join(&name), d.join("to"));
+    fs::create_dir_all(&to).unwrap();
+    let raw = |p: &Path| PathBuf::from(format!(r"\\?\{}", p.display()));
+    fs::write(raw(&from), "long").unwrap();
+    relocate(&from, &to.join(&name)).unwrap();
+    assert_eq!(fs::read_to_string(raw(&to.join(&name))).unwrap(), "long");
+    assert_eq!(fs::read_dir(&to).unwrap().count(), 1);
+    fs::remove_dir_all(raw(&d)).unwrap();
 }
 
 fn store_name(p: &Path) -> String {
@@ -396,15 +531,40 @@ fn a_move_that_stops_half_way_ends_the_undo_history() {
     let src = d.join("folder");
     fs::create_dir_all(src.join("target")).unwrap();
     fs::write(src.join("f.txt"), "x").unwrap();
-    std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(src.join("link")).arg(src.join("target")).output().unwrap();
-    std::process::Command::new("attrib").arg("+r").arg(&src).status().unwrap();
+    crate::win::silent("cmd").args(["/c", "mklink", "/J"]).arg(src.join("link")).arg(src.join("target")).output().unwrap();
+    crate::win::silent("attrib").arg("+r").arg(&src).status().unwrap();
     crate::undo::since(Config::default());
     assert!(crate::undo::available());
     assert!(relocate(&src, &d.join("moved")).is_err(), "the junction stays behind");
     assert!(d.join("moved").join("f.txt").exists() && !src.join("f.txt").exists());
     assert!(!crate::undo::available(), "an older step would not undo this half move, so the history ends here");
     assert!(fs::metadata(&src).unwrap().permissions().readonly(), "the folder left in place keeps its read-only customization");
-    std::process::Command::new("attrib").arg("-r").arg(&src).status().unwrap();
+    crate::win::silent("attrib").arg("-r").arg(&src).status().unwrap();
     let _ = fs::remove_dir(src.join("link"));
     let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_hook_still_loaded_by_explorer_does_not_keep_the_data_folder() {
+    let d = tmp("mapped");
+    let hook = d.join("hook");
+    fs::create_dir_all(&hook).unwrap();
+    let dll = hook.join("rdi_hook-0123456789ab.dll");
+    fs::copy(r"C:\Windows\System32\version.dll", &dll).unwrap();
+    let name = windows::core::HSTRING::from(dll.as_os_str());
+    use windows::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, LoadLibraryExW};
+    let held = unsafe { LoadLibraryExW(&name, None, DONT_RESOLVE_DLL_REFERENCES) }.unwrap();
+    assert!(fs::remove_file(&dll).is_err(), "Windows refuses to delete a loaded DLL");
+    clear(&hook);
+    assert!(!hook.exists());
+    let _ = unsafe { windows::Win32::Foundation::FreeLibrary(held) };
+    let _ = fs::remove_file(std::env::temp_dir().join(format!("{}-rdi_hook-0123456789ab.dll", std::process::id())));
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_listing_cut_short_is_an_error_not_a_smaller_folder() {
+    let cut = [Ok(PathBuf::from("a")), Err(io::Error::other("the drive is gone")), Ok(PathBuf::from("b"))];
+    assert!(whole(cut.into_iter()).is_err());
+    assert_eq!(whole([Ok(PathBuf::from("a"))].into_iter()).unwrap(), [PathBuf::from("a")]);
 }

@@ -18,7 +18,7 @@ thread_local! {
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
-        WM_LBUTTONDOWN | WM_RBUTTONDOWN => super::end_peek(),
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN => super::leave_peek(),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }

@@ -1,4 +1,4 @@
-use super::grid::Align;
+use super::{cluster, grid::Align};
 
 pub fn ideographic(c: char) -> bool {
     matches!(
@@ -35,15 +35,16 @@ pub fn stack(n: usize, line: i32, (from, to): (i32, i32), align: Align) -> Vec<i
     (0..shown).map(|i| start + i as i32 * line).collect()
 }
 
-pub fn column(title: &str, line: i32, (from, to): (i32, i32), align: Align) -> Vec<(char, i32)> {
-    let mut chars: Vec<char> = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+pub fn column(title: &str, line: i32, (from, to): (i32, i32), align: Align) -> Vec<(String, i32)> {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut cells = cluster::of(&title);
     let room = ((to - from).max(0) / line.max(1)) as usize;
-    if chars.len() > room {
-        chars.truncate(room.saturating_sub(1));
-        chars.extend((room > 0).then_some('…'));
+    if cells.len() > room {
+        cells.truncate(room.saturating_sub(1));
+        cells.extend((room > 0).then_some("…"));
     }
-    let ys = stack(chars.len(), line, (from, to), align);
-    chars.into_iter().zip(ys).collect()
+    let ys = stack(cells.len(), line, (from, to), align);
+    cells.into_iter().map(String::from).zip(ys).collect()
 }
 
 #[cfg(test)]
@@ -66,18 +67,22 @@ mod tests {
         assert_eq!(stack(10, 20, (0, 100), Align::Left), vec![0, 20, 40, 60, 80]);
         assert_eq!(stack(3, 40, (10, 50), Align::Left), vec![10]);
         assert_eq!(stack(3, 20, (10, 50), Align::Left), vec![10, 30]);
-        assert_eq!(column("abc", 20, (10, 50), Align::Left), vec![('a', 10), ('…', 30)]);
+        assert_eq!(column("abc", 20, (10, 50), Align::Left), vec![("a".into(), 10), ("…".into(), 30)]);
         assert_eq!(stack(0, 20, (0, 100), Align::Center), Vec::<i32>::new());
         assert_eq!(stack(1, 0, (0, 100), Align::Left), vec![0]);
     }
 
     #[test]
     fn columns_keep_one_space_and_end_with_an_ellipsis_when_cut() {
-        let chars = |v: Vec<(char, i32)>| v.into_iter().map(|(c, _)| c).collect::<String>();
-        assert_eq!(column("  文件   夹 ", 10, (0, 100), Align::Left), vec![('文', 0), ('件', 10), (' ', 20), ('夹', 30)]);
+        let chars = |v: Vec<(String, i32)>| v.into_iter().map(|(c, _)| c).collect::<String>();
+        let ys = |v: Vec<(String, i32)>| v.into_iter().map(|(_, y)| y).collect::<Vec<_>>();
+        let cells = column("  文件   夹 ", 10, (0, 100), Align::Left);
+        assert_eq!((chars(cells.clone()), ys(cells)), ("文件 夹".into(), vec![0, 10, 20, 30]));
         assert_eq!(chars(column("分区一二三四", 10, (0, 30), Align::Left)), "分区…");
         assert_eq!(chars(column("分区", 10, (0, 20), Align::Left)), "分区");
-        assert_eq!(column("分区", 10, (0, 25), Align::Right), vec![('分', 5), ('区', 15)]);
+        assert_eq!(ys(column("分区", 10, (0, 25), Align::Right)), vec![5, 15]);
+        let family = "区\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}か\u{3099}";
+        assert_eq!(ys(column(family, 10, (0, 100), Align::Left)), vec![0, 10, 20], "an emoji or a letter with its mark takes one cell");
         assert_eq!(chars(column("分区", 10, (0, 10), Align::Left)), "…");
         assert!(column("分区", 10, (0, 9), Align::Left).is_empty());
         assert!(column("   ", 10, (0, 100), Align::Center).is_empty());

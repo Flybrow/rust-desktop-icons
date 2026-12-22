@@ -1,13 +1,14 @@
 use super::level::{LEVELS, PAD, TEXT_X};
 use crate::{
+    domain::motion,
     layered::{Frame, Labels, chrome, glyph, popup},
-    render::{flat, premul},
+    render::{blend_fit, flat, premul},
     win::{Entry, scale},
 };
 use std::hash::{Hash, Hasher};
 use windows::Win32::{
     Foundation::{HWND, RECT},
-    Graphics::Gdi::{DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_RIGHT, DT_RTLREADING, DT_SINGLELINE, DT_VCENTER, FW_NORMAL, HFONT},
+    Graphics::Gdi::{DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, FW_NORMAL, HFONT},
 };
 
 struct Look<'a> {
@@ -18,10 +19,14 @@ struct Look<'a> {
     rtl: bool,
 }
 
+fn aligned(rtl: bool) -> DRAW_TEXT_FORMAT {
+    DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | if rtl { DT_RIGHT } else { DT_LEFT }
+}
+
 fn texts(frame: &mut Frame, l: &Look, (font, icons, small): (HFONT, HFONT, HFONT), s: &impl Fn(i32) -> i32, key: u64) -> [Labels; 3] {
     crate::perf::mark("menu.text", 0, 0.);
     let at = |y0: i32, y1: i32, (a, b): (i32, i32)| RECT { left: a, top: y0, right: b, bottom: y1 };
-    let text = DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | if l.rtl { DT_RIGHT | DT_RTLREADING } else { DT_LEFT };
+    let text = aligned(l.rtl);
     let center = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
     let arrow = if l.rtl { glyph::CHEVRON_LEFT } else { glyph::CHEVRON_RIGHT };
     for &(e, y0, y1) in l.rows.iter().filter(|(e, _, _)| !e.off) {
@@ -55,9 +60,18 @@ fn texts(frame: &mut Frame, l: &Look, (font, icons, small): (HFONT, HFONT, HFONT
     [main, dim, accent]
 }
 
-pub(super) fn render(win: HWND) {
+pub(super) fn render(win: HWND) -> bool {
     let s = move |v| scale(win, v);
-    popup::paint(win, "menu", |frame, a| {
+    let fading = LEVELS.with_borrow_mut(|st| {
+        let lv = st.levels.iter_mut().find(|l| l.win == win)?;
+        let q = motion::ease_out(motion::progress(lv.born?, motion::MENU_MS, crate::win::now_ms()));
+        if q >= 1. {
+            lv.born = None;
+        }
+        Some(((lv.home.0, lv.home.1 - ((1. - q) * s(motion::MENU_SLIDE) as f32).round() as i32), (q * 255.).round() as u8))
+    });
+    let at = fading.or_else(|| LEVELS.with_borrow(|st| st.levels.iter().find(|l| l.win == win).map(|l| (l.home, 255))));
+    popup::paint_as(win, "menu", at, |frame, a| {
         let fonts = (a.font(s(13), FW_NORMAL.0), a.icon_font(s(13)), a.icon_font(s(9)));
         LEVELS.with_borrow_mut(|st| {
             let rtl = st.rtl;
@@ -65,7 +79,7 @@ pub(super) fn render(win: HWND) {
             let (w, ht, ui) = (frame.w, frame.h, chrome::palette());
             let all = (0, ht);
             let side = move |l: i32, r: i32| if rtl { (w - r, w - l) } else { (l, r) };
-            let inset = s(if lv.items.iter().any(|e| e.glyph.is_some()) { TEXT_X } else { 14 });
+            let inset = s(if lv.items.iter().any(|e| e.glyph.is_some() || e.bitmap.is_some()) { TEXT_X } else { 14 });
             let shown: Vec<(usize, i32, i32)> = lv
                 .ys
                 .iter()
@@ -105,8 +119,39 @@ pub(super) fn render(win: HWND) {
             frame.layers_with(&labels[0], ui.text, (ui.shade, 190), all);
             frame.layers_with(&labels[1], ui.dim, (ui.shade, 190), all);
             frame.layers_with(&labels[2], ui.link, (ui.shade, 190), all);
+            let (slot, size) = (side(s(8), s(30)), s(16));
+            for &(i, y0, y1) in &shown {
+                let e = &lv.items[i];
+                if let Some(p) = e.bitmap.filter(|_| e.glyph.is_none() && !e.sep).and_then(crate::win::bitmap::read) {
+                    let at = ((slot.0 + slot.1 - size) / 2, (y0 + y1 - size) / 2);
+                    blend_fit(frame.canvas.px(), w, &p.px, (p.w, p.h), at, size);
+                }
+            }
             lv.labels = Some(labels);
             Some(())
         })
     });
+    #[cfg(debug_assertions)]
+    super::level::map();
+    fading.is_some_and(|f| f.1 < 255)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_latin_name_in_an_arabic_menu_is_not_written_from_the_right() {
+        let font = crate::app::res_font("Segoe UI", 20, 400, 0);
+        let drawn = |rtl: bool, text: &str, flags: DRAW_TEXT_FORMAT| {
+            let mut f = Frame::new(300, 40).unwrap();
+            f.rtl = rtl;
+            f.text(font, text, RECT { left: 4, top: 4, right: 296, bottom: 36 }, flags);
+            f.flush();
+            f.mask.px().to_vec()
+        };
+        let plain = aligned(false) | DT_RIGHT;
+        assert!(drawn(true, "Notepad++", aligned(true)) == drawn(false, "Notepad++", plain), "the plus signs stay at the end");
+        let _ = unsafe { windows::Win32::Graphics::Gdi::DeleteObject(font.into()) };
+    }
 }

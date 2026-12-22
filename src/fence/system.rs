@@ -7,7 +7,7 @@ use crate::{
 use std::path::PathBuf;
 use windows::Win32::{Foundation::HWND, System::Com::IDataObject};
 
-fn place(list: &[Sys], tab: Option<u64>, shown: bool) {
+pub(super) fn place(list: &[Sys], tab: Option<u64>, shown: bool) {
     change(|c| list.iter().for_each(|s| c.place(*s, tab)));
     for &s in list {
         match (tab, shown) {
@@ -36,10 +36,14 @@ pub(super) fn released(tabs: &[Tab]) {
 pub(super) fn drag(h: HWND, at: (i32, i32), list: Vec<Sys>) {
     with(|a| a.sys_drag = list.clone());
     let image = ghost::at(h, at);
-    let landed = shell::drag_out(h, &paths(&list), image, true, true).landed;
+    let landed = shell::drag_out(h, &paths(&list), image, true, shell::Landing::Ours).landed;
     if with(|a| !std::mem::take(&mut a.sys_drag).is_empty()) == Some(true) && landed {
         place(&list, None, true);
     }
+}
+
+pub(super) fn dragged() -> Vec<PathBuf> {
+    with(|a| paths(&a.sys_drag)).unwrap_or_default()
 }
 
 pub(super) fn dropped(h: HWND, data: Option<&IDataObject>, pt: (i32, i32)) -> bool {

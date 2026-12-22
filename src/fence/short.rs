@@ -1,10 +1,10 @@
-use super::{browse, edit, gaps, host, icon, keys, loader, moveto, native, press, select};
+use super::{browse, edit, gaps, icon, keys, loader, moveto, native, openwith, press, select};
 use crate::{
     app::{App, with},
     domain::{
         order::Gap,
         press::locked_verb,
-        short::{Command, Entry},
+        short::{Command, Entry, listable},
         system::Sys,
     },
     i18n::{self, T},
@@ -22,11 +22,11 @@ const LINE: usize = 201;
 const UNFACE: usize = 202;
 const MORE: usize = 300;
 
-pub(super) fn on_item(h: HWND, t: &Path) {
+pub(super) fn on_item(h: HWND, t: &Path, at: (i32, i32)) {
     let picked = crate::perf::span("menu.focus", h.0 as isize, || select::focus(h, &t.to_path_buf()));
     match loader::gap(t) {
-        true => gaps::menu_for(h, &select::gaps(h)),
-        false => show(h, &picked, cursor_pos(), false),
+        true => gaps::menu_for(h, &select::gaps(h), at),
+        false => show(h, &picked, at, false),
     }
 }
 
@@ -42,6 +42,9 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
     let face = one.is_some_and(|p| with(|a| a.cfg.face(p).is_some()) == Some(true));
     let gap_ok = gaps::allowed(h);
     let (sub, mut targets) = moveto::submenu(h);
+    let document = one.filter(|p| !folder && listable(&crate::store::name(p)));
+    let list = document.filter(|_| with(|a| a.cfg.short.shows(Entry::OpenWith, locked)) == Some(true)).map(|p| openwith::begin(h, p));
+    let mut faces = vec![];
     let Some((m, rtl, pins, moving)) = with(|a| {
         let s = a.cfg.short.clone();
         let fits = |e: Entry| s.shows(e, locked) && e.fits(paths.len(), folder) && (e != Entry::Insert || gap_ok);
@@ -52,9 +55,13 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
             }
         };
         add(a, Entry::Open, g::OPEN);
-        add(a, Entry::OpenWith, g::OPEN_WITH);
+        match &list {
+            Some(list) => a.sub(m, T::OpenWith, list.get(), g::OPEN_WITH),
+            None => add(a, Entry::OpenWith, g::OPEN_WITH),
+        }
         for (i, c) in s.pins.iter().enumerate().filter(|(_, c)| c.usable(locked)) {
             item(m, PIN + i, c.label(), false);
+            faces.extend(crate::store::pins::icon(c).and_then(|p| decorate(m, PIN + i, &p)));
         }
         add(a, Entry::Location, g::FOLDER);
         separator(m);
@@ -85,9 +92,18 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
     if moving {
         sub.keep();
     }
+    if let Some(list) = list {
+        list.keep();
+    }
     tidy(m);
-    let id = crate::layered::menu::track(host::for_menu(h), m, at, rtl);
+    shell::menu::warm(&paths[0]);
+    let (h, id) = super::menu::track(h, m, at, rtl);
+    faces.into_iter().for_each(|b| _ = unsafe { windows::Win32::Graphics::Gdi::DeleteObject(b.into()) });
+    let apps = openwith::end();
     let first = || paths.first().cloned();
+    if one.is_some_and(|p| openwith::handle(h, p, id, &apps)) {
+        return;
+    }
     match id {
         0 => {}
         MORE => native::show(h, paths, at, true),
@@ -101,7 +117,7 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), keyboard: bool) {
         k => match Entry::ALL.get(k.wrapping_sub(1)) {
             Some(Entry::Open) => open(h, paths),
             Some(Entry::OpenWith) => first().iter().for_each(|p| _ = shell::open_with(h, p)),
-            Some(Entry::Location) => first().iter().for_each(|p| _ = shell::locate(p)),
+            Some(Entry::Location) => first().iter().for_each(|p| shell::locate(p)),
             Some(Entry::Cut) => keys::copy(paths, true),
             Some(Entry::Copy) => keys::copy(paths, false),
             Some(Entry::Rename) => first().iter().for_each(|p| edit::item(h, p)),
@@ -129,6 +145,7 @@ fn open(h: HWND, paths: &[PathBuf]) {
         [one] => browse::open(h, one, false),
         _ => {
             paths.iter().for_each(|p| shell::open(p));
+            super::fx::start(h, paths.to_vec(), crate::domain::motion::Kind::Launch);
             select::clear(h);
         }
     }
@@ -137,6 +154,9 @@ fn open(h: HWND, paths: &[PathBuf]) {
 fn run(h: HWND, paths: &[PathBuf], c: &Command, at: (i32, i32)) {
     let Some(native) = shell::menu::build(paths, true) else { return };
     let Some(id) = native.find(c) else { return report::tell(T::PinMissing, c.label()) };
+    if crate::store::pins::icon(c).is_none() {
+        super::native::keep_face(c, native.face(id));
+    }
     let verb = native.verb(id);
     match verb.to_ascii_lowercase().as_str() {
         v if press::locked(h) && locked_verb(v) => {}

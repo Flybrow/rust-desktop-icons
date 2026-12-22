@@ -11,6 +11,7 @@ pub(super) fn enter(h: HWND) {
     if view(h, |v| !std::mem::replace(&mut v.inside, true)) == Some(true) {
         anim::start(h);
         bar_hover(h);
+        super::items::warm(h);
         unsafe { SetTimer(Some(h), PEEK, 200, None) };
     }
 }
@@ -27,10 +28,15 @@ pub(super) fn keep_open(h: HWND, f: impl FnOnce()) {
     flagged(h, |v| &mut v.busy, f);
 }
 
+fn pulled(v: &mut crate::app::View) -> bool {
+    v.drag.is_some() || v.band.is_some() || v.gap_drag.is_some() || v.resize.is_some()
+}
+
 pub(super) fn check(h: HWND) {
     let (x, y) = cursor_pos();
     let inside = unsafe { PtInRect(&window_rect(h), POINT { x, y }) }.as_bool() && crate::win::root_at((x, y)) == h;
-    if inside || view(h, |v| v.edit.is_some() || v.note.is_some() || v.busy) != Some(false) {
+    let held = |v: &mut crate::app::View| pulled(v) || v.edit.is_some() || v.note.is_some() || v.busy;
+    if inside || view(h, held) != Some(false) {
         return;
     }
     let _ = unsafe { KillTimer(Some(h), PEEK) };
@@ -90,7 +96,9 @@ pub(super) fn reveal(h: HWND, p: (i32, i32)) {
 
 pub(super) fn armed(h: HWND) {
     let _ = unsafe { KillTimer(Some(h), REVEAL) };
-    view(h, |v| v.arm = false);
+    if view(h, |v| std::mem::take(&mut v.arm) && !pulled(v)) != Some(true) {
+        return;
+    }
     let (x, y) = cursor_pos();
     let inside = unsafe { PtInRect(&window_rect(h), POINT { x, y }) }.as_bool();
     if inside && view(h, |v| v.reveal) == Some(false) && edge(h, super::cursor(h)).is_some_and(|(touch, _)| touch) {
@@ -112,13 +120,17 @@ fn show(h: HWND, on: bool) {
 }
 
 pub(super) fn toggle(h: HWND) {
-    let (top, bottom) = (window_rect(h).top, layout::side(h) == Side::Bottom);
-    view(h, |v| v.hold = true);
+    let up = super::fence_of(h).filter(|f| f.rolled && layout::side(h) == Side::Bottom);
+    let top = up.map(|f| layout::origin(h, &f, layout::open_size(h, &f)).1);
+    view(h, |v| {
+        v.hold = v.inside;
+        if top.is_some() {
+            (v.side, v.frame) = (Side::Top, None);
+        }
+    });
     update(h, |f| {
         f.rolled ^= true;
-        if bottom && !f.rolled {
-            f.y = top;
-        }
+        f.y = top.unwrap_or(f.y);
     });
     anim::start(h);
 }

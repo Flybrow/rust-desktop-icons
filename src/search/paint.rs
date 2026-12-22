@@ -44,7 +44,7 @@ pub(super) fn render(h: HWND) {
             }
             frame.target(&icons);
             for (i, &k) in st.shown.iter().enumerate().filter(|_| !mask.icons) {
-                shell::draw_icon(frame.dc(), st.all[k].icon, (pad + s(4), row(i) + (s(ROW) - icon) / 2), icon);
+                shell::draw_icon(frame.dc(), st.all[k].icon, (pad + s(4), row(i) + (s(ROW) - icon) / 2), (icon, icon));
             }
             frame.flush();
             for i in 0..st.shown.len() {

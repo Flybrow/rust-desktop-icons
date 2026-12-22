@@ -87,7 +87,8 @@ pub fn package(version: &str) -> String {
 
 pub fn stale(name: &str, current: &str) -> bool {
     let name = name.to_lowercase();
-    name.starts_with(PACKAGE) && name.ends_with(".msi") && !name.starts_with(&format!("{PACKAGE}{current}-"))
+    let version = name.strip_prefix(PACKAGE).filter(|n| n.ends_with(".msi")).and_then(|n| parse(n.split('-').next()?));
+    version.zip(parse(current)).is_some_and(|(v, c)| v < c)
 }
 
 pub fn permille(done: u64, total: u64) -> u32 {
@@ -100,11 +101,11 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn only_installers_of_other_versions_are_stale() {
+    fn only_installers_of_older_versions_are_stale() {
         assert_eq!(package("1.4.1"), "rust-desktop-icons-1.4.1-x64.msi");
         assert!(!stale(&package("1.4.1"), "1.4.1") && !stale("Rust-Desktop-Icons-1.4.1-6956-17.msi", "1.4.1"));
         assert!(
-            stale(&package("1.4.0"), "1.4.1") && stale(&package("1.4.10"), "1.4.1") && stale("rust-desktop-icons-1.4.0-1-2.MSI", "1.4.1")
+            stale(&package("1.4.0"), "1.4.1") && stale(&package("1.4.9"), "1.4.10") && stale("rust-desktop-icons-1.4.0-1-2.MSI", "1.4.1")
         );
         assert!(!stale("rust-desktop-icons-1.4.0.log", "1.4.1") && !stale("other-1.4.0.msi", "1.4.1"));
     }

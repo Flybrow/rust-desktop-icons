@@ -1,7 +1,10 @@
 pub mod anim;
+pub mod areas;
 pub mod autostart;
 pub mod backup;
+pub mod bidi;
 pub mod cloud;
+pub mod cluster;
 pub mod color;
 pub mod columns;
 mod compat;
@@ -16,13 +19,17 @@ pub mod icons;
 pub mod ids;
 pub mod inherit;
 pub mod kind;
+pub mod lanes;
 pub mod layouts;
 mod look;
 pub mod matching;
 mod model;
+pub mod motion;
+pub mod motions;
 pub mod names;
 pub mod note;
 pub mod order;
+pub mod pace;
 pub mod pick;
 pub mod pins;
 pub mod press;
@@ -44,6 +51,7 @@ pub mod theme;
 #[cfg(test)]
 mod upgrade;
 pub mod vertical;
+pub mod wallpaper;
 mod zone;
 
 pub use config::Config;

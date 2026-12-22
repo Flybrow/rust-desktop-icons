@@ -16,6 +16,10 @@ fn target(h: HWND, except: Option<Place>, current: Option<Place>) -> Option<Plac
     let list: Vec<(u64, u64, String)> =
         with(|a| a.cfg.targets().into_iter().filter(|&(f, t, _)| except.is_none_or(|src| !a.cfg.loops_back(src, (f, t)))).collect())
             .unwrap_or_default();
+    if list.is_empty() {
+        crate::report::tell(T::RuleNeedsTab, "");
+        return None;
+    }
     choose(h, list.iter().map(|(f, t, n)| (n.clone(), Some((*f, *t)) == current)).collect()).map(|i| (list[i].0, list[i].1))
 }
 
@@ -23,9 +27,9 @@ fn days(h: HWND, current: u32) -> Option<u32> {
     pick(h, &AGES, current, |d| with(|a| a.t(T::OlderThan).replace("{}", &d.to_string())).unwrap_or_default())
 }
 
-fn edit_name(i: usize, f: impl FnOnce(&mut Vec<NameRule>)) {
+fn edit_name(i: usize, was: &NameRule, f: impl FnOnce(&mut Vec<NameRule>)) {
     change(|c| {
-        if i < c.name_rules.len() {
+        if c.name_rules.get(i) == Some(was) {
             f(&mut c.name_rules)
         }
     });
@@ -42,7 +46,8 @@ pub(super) fn add_name() {
     ask_pattern("*.pdf", |pattern| {
         let Some(h) = hwnd() else { return };
         if let Some((fence, tab)) = target(h, None, None) {
-            change(|c| c.name_rules.push(NameRule { pattern, fence, tab }));
+            change(|c| c.add_name_rule(NameRule { pattern, fence, tab }));
+            crate::rules::warn_blind();
         }
     });
 }
@@ -54,13 +59,13 @@ pub(super) fn name(h: HWND, i: usize) {
         return;
     };
     match choose(h, labels.iter().map(|l| (l.to_string(), false)).collect()) {
-        Some(0) => ask_pattern(&rule.pattern, move |p| edit_name(i, |r| r[i].pattern = p)),
+        Some(0) => ask_pattern(&rule.pattern, |p| edit_name(i, &rule, |r| r[i].pattern = p)),
         Some(1) => {
             if let Some((f, t)) = target(h, None, Some((rule.fence, rule.tab))) {
-                edit_name(i, |r| (r[i].fence, r[i].tab) = (f, t));
+                edit_name(i, &rule, |r| (r[i].fence, r[i].tab) = (f, t));
             }
         }
-        Some(2) => edit_name(i, |r| drop(r.remove(i))),
+        Some(2) => edit_name(i, &rule, |r| drop(r.remove(i))),
         _ => {}
     }
 }

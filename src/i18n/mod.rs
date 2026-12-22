@@ -4,6 +4,7 @@ use crate::domain::{
     grid::Align,
     hotkey::Slot,
     icons::{LabelSize, Spacing},
+    motions::Motion,
     press::Click,
     privacy::Reveal,
     short::Entry,
@@ -18,7 +19,7 @@ mod table;
 
 use table::S;
 
-const N: usize = 317;
+const N: usize = 345;
 
 pub const LANGS: [(&str, &str); 25] = [
     ("en", "English"),
@@ -140,6 +141,22 @@ pub fn reveal(r: Reveal) -> T {
     }
 }
 
+pub fn motion(m: Motion) -> (T, T) {
+    match m {
+        Motion::Press => (T::MPress, T::DMPress),
+        Motion::Launch => (T::MLaunch, T::DMLaunch),
+        Motion::Hover => (T::MHover, T::DMHover),
+        Motion::Select => (T::MSelect, T::DMSelect),
+        Motion::Arrive => (T::MArrive, T::DMArrive),
+        Motion::Reorder => (T::MReorder, T::DMReorder),
+        Motion::Roll => (T::MRoll, T::DMRoll),
+        Motion::Size => (T::MSize, T::DMSize),
+        Motion::Tabs => (T::MTabs, T::DMTabs),
+        Motion::Fade => (T::MFade, T::DMFade),
+        Motion::Menus => (T::MMenus, T::DMMenus),
+    }
+}
+
 pub fn mode(m: Mode) -> T {
     match m {
         Mode::Icons => T::ModeIcons,
@@ -188,7 +205,7 @@ mod tests {
     #[test]
     fn complete_tables() {
         assert!(S.iter().flatten().all(|s| !s.trim().is_empty()));
-        assert_eq!(T::LayoutName as usize, N - 1);
+        assert_eq!(T::MotionsOff as usize, N - 1);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use super::App;
-use crate::{domain::note::fonts, i18n::T, layered, win::*};
+use crate::{domain::note::fonts, i18n::T, win::*};
 use std::{cell::RefCell, collections::HashMap};
 use windows::{
     Win32::{
@@ -71,9 +71,6 @@ impl Drop for App {
         for f in self.fonts.all() {
             let _ = unsafe { DeleteObject(f.into()) };
         }
-        for &(_, b) in &self.glyphs {
-            let _ = unsafe { DeleteObject(b.into()) };
-        }
     }
 }
 
@@ -102,25 +99,13 @@ impl App {
         f
     }
 
-    pub fn glyph(&mut self, ch: char) -> HBITMAP {
-        if let Some(&(_, b)) = self.glyphs.iter().find(|(c, _)| *c == ch) {
-            return b;
-        }
-        let px = sys_scale(16);
-        let b = layered::glyph::bitmap(self.icon_font(px * 3 / 4), ch, px, 0x40_4040).unwrap_or_default();
-        self.glyphs.push((ch, b));
-        b
-    }
-
     pub fn entry(&mut self, m: HMENU, id: usize, k: T, checked: bool, ch: char) {
-        let b = self.glyph(ch);
         item(m, id, self.t(k), checked);
-        icon(m, id as u32, false, (b, ch));
+        glyph(m, id as u32, false, ch);
     }
 
     pub fn sub(&mut self, m: HMENU, k: T, child: HMENU, ch: char) {
-        let b = self.glyph(ch);
         submenu(m, self.t(k), child);
-        icon(m, unsafe { GetMenuItemCount(Some(m)) }.max(1) as u32 - 1, true, (b, ch));
+        glyph(m, unsafe { GetMenuItemCount(Some(m)) }.max(1) as u32 - 1, true, ch);
     }
 }

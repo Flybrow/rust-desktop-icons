@@ -69,10 +69,15 @@ pub(super) fn join(h: HWND) {
     }
 }
 
-pub(super) fn leave(h: HWND) {
-    if let Ok(mut s) = STATE.lock() {
-        s.fences.retain(|f| f.0 != h.0 as isize);
-    }
+pub(super) fn leave(h: HWND) -> bool {
+    let Ok(mut s) = STATE.lock() else { return true };
+    s.fences.retain(|f| f.0 != h.0 as isize);
+    s.fences.is_empty()
+}
+
+#[cfg(test)]
+pub(super) fn joined(h: HWND) -> bool {
+    STATE.lock().unwrap().fences.iter().any(|f| f.0 == h.0 as isize)
 }
 
 pub(super) fn ticked(h: HWND) {

@@ -1,4 +1,4 @@
-use super::{cell::PAD, host, layout, modes, read, reload, render, update, view};
+use super::{cell::PAD, layout, modes, read, reload, render, update, view};
 use crate::{
     app::with,
     domain::{
@@ -97,7 +97,8 @@ pub(super) fn context(h: HWND, p: (i32, i32)) -> bool {
     }) else {
         return true;
     };
-    if let Some(&col) = Col::ALL.get(crate::layered::menu::track(host::for_menu(h), m, cursor_pos(), rtl)).filter(|c| **c != Col::Name) {
+    let (h, picked) = super::menu::track(h, m, super::to_screen(h, p), rtl);
+    if let Some(&col) = Col::ALL.get(picked).filter(|c| **c != Col::Name) {
         update(h, |f| f.active_mut().columns = Some(columns::toggle(&f.active().columns(), col)));
     }
     true

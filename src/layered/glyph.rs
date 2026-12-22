@@ -1,10 +1,3 @@
-use super::Frame;
-use crate::render::premul;
-use windows::Win32::{
-    Foundation::RECT,
-    Graphics::Gdi::{DT_CENTER, DT_SINGLELINE, DT_VCENTER, HBITMAP, HFONT},
-};
-
 pub const RENAME: char = '\u{E8AC}';
 pub const NOTE: char = '\u{E70B}';
 pub const BULLETS: char = '\u{E8FD}';
@@ -64,12 +57,3 @@ pub const COPY: char = '\u{E8C8}';
 pub const MORE: char = '\u{E712}';
 pub const OPEN: char = '\u{E8E5}';
 pub const OPEN_WITH: char = '\u{E7AC}';
-
-pub fn bitmap(font: HFONT, ch: char, px: i32, color: u32) -> Option<HBITMAP> {
-    let mut f = Frame::new(px, px)?;
-    f.text(font, &ch.to_string(), RECT { left: 0, top: 0, right: px, bottom: px }, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    f.flush();
-    let mask = f.mask.px().to_vec();
-    f.canvas().layer(&mask, (0, 0), Some(premul(color, 255)), (0, px));
-    f.export_bitmap()
-}

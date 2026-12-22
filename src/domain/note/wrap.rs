@@ -1,4 +1,8 @@
 use super::{Doc, Line, Pos};
+use crate::domain::{
+    bidi::{self, Order},
+    cluster,
+};
 
 pub struct Metrics {
     pub indent: i32,
@@ -21,13 +25,17 @@ pub struct Row {
     pub y: i32,
     pub h: i32,
     pub base: i32,
-    pub xs: Vec<i32>,
+    pub w: i32,
+    pub rtl: bool,
+    xs: Vec<i32>,
+    order: Option<Order>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Layout {
     pub rows: Vec<Row>,
     pub height: i32,
+    pub width: i32,
 }
 
 fn breaks(adv: &[i32], text: &[char], width: i32) -> Vec<(usize, usize)> {
@@ -36,6 +44,7 @@ fn breaks(adv: &[i32], text: &[char], width: i32) -> Vec<(usize, usize)> {
         return vec![(0, 0)];
     }
     let (mut out, mut start) = (vec![], 0);
+    let whole: Vec<usize> = cluster::starts(text).into_iter().chain([n]).collect();
     while start < n {
         let mut end = start + 1;
         while end < n && adv[end + 1] - adv[start] <= width {
@@ -47,6 +56,8 @@ fn breaks(adv: &[i32], text: &[char], width: i32) -> Vec<(usize, usize)> {
             } else if let Some(k) = (start + 1..=end).rev().find(|&k| text[k - 1] == ' ') {
                 end = k;
             }
+            let at = whole.partition_point(|s| *s <= end);
+            end = whole[..at].last().copied().filter(|s| *s > start).or(whole.get(at).copied()).unwrap_or(n);
         }
         out.push((start, end));
         start = end;
@@ -57,24 +68,54 @@ fn breaks(adv: &[i32], text: &[char], width: i32) -> Vec<(usize, usize)> {
 pub fn layout(doc: &Doc, width: i32, m: &Metrics, shape: &mut impl FnMut(&Line) -> Shape) -> Layout {
     let (mut rows, mut y) = (vec![], 0);
     for (i, line) in doc.lines.iter().enumerate() {
-        let x = if line.block.listed() { m.indent } else { 0 };
-        let sh = shape(line);
-        for (start, end) in breaks(&sh.adv, &line.text, (width - x).max(1)) {
+        let indent = if line.block.listed() { m.indent } else { 0 };
+        let (sh, bidi) = (shape(line), bidi::levels(&line.text));
+        let rtl = bidi.as_ref().is_some_and(|b| b.0);
+        for (start, end) in breaks(&sh.adv, &line.text, (width - indent).max(1)) {
             let span = if start == end { end..end + 1 } else { start..end };
             let top = |v: &[i32]| v.get(span.clone()).and_then(|v| v.iter().max().copied()).unwrap_or(0);
             let (base, h) = (top(&sh.asc), top(&sh.asc) + top(&sh.desc));
-            let xs = sh.adv[start..=end].iter().map(|a| a - sh.adv[start]).collect();
-            rows.push(Row { line: i, start, end, x, y, h, base, xs });
+            let order = bidi.as_ref().map(|(_, l)| Order::new(&sh.adv[start..=end], &line.text[start..end], rtl, &l[start..end]));
+            let xs = order.as_ref().map_or_else(|| sh.adv[start..=end].iter().map(|a| a - sh.adv[start]).collect(), Order::carets);
+            let w = sh.adv[end] - sh.adv[start];
+            let x = if rtl { width - indent - w } else { indent };
+            rows.push(Row { line: i, start, end, x, y, h, base, w, rtl, xs, order });
             y += h;
         }
         y += m.gap;
     }
-    Layout { rows, height: (y - m.gap).max(0) }
+    Layout { rows, height: (y - m.gap).max(0), width }
 }
 
 impl Row {
     fn last(&self, layout: &Layout, k: usize) -> bool {
         layout.rows.get(k + 1).is_none_or(|r| r.line != self.line)
+    }
+
+    pub fn pieces(&self, a: usize, z: usize) -> Vec<(usize, usize, i32, bool)> {
+        let s = self.start;
+        match &self.order {
+            Some(o) => o.pieces(a - s, z - s).into_iter().map(|(a, z, x, odd)| (a + s, z + s, self.x + x, odd)).collect(),
+            None => vec![(a, z, self.x + self.xs[a - s], false)],
+        }
+    }
+
+    fn covered(&self, from: usize, to: usize, tail: i32) -> Vec<(i32, i32)> {
+        let mut all: Vec<(i32, i32)> = match &self.order {
+            Some(o) => o.cells[from..to].to_vec(),
+            None => vec![(self.xs[from], self.xs[to])],
+        };
+        all.push(if self.rtl { (-tail, 0) } else { (self.w, self.w + tail) });
+        all.retain(|c| c.1 > c.0);
+        all.sort_unstable();
+        let mut out: Vec<(i32, i32)> = vec![];
+        for c in all {
+            match out.last_mut().filter(|l| c.0 <= l.1) {
+                Some(l) => l.1 = l.1.max(c.1),
+                None => out.push(c),
+            }
+        }
+        out
     }
 }
 
@@ -133,10 +174,7 @@ impl Layout {
             let from = if a > lo { a.col - r.start } else { 0 };
             let to = if b < hi { b.col - r.start } else { r.end - r.start };
             let extra = if b > hi && r.last(self, k) { tail } else { 0 };
-            let (x0, x1) = (r.x + r.xs[from], r.x + r.xs[to] + extra);
-            if x1 > x0 {
-                out.push((x0, r.y, x1, r.y + r.h));
-            }
+            out.extend(r.covered(from, to, extra).into_iter().map(|(x0, x1)| (r.x + x0, r.y, r.x + x1, r.y + r.h)));
         }
         out
     }
@@ -167,6 +205,23 @@ mod tests {
         assert_eq!(l.rows.iter().map(|r| r.y).collect::<Vec<_>>(), vec![0, 10, 22, 32, 44]);
         assert_eq!(l.height, 54);
         assert_eq!(cuts(&shaped("a", 1)), vec![(0, 0, 1)]);
+        assert_eq!(cuts(&shaped("ab cd ", 50)), vec![(0, 0, 6)], "a space typed at the end of a full row stays on it");
+    }
+
+    #[test]
+    fn a_row_never_starts_inside_a_character() {
+        for text in
+            ["\u{e19}\u{e49}\u{e33}\u{e01}\u{e33}\u{e19}\u{e49}\u{e33}\u{e01}\u{e33}", "ab👨‍👩‍👧‍👦cd👩🏽‍🚀e", "e\u{301}e\u{301}e\u{301}e\u{301}"]
+        {
+            for width in [5, 15, 25, 35, 55] {
+                let l = shaped(text, width);
+                let line: Vec<char> = text.chars().collect();
+                let whole = cluster::starts(&line);
+                assert!(l.rows.iter().all(|r| whole.contains(&r.start)), "{text} at {width}: {:?}", cuts(&l));
+                assert_eq!(l.rows.last().unwrap().end, line.len());
+                assert!(l.rows.windows(2).all(|r| r[0].end == r[1].start && r[1].start > r[0].start));
+            }
+        }
     }
 
     #[test]
@@ -201,6 +256,28 @@ mod tests {
         assert_eq!(sel, vec![(10, 0, 60, 10), (0, 10, 24, 20), (0, 22, 10, 32)]);
         assert!(l.spans((Pos { line: 0, col: 1 }, Pos { line: 0, col: 1 }), 4).is_empty());
         assert_eq!(l.spans((Pos { line: 0, col: 0 }, Pos { line: 0, col: 2 }), 4), vec![(0, 0, 20, 10)]);
+    }
+
+    #[test]
+    fn an_arabic_line_starts_on_the_right_with_its_caret_clicks_and_selection() {
+        let l = shaped("- \u{633}\u{644}\u{627}\u{645} \u{628}\u{643}", 65);
+        assert_eq!(
+            l.rows.iter().map(|r| (r.start, r.x, r.rtl)).collect::<Vec<_>>(),
+            [(0, 10, true), (5, 40, true)],
+            "its mark is on the right"
+        );
+        let caret = |col| l.caret(Pos { line: 0, col }).0;
+        assert_eq!([0, 1, 4, 5, 6, 7].map(caret), [60, 50, 20, 60, 50, 40]);
+        assert_eq!((l.hit((59, 3)).col, l.hit((36, 3)).col, l.hit((0, 3)).col, l.hit((0, 15)).col), (0, 2, 4, 7));
+        assert_eq!(
+            l.spans((Pos { line: 0, col: 0 }, Pos { line: 0, col: 2 }), 4),
+            [(40, 0, 60, 10)],
+            "the first letters are the right ones"
+        );
+        assert_eq!(l.rows[0].pieces(1, 3), [(1, 3, 30, true)]);
+        let mixed = shaped("ab \u{633}\u{644}\u{627}\u{645}", 500);
+        assert_eq!(mixed.spans((Pos { line: 0, col: 1 }, Pos { line: 0, col: 5 }), 4), [(10, 0, 30, 10), (50, 0, 70, 10)], "two parts");
+        assert_eq!(mixed.rows[0].x, 0);
     }
 
     #[test]

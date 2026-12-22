@@ -1,5 +1,6 @@
 use super::{arrange, fence_of, items, reload_all, tabs};
 use crate::{
+    app::with,
     domain::{Tab, pins::key, system::Sys},
     i18n::T,
     keep, report, shell, store,
@@ -44,10 +45,11 @@ pub(super) fn files(h: HWND, paths: Vec<PathBuf>, pt: (i32, i32), on_bin: bool) 
     let header = header(h, pt);
     let Some(tab) = target_tab(h, pt) else { return };
     if header.is_none() && own(&tab, &paths) {
-        if super::browse::current(h).is_some() || super::press::locked(h) {
+        let on = items::item_at(h, pt);
+        if super::browse::current(h).is_some() || super::press::locked(h) || on.as_ref().is_some_and(|p| paths.contains(p)) {
             return;
         }
-        return arrange::move_within(h, &paths, items::item_at(h, pt));
+        return arrange::move_within(h, &paths, on);
     }
     let Some(fence) = fence_of(h).map(|f| f.id) else { return };
     put(h, fence, &tab, paths, false);
@@ -57,11 +59,11 @@ pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bo
     if tab.note.is_some() {
         return;
     }
-    let dir = store::tab_dir(tab);
+    let (dir, pinned) = (store::tab_dir(tab), with(|a| a.cfg.pin_keys()).unwrap_or_default());
     if keep::on() && tab.portal.is_none() {
         let (desk, mut errors) = (shell::desktop(), vec![]);
         let mut to_desk = |p: PathBuf| match &desk {
-            Some(d) if force && shell::on_desktop(&p).is_none() && !store::in_fences(&p) => {
+            Some(d) if force && !keep::stays(&p, &pinned) && !store::in_fences(&p) => {
                 store::move_into(&p, d).map_err(|e| errors.push(format!("{} ({e})", store::name(&p)))).ok()
             }
             _ => Some(p),
@@ -75,13 +77,14 @@ pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bo
     let (mut errors, mut moved, mut linked) = (vec![], vec![], vec![]);
     for p in paths.iter().filter(|p| !within(p, &dir)) {
         let desk = shell::on_desktop(p);
-        let (own, public) = ((force && desk.is_none()) || desk == Some(0) || store::in_fences(p), desk == Some(1));
+        let astray = desk.is_none() && (force || pinned.contains(&key(p)));
+        let (own, public) = (astray || desk == Some(0) || store::in_fences(p), desk == Some(1));
         let result = if own {
             store::move_into(p, &dir).map(|to| moved.push((p.clone(), to))).map_err(|e| e.to_string())
         } else if public {
             match store::move_into(p, &dir) {
                 Err(_) if shell::transfer(h, std::slice::from_ref(p), &dir, true) => {
-                    crate::undo::forget();
+                    crate::undo::seal();
                     linked.extend(p.file_name().map(|n| dir.join(n)));
                     Ok(())
                 }
@@ -92,7 +95,7 @@ pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bo
                 }
             }
         } else {
-            shell::link_into(p, &dir).map(|to| linked.push(to)).map_err(|e| e.to_string())
+            shell::bring_into(p, &dir).map(|to| linked.push(to)).map_err(|e| e.to_string())
         };
         if let Err(e) = result {
             errors.push(format!("{} ({e})", store::name(p)));
@@ -102,7 +105,11 @@ pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bo
         let names = moved.iter().map(|(_, to)| to.clone()).chain(linked).filter_map(|p| p.file_name().map(|n| desk.join(n)));
         names.for_each(crate::rules::ignore);
     }
-    if crate::app::with(|a| moved.iter().any(|(from, _)| a.cfg.face(from).is_some())) == Some(true) {
+    let left: Vec<PathBuf> = moved.iter().map(|(from, _)| from.clone()).filter(|p| pinned.contains(&key(p))).collect();
+    if !left.is_empty() {
+        crate::app::change(|c| c.unpin(&left));
+    }
+    if crate::app::with(|a| moved.iter().any(|(from, _)| a.cfg.faced(from))) == Some(true) {
         crate::app::change(|c| moved.iter().for_each(|(from, to)| _ = c.reface(from, to)));
     }
     reload_all();

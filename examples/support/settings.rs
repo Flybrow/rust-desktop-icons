@@ -9,7 +9,7 @@ use windows::Win32::{
 };
 
 const TOP: i32 = 56;
-const SIDE: i32 = 190;
+pub const SIDE: i32 = 226;
 
 pub struct Row {
     y: i32,
@@ -44,6 +44,10 @@ pub fn map(data: &Path) -> Map {
     Map { rows }
 }
 
+pub fn labels(data: &Path) -> Vec<String> {
+    map(data).rows.into_iter().map(|r| r.label).collect()
+}
+
 fn find<'a>(m: &'a Map, label: &str) -> Option<&'a Row> {
     let hit = |l: &str| label.strip_suffix('*').map_or(l == label, |p| l.starts_with(p));
     m.rows.iter().find(|r| r.act && hit(&r.label))
@@ -62,7 +66,7 @@ pub fn choose(pid: u32, data: &Path, label: &str) -> bool {
     let Some(list) = poll(6, open) else {
         return false;
     };
-    thread::sleep(Duration::from_millis(200));
+    thread::sleep(Duration::from_millis(550));
     let text = fs::read_to_string(data.join("dropdown.items")).unwrap_or_default();
     let mut lines = text.lines();
     let head: Vec<i32> = lines.next().unwrap_or_default().split('\t').filter_map(|v| v.parse().ok()).collect();

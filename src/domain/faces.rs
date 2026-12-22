@@ -36,14 +36,23 @@ impl Config {
         self.sanitize_faces();
     }
 
+    pub fn faced(&self, p: &Path) -> bool {
+        let under = under(p);
+        self.faces.iter().any(|f| under(&f.path))
+    }
+
     pub fn reface(&mut self, from: &Path, to: &Path) -> bool {
-        let k = key(from);
-        let Some(i) = self.faces.iter().position(|f| key(&f.path) == k) else { return false };
-        let face = Face { path: to.to_path_buf(), ..self.faces.remove(i) };
-        let to = key(to);
-        self.faces.retain(|f| key(&f.path) != to);
-        self.faces.push(face);
-        true
+        let (under, depth) = (under(from), from.components().count());
+        let (moved, mut faces): (Vec<Face>, Vec<Face>) = std::mem::take(&mut self.faces).into_iter().partition(|f| under(&f.path));
+        let moved: Vec<Face> = moved
+            .into_iter()
+            .map(|f| Face { path: f.path.components().skip(depth).fold(to.to_path_buf(), |p, c| p.join(c)), ..f })
+            .collect();
+        let taken: std::collections::HashSet<String> = moved.iter().map(|f| key(&f.path)).collect();
+        faces.retain(|f| !taken.contains(&key(&f.path)));
+        self.faces = faces;
+        self.faces.extend(moved);
+        !taken.is_empty()
     }
 
     pub fn sanitize_faces(&mut self) {
@@ -57,6 +66,11 @@ impl Config {
         kept.reverse();
         self.faces = kept;
     }
+}
+
+fn under(p: &Path) -> impl Fn(&Path) -> bool + use<> {
+    let k = key(p);
+    move |f| key(f).strip_prefix(&k).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
 }
 
 pub fn expand(raw: &str, var: impl Fn(&str) -> Option<String>) -> String {
@@ -112,6 +126,18 @@ mod tests {
         assert!(c.faces.is_empty());
         c.set_face(b, Some((PathBuf::new(), 3)));
         assert!(c.faces.is_empty());
+    }
+
+    #[test]
+    fn the_icons_inside_a_folder_follow_it() {
+        let mut c = Config::default();
+        let (inside, beside) = (Path::new(r"C:\F\1\Docs\a.lnk"), Path::new(r"C:\F\1\Docs 2\a.lnk"));
+        c.set_face(inside, Some((r"C:\x.ico".into(), 4)));
+        c.set_face(beside, Some((r"C:\y.ico".into(), 5)));
+        assert!(c.faced(Path::new(r"C:\F\1\docs")) && !c.faced(Path::new(r"C:\F\1\Doc")));
+        assert!(c.reface(Path::new(r"C:\F\1\Docs"), Path::new(r"C:\F\2\Work")));
+        assert_eq!(c.face(Path::new(r"C:\F\2\Work\a.lnk")).map(|f| f.index), Some(4));
+        assert_eq!((c.faces.len(), c.face(beside).map(|f| f.index)), (2, Some(5)));
     }
 
     #[test]

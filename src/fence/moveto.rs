@@ -1,4 +1,4 @@
-use super::{drop, fence_of, items};
+use super::{drop, fence_of, items, system};
 use crate::{
     app::with,
     domain::{Tab, system::Sys},
@@ -30,7 +30,15 @@ pub(super) fn submenu(h: HWND) -> (LooseMenu, Vec<Target>) {
 }
 
 pub(super) fn run(h: HWND, paths: Vec<PathBuf>, target: Target) {
-    let paths: Vec<PathBuf> = paths.into_iter().filter(|p| Sys::of(p).is_none()).collect();
+    let (sys, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| Sys::of(p).is_some());
+    let sys: Vec<Sys> = sys.iter().filter_map(|p| Sys::of(p)).collect();
+    if !sys.is_empty() {
+        let tab = if let Target::Tab(_, t) = &target { Some(t.id) } else { None };
+        system::place(&sys, tab, true);
+    }
+    if paths.is_empty() {
+        return;
+    }
     match target {
         Target::Tab(fence, tab) => drop::put(h, fence, &tab, paths, true),
         Target::Desktop => {

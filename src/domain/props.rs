@@ -82,6 +82,7 @@ fn key() -> impl Strategy<Value = String> {
         "desktop",
         "lang",
         "roll_ms",
+        "still",
         "name_rules",
         "screens",
         "layouts",
@@ -171,21 +172,47 @@ proptest! {
 
     #[test]
     fn scaled_fences_land_on_the_new_screen(x in -100..1800i32, y in -100..1000i32, w in 120..1900i32, h in 80..1000i32, nw in 800..4000i32, nh in 600..2200i32) {
-        let screen = |w: i32, h: i32| Screen { full: [0, 0, w, h], work: [0, 0, w, h - 40] };
+        let screen = |w: i32, h: i32| Screen { full: [0, 0, w, h], work: [0, 0, w, h - 40], dpi: 96 };
         let (old, now) = ([screen(1920, 1080)], [screen(nw, nh)]);
-        let [sx, sy, sw, sh] = scale([x, y, w, h], &old, &now);
+        let [sx, sy, sw, sh] = scale(&Fence::default(), [x, y, w, h], &old, &now);
         let work = now[0].work;
         prop_assert!(sw <= work[2] - work[0] && sh <= work[3] - work[1]);
         prop_assert!(sx >= work[0] && sx + sw <= work[2] && sy >= work[1] && sy + sh <= work[3]);
     }
 
     #[test]
+    fn a_docked_bar_is_in_sight_after_any_change_of_screens(vertical in any::<bool>(), glass in any::<bool>(), dock in any::<bool>(),
+        at in 0..1840i32, w in 120..900i32, h in 80..700i32, nw in 800..4000i32, nh in 600..2200i32, dpi in 0..4u32, both in any::<bool>()) {
+        let screen = |x: i32, w: i32, h: i32, dpi: u32| Screen { full: [x, 0, x + w, h], work: [x, 0, x + w, h - 48], dpi };
+        let mut f = Fence { vertical, rolled: !vertical, w, h, ..Fence::default() };
+        f.look.glass = glass;
+        (f.x, f.y) = if vertical { (at, at.min(300)) } else { (at.min(1000), at.min(998)) };
+        if dock {
+            if vertical { f.x = 1920 - f.bar() } else { f.y = 1032 - f.bar() }
+        }
+        let old = [screen(0, 1920, 1080, 96), screen(1920, 1920, 1080, 96)];
+        let now = [screen(0, nw, nh, 96 + dpi * 48), screen(nw, 1920, 1080, 96)];
+        let now = &now[..1 + both as usize];
+        let mut c = Config { fences: vec![f], screens: old.to_vec(), ..Config::default() };
+        c.adapt(now);
+        c.reach(now);
+        prop_assert!(!c.stranded(now));
+        let (f, work) = (&c.fences[0], now[0].work);
+        let bar = f.bar() * (96 + dpi as i32 * 48) / 96;
+        if dock {
+            prop_assert_eq!(if vertical { f.x } else { f.y }, if vertical { work[2] } else { work[3] } - bar);
+        }
+        let before = c.clone();
+        c.adapt(now);
+        prop_assert_eq!(before, c);
+    }
+
+    #[test]
     fn a_copy_never_covers_another_fence(fx in 0..1500i32, fy in 0..700i32, fw in 120..420i32, fh in 80..320i32,
         others in prop::collection::vec((0..1600i32, 0..800i32, 120..400i32, 80..300i32), 0..3)) {
-        let f = Fence { x: fx, y: fy, w: fw, h: fh, ..Fence::default() };
         let mut rects = vec![[fx, fy, fw, fh]];
         rects.extend(others.iter().map(|&(x, y, w, h)| [x, y, w, h]));
-        let (x, y) = beside(&f, [0, 0, 1920, 1040], 10, &rects);
+        let (x, y) = beside([fx, fy, fw, fh], [0, 0, 1920, 1040], 10, &rects);
         prop_assert!(x >= 0 && y >= 0 && x + fw <= 1920 && y + fh <= 1040);
         prop_assert!(rects.iter().all(|&[ox, oy, ow, oh]| x + fw + 10 <= ox || ox + ow + 10 <= x || y + fh + 10 <= oy || oy + oh + 10 <= y));
     }

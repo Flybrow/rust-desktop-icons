@@ -26,6 +26,7 @@ struct Out {
 pub struct Flight {
     sent: Option<Vec<String>>,
     out: Option<Out>,
+    late: Option<Out>,
     failed: Option<u64>,
 }
 
@@ -38,10 +39,14 @@ impl Flight {
             }
             if passes == o.before || !done {
                 self.fail(now);
+                self.late = Some(o).filter(|o| passes == o.before);
                 return Next::Broke;
             }
-            self.sent = Some(o.keys);
-            self.failed = None;
+            (self.sent, self.failed) = (Some(o.keys), None);
+        } else if let Some(o) = self.late.take_if(|o| passes != o.before)
+            && done
+        {
+            (self.sent, self.failed) = (Some(o.keys), None);
         }
         if self.failed.is_some_and(|t| now < t + RETRY_MS) {
             Next::Failed
@@ -54,7 +59,7 @@ impl Flight {
 
     pub fn sending(&mut self, keys: Vec<String>, before: u32, now: u64) {
         let wait = wait_ms(self.load().max(keys.len()));
-        self.out = Some(Out { keys, before, at: now, wait });
+        (self.out, self.late) = (Some(Out { keys, before, at: now, wait }), None);
     }
 
     pub fn load(&self) -> usize {
@@ -63,8 +68,11 @@ impl Flight {
 
     pub fn fail(&mut self, now: u64) {
         self.failed = Some(now);
-        self.sent = None;
-        self.out = None;
+        (self.sent, self.out, self.late) = (None, None, None);
+    }
+
+    pub fn cleared(&mut self) {
+        *self = Self::default();
     }
 
     pub fn due(&self, now: u64) -> bool {
@@ -72,7 +80,7 @@ impl Flight {
     }
 
     pub fn before(&self) -> Option<u32> {
-        self.out.as_ref().map(|o| o.before)
+        self.out.as_ref().or(self.late.as_ref()).map(|o| o.before)
     }
 
     #[cfg(test)]
@@ -105,6 +113,16 @@ mod tests {
     }
 
     #[test]
+    fn a_list_shown_again_is_sent_again() {
+        let mut f = Flight::default();
+        let a = keys(&["a"]);
+        f.sending(a.clone(), 0, 0);
+        assert_eq!(f.next(&a, 1, true, 5), Done);
+        f.cleared();
+        assert_eq!(f.next(&a, 1, true, 10), Send, "Explorer shows everything since: the same pins must be hidden again");
+    }
+
+    #[test]
     fn big_lists_get_more_time_up_to_a_cap() {
         assert_eq!((wait_ms(0), wait_ms(4000), wait_ms(1_000_000)), (WAIT_MS, WAIT_MS + 2000, MAX_WAIT_MS));
         let mut f = Flight::default();
@@ -116,6 +134,22 @@ mod tests {
         f.sending(vec![], 1, 0);
         assert_eq!(f.pending(), Some((1, WAIT_MS + 2000)), "showing everything again takes as long");
         assert_eq!(f.next(&[], 1, false, WAIT_MS + 2000), Broke);
+    }
+
+    #[test]
+    fn an_answer_that_comes_too_late_still_counts() {
+        let (mut f, a) = (Flight::default(), keys(&["a", "b"]));
+        f.sending(a.clone(), 4, 0);
+        assert_eq!(f.next(&a, 4, false, WAIT_MS + 1), Broke);
+        assert_eq!((f.next(&a, 4, false, WAIT_MS + 10), f.before()), (Failed, Some(4)), "the stack hides the icons meanwhile");
+        assert_eq!(f.next(&a, 5, true, WAIT_MS + 500), Done, "Explorer was only busy: its filter is on, the stack is not needed");
+        f.sending(a.clone(), 5, 10_000);
+        assert_eq!(f.next(&a, 5, false, 10_001 + WAIT_MS), Broke);
+        assert_eq!(f.next(&keys(&["a"]), 6, true, 13_000), Send, "b was dragged out meanwhile: the late filter must stop hiding it");
+        f.sending(a.clone(), 6, 20_000);
+        assert_eq!(f.next(&a, 6, false, 20_001 + WAIT_MS), Broke);
+        assert_eq!(f.next(&a, 7, false, 23_000), Failed, "a late pass that failed is a failure");
+        assert_eq!(f.next(&a, 7, true, 23_100), Failed);
     }
 
     #[test]

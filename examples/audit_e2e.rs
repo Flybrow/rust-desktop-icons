@@ -363,13 +363,24 @@ fn bare_rename(t: &mut Run, h: HWND) {
     let band = RECT { left: r.left, top: r.top, right: r.right, bottom: r.top + scale(support::bar_h()) };
     click(cell(h, 0));
     focus(h);
-    sleep(400);
-    let before = support::grab(&band).2;
+    point((r.right + scale(50), r.top + scale(60)));
+    sleep(900);
+    let (w, _, before) = support::grab(&band);
     chord(&[VK_F2]);
+    let boxed = wait(3, || !support::windows(t.pid, "Edit").is_empty());
     sleep(600);
     let after = support::grab(&band).2;
     chord(&[VK_ESCAPE]);
-    t.check(before == after, "renaming an icon in a fence without a title area does not draw the bar over the first row");
+    let line = w as usize * 4;
+    let rows: Vec<usize> = before.chunks(line).zip(after.chunks(line)).enumerate().filter(|(_, (a, b))| a != b).map(|(y, _)| y).collect();
+    t.check(
+        boxed && rows.is_empty(),
+        &format!(
+            "renaming an icon in a fence without a title area does not draw the bar over the first row (box {boxed}, {} rows changed, {:?})",
+            rows.len(),
+            rows.first().zip(rows.last())
+        ),
+    );
 }
 
 fn browse_in(h: HWND) -> bool {
@@ -1556,7 +1567,9 @@ fn paste_partial(t: &mut Run) {
     let h = support::poll(10, || windows(child.id(), "RustDesktopIcons.Fence").first().copied()).unwrap_or_default();
     sleep(2000);
     clip::set_files(&[free.as_path(), held.as_path()]);
-    focus(h);
+    let r = rect(h);
+    click((r.right - scale(20), r.bottom - scale(20)));
+    sleep(300);
     chord(&[VK_CONTROL, VK_V]);
     sleep(2500);
     for _ in 0..3 {

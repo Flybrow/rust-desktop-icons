@@ -25,6 +25,8 @@ struct Target {
     inner: RefCell<Option<(PathBuf, Option<IDropTarget>)>>,
     checked: RefCell<Option<(PathBuf, bool)>>,
     usable: Cell<bool>,
+    papers: Cell<bool>,
+    keys: Cell<MODIFIERKEYS_FLAGS>,
 }
 
 impl Target {
@@ -45,12 +47,15 @@ impl Target {
     }
 
     fn leave_inner(&self) {
-        if let Some((_, Some(t))) = self.inner.borrow_mut().take() {
+        let inner = self.inner.borrow_mut().take();
+        if let Some((_, Some(t))) = inner {
             let _ = unsafe { t.DragLeave() };
         }
     }
 
     fn enter_item(&self, p: PathBuf, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> bool {
+        #[cfg(debug_assertions)]
+        crate::perf::slow("RDI_SLOW_AIM");
         let data = self.data.borrow().as_ref().map(|(d, _, _)| d.clone());
         let t = data.and_then(|d| {
             let t = shell::drop_target(&p)?;
@@ -74,16 +79,17 @@ impl Target {
         }
         let ok = Sys::of(p).is_none()
             && !super::loader::gap(p)
-            && self
-                .data
-                .borrow()
-                .as_ref()
-                .is_none_or(|(_, dragged, internal)| !dragged.iter().any(|x| shell::same_path(x, p)) && (!internal || p.is_dir()));
+            && self.data.borrow().as_ref().is_none_or(|(_, dragged, internal)| {
+                let holds = if *internal { p.is_dir() } else { shell::holds_files(p) };
+                let takes = holds || self.papers.get() && shell::launches(p) || shell::to_the_bin(p);
+                takes && !dragged.iter().any(|x| shell::same_path(x, p))
+            });
         *self.checked.borrow_mut() = Some((p.clone(), ok));
         ok
     }
 
     fn aim(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> bool {
+        self.keys.set(keys);
         let at = to_client(self.h(), (pt.x, pt.y));
         let item = items::item_at(self.h(), at).filter(|p| self.accepts(p));
         let same = matches!((&*self.inner.borrow(), &item), (Some((a, _)), Some(b)) if a == b);
@@ -116,8 +122,10 @@ impl Target {
 
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        crate::perf::mark("drag.enter", self.hwnd, 0.);
         self.checked.borrow_mut().take();
         self.usable.set(false);
+        self.papers.set(false);
         *self.data.borrow_mut() = data.as_ref().map(|d| {
             let files = shell::files(d);
             let pins = with(|a| a.cfg.pin_keys()).unwrap_or_default();
@@ -125,8 +133,11 @@ impl IDropTarget_Impl for Target_Impl {
             let internal = !files.is_empty() && files.iter().all(ours);
             let sys = with(|a| !a.sys_drag.is_empty()) == Some(true) || !shell::system::in_data(d).is_empty();
             self.usable.set(!files.is_empty() || sys);
-            if internal && drop::reorders(self.h(), &files) {
-                super::slide::begin(self.h(), &files);
+            let moves = internal && drop::reorders(self.h(), &files);
+            self.papers.set(!sys && !moves && !files.is_empty() && files.iter().all(|p| shell::document(p)));
+            if moves {
+                let with_sys = system::dragged().into_iter().chain(files.iter().cloned()).collect::<Vec<_>>();
+                super::slide::begin(self.h(), &with_sys);
             }
             (d.clone(), files, internal)
         });
@@ -159,7 +170,7 @@ impl IDropTarget_Impl for Target_Impl {
     }
 
     fn Drop(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        crate::undo::step(|| self.drop_inner(data, keys, pt, effect))
+        crate::perf::span("drag.drop", self.hwnd, || crate::undo::step(|| self.drop_inner(data, keys, pt, effect)))
     }
 }
 
@@ -168,19 +179,29 @@ impl Target_Impl {
         if let (Some(helper), Some(d)) = (&self.helper, data.as_ref()) {
             let _ = unsafe { helper.Drop(d, &POINT { x: pt.x, y: pt.y }, *effect) };
         }
-        let inner = self.inner.borrow_mut().take().and_then(|(_, t)| t);
+        let mut allowed = unsafe { *effect };
+        self.aim(self.keys.get(), pt, &mut allowed);
+        let to_bin = self.inner.borrow().as_ref().is_some_and(|(p, _)| shell::to_the_bin(p));
+        if to_bin {
+            self.leave_inner();
+        }
+        let inner = self.inner.borrow_mut().take().and_then(|(p, t)| Some((p, t?)));
         self.data.borrow_mut().take();
         items::hover(self.h(), None);
         let at = to_client(self.h(), (pt.x, pt.y));
-        let on_bin = drop::bin(self.h(), at);
+        let on_bin = to_bin || drop::bin(self.h(), at);
         if inner.is_none() && tabs::at(self.h(), at).is_none() && !on_bin && super::slide::commit(self.h()) {
             unsafe { *effect = DROPEFFECT_NONE };
             return Ok(());
         }
         super::slide::cancel(self.h());
-        if let (Some(t), Some(d)) = (inner, data.as_ref()) {
-            let dragged = shell::files(d);
+        if let (Some((p, t)), Some(d)) = (inner, data.as_ref()) {
+            let (dragged, opens) = (shell::files(d), !shell::holds_files(&p));
             let _ = unsafe { t.Drop(d, keys, *pt, effect) };
+            if opens {
+                unsafe { *effect = DROPEFFECT_NONE };
+                return Ok(());
+            }
             if unsafe { *effect }.0 & DROPEFFECT_MOVE.0 != 0 || dragged.iter().any(|p| !p.exists()) {
                 crate::undo::forget();
             }
@@ -188,7 +209,8 @@ impl Target_Impl {
             return Ok(());
         }
         unsafe { *effect = DROPEFFECT_NONE };
-        if !system::dropped(self.h(), data.as_ref(), at) {
+        let mixed = !system::dragged().is_empty() && data.as_ref().is_some_and(|d| shell::system::in_data(d).is_empty());
+        if !system::dropped(self.h(), data.as_ref(), at) || mixed {
             drop::files(self.h(), data.as_ref().map(shell::files).unwrap_or_default(), at, on_bin);
         }
         Ok(())
@@ -204,6 +226,8 @@ pub(super) fn register(h: HWND) {
         inner: RefCell::new(None),
         checked: RefCell::new(None),
         usable: Cell::new(false),
+        papers: Cell::new(false),
+        keys: Cell::default(),
     }
     .into();
     if let Err(e) = unsafe { RegisterDragDrop(h, &target) } {

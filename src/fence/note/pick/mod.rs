@@ -34,6 +34,19 @@ pub(super) struct Pick {
     current: Option<usize>,
     typed: (String, f64),
     drag: Option<i32>,
+    rest: i32,
+}
+
+impl Pick {
+    fn go(&mut self, by: isize) {
+        self.typed.0.clear();
+        self.list.step(by);
+    }
+
+    fn value(&self, i: Option<usize>, typed: bool) -> Option<String> {
+        let custom = (typed && self.kind == Kind::Size).then(|| fonts::size(&self.typed.0)).flatten().map(|s| s.to_string());
+        custom.or_else(|| self.items.get(i?).cloned())
+    }
 }
 
 thread_local! {
@@ -94,25 +107,18 @@ pub(in crate::fence) fn open(fence: HWND, kind: Kind, anchor: RECT, current: Opt
     let s = |v| scale(win, v);
     let w = s(if kind == Kind::Font { 250 } else { 64 }).max(anchor.right - anchor.left);
     let ht = s(row_h(kind)) * list.shown() as i32 + 2 * s(PAD);
-    let area = work_area_at((anchor.left, anchor.bottom));
-    let y = if anchor.bottom + s(2) + ht > area.bottom { anchor.top - s(2) - ht } else { anchor.bottom + s(2) };
-    let x = anchor.left.min(area.right - w).max(area.left);
+    let (x, y) = crate::layered::popup::under(anchor, (w, ht), work_area(&anchor), false, s(2));
     let _ = unsafe { SetWindowPos(win, Some(HWND_TOPMOST), x, y, w, ht, SWP_NOACTIVATE) };
     PICK.with(|p| {
-        *p.borrow_mut() = Some(Pick { win, fence, kind, items, symbol, split, list, current, typed: (String::new(), 0.), drag: None })
+        *p.borrow_mut() =
+            Some(Pick { win, fence, kind, items, symbol, split, list, current, typed: (String::new(), 0.), drag: None, rest: 0 })
     });
     paint::render(win);
     let _ = unsafe { ShowWindow(win, SW_SHOWNOACTIVATE) };
 }
 
 fn choose(i: Option<usize>, typed: bool) {
-    let Some((fence, kind, value)) = with(|p| {
-        let custom = (typed && p.kind == Kind::Size).then(|| fonts::size(&p.typed.0)).flatten().map(|s| s.to_string());
-        Some((p.fence, p.kind, custom.or_else(|| p.items.get(i?).cloned())?))
-    })
-    .flatten() else {
-        return close();
-    };
+    let Some((fence, kind, value)) = with(|p| Some((p.fence, p.kind, p.value(i, typed)?))).flatten() else { return close() };
     close();
     super::input::choose(fence, kind, &value);
 }
@@ -197,7 +203,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
 
 pub(in crate::fence) fn wheel(raw: i32) -> bool {
     let open = with(|_| ()).is_some();
-    changed(|p| p.list.scroll((-raw / 40) as isize));
+    changed(|p| p.list.wheel(&mut p.rest, raw, 40));
     open
 }
 
@@ -212,12 +218,12 @@ pub(in crate::fence) fn key(fence: HWND, vk: u16) -> bool {
             let hot = with(|p| p.list.hot);
             choose(hot, with(|p| !p.typed.0.is_empty()).unwrap_or(false));
         }
-        VK_UP => changed(|p| p.list.step(-1)),
-        VK_DOWN => changed(|p| p.list.step(1)),
-        VK_PRIOR => changed(|p| p.list.step(-page)),
-        VK_NEXT => changed(|p| p.list.step(page)),
-        VK_HOME => changed(|p| p.list.go(0)),
-        VK_END => changed(|p| p.list.go(p.list.len.saturating_sub(1))),
+        VK_UP => changed(|p| p.go(-1)),
+        VK_DOWN => changed(|p| p.go(1)),
+        VK_PRIOR => changed(|p| p.go(-page)),
+        VK_NEXT => changed(|p| p.go(page)),
+        VK_HOME => changed(|p| p.go(isize::MIN / 2)),
+        VK_END => changed(|p| p.go(isize::MAX / 2)),
         VK_BACK => changed(|p| {
             p.typed.0.pop();
         }),
@@ -242,4 +248,18 @@ pub(in crate::fence) fn typed(fence: HWND, c: char) -> bool {
         }
     });
     true
+}
+
+#[cfg(test)]
+#[test]
+fn arrows_after_a_typed_size_choose_from_the_list_again() {
+    let (items, symbol, split) = items(Kind::Size);
+    let hot = items.iter().position(|i| i == "14").unwrap();
+    let list = List::new(items.len(), ROWS, hot);
+    let (win, typed) = (HWND::default(), ("14".to_string(), 0.));
+    let mut p = Pick { win, fence: win, kind: Kind::Size, items, symbol, split, list, current: None, typed, drag: None, rest: 0 };
+    assert_eq!(p.value(Some(p.list.hot), true).as_deref(), Some("14"));
+    p.go(1);
+    let next = p.items[hot + 1].clone();
+    assert_eq!((p.typed.0.as_str(), p.value(Some(p.list.hot), !p.typed.0.is_empty())), ("", Some(next)));
 }

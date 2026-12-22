@@ -9,6 +9,10 @@ pub fn footprints() -> Vec<RECT> {
     items::windows().into_iter().filter_map(layout::footprint).collect()
 }
 
+pub fn around(id: u64) -> Option<(RECT, i32, i32)> {
+    super::window(id).and_then(layout::around)
+}
+
 pub(super) fn top() -> bool {
     cfg!(debug_assertions) && std::env::var_os("RDI_TOP").is_some()
 }

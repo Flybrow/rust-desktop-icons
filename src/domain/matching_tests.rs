@@ -18,7 +18,8 @@ fn rules_by_name_and_age() {
     let rule = |p: &str, f, t| NameRule { pattern: p.into(), fence: f, tab: t };
     let mut c =
         Config { fences: vec![a, b], name_rules: vec![rule("facture*", 2, 2), rule("  ", 1, 1), rule("*.tmp", 9, 9)], ..Config::default() };
-    assert_eq!((c.name_target("Facture mars.pdf"), c.name_target("photo.png")), (Some((2, 2)), None));
+    let named = |c: &Config, n: &str| c.name_target(n, |_| true);
+    assert_eq!((named(&c, "Facture mars.pdf"), named(&c, "photo.png")), (Some((2, 2)), None));
     c.sanitize_rules();
     assert_eq!(c.name_rules.len(), 2);
     assert_eq!((c.place_name(2, c.fences[1].tabs[0].id), c.targets().len()), ("B".into(), 3));
@@ -35,9 +36,34 @@ fn name_rules_win_over_kind_rules() {
     let bills = Fence::new(3, "Bills", (0, 0, 100, 100), Look::default());
     let mut c = Config { fences: vec![a, inbox, bills], ..Config::default() };
     c.name_rules = vec![NameRule { pattern: "invoice*".into(), fence: 3, tab: 3 }];
-    assert_eq!(c.target_for("invoice 12.pdf", &[Kind::Documents]), Some((3, 3)));
-    assert_eq!(c.target_for("report.pdf", &[Kind::Documents]), Some((1, 1)));
-    assert_eq!(c.target_for("song.xyz", &[]), Some((2, 2)));
+    assert_eq!(c.target_for(("invoice 12.pdf", false), &[Kind::Documents]), Some((3, 3)));
+    assert_eq!(c.target_for(("report.pdf", false), &[Kind::Documents]), Some((1, 1)));
+    assert_eq!(c.target_for(("song.xyz", false), &[]), Some((2, 2)));
+}
+
+#[test]
+fn a_file_is_never_sorted_into_a_tab_whose_filter_hides_it() {
+    let mut docs = Fence::new(1, "Docs", (0, 0, 100, 100), Look::default());
+    docs.tabs[0].kinds = vec![Kind::Documents, Kind::Folders];
+    docs.tabs[0].filter = "*.pdf".into();
+    let mut c = Config { fences: vec![docs, Fence::new(2, "Bills", (0, 0, 100, 100), Look::default())], ..Config::default() };
+    c.fences[1].tabs[0].filter = "*.pdf".into();
+    assert_eq!(c.target_for(("a.pdf", false), &[Kind::Documents]), Some((1, 1)));
+    assert_eq!(c.target_for(("letter.docx", false), &[Kind::Documents]), None, "it would leave the desktop and show nowhere");
+    assert_eq!(c.target_for(("Projects.lnk", false), &[Kind::Folders, Kind::Apps]), None, "a shortcut to a folder is hidden like any file");
+    assert_eq!(c.target_for(("Holidays", true), &[Kind::Folders]), Some((1, 1)), "a filter never hides folders");
+    c.name_rules = vec![NameRule { pattern: "invoice*".into(), fence: 2, tab: 2 }];
+    assert_eq!((c.target_for(("invoice.pdf", false), &[]), c.target_for(("invoice.txt", false), &[])), (Some((2, 2)), None));
+}
+
+#[test]
+fn a_folder_shown_by_a_portal_is_known_with_the_ones_around_it() {
+    let mut a = Fence::new(1, "A", (0, 0, 100, 100), Look::default());
+    a.tabs.push(Tab { id: 4, portal: Some(r"C:\Desk\Projects\App".into()), ..Tab::default() });
+    let c = Config { fences: vec![a], ..Config::default() };
+    let held = |p: &str| c.portal_in(std::path::Path::new(p));
+    assert!(held(r"C:\Desk\Projects\App") && held(r"c:\desk\PROJECTS"));
+    assert!(!held(r"C:\Desk\Projects\App\src") && !held(r"C:\Desk\Proj") && !held(r"C:\Desk\a.txt"));
 }
 
 #[test]
@@ -133,4 +159,17 @@ fn age_rules_skip_themselves_and_missing_targets() {
     let t = Tab { system: vec![crate::domain::system::Sys::RecycleBin], pins: vec![Pin { path: "x".into(), id: 1 }], ..Tab::default() };
     let b = t.browsing("D:\\sub".into());
     assert!(b.system.is_empty() && b.pins.is_empty() && b.portal.as_deref() == Some(std::path::Path::new("D:\\sub")));
+}
+
+#[test]
+fn a_name_rule_takes_several_patterns() {
+    let mut c = Config { fences: vec![Fence::new(1, "A", (0, 0, 100, 100), Look::default())], auto_sort: false, ..Config::default() };
+    let named = |c: &Config, n: &str| c.name_target(n, |_| true);
+    c.add_name_rule(NameRule { pattern: "*.pdf; *.docx ;".into(), fence: 1, tab: 1 });
+    assert!(c.auto_sort, "a new rule starts sorting, like a rule by type");
+    assert_eq!(["a.pdf", "b.DOCX", "c.txt"].map(|n| named(&c, n).is_some()), [true, true, false]);
+    c.name_rules = vec![NameRule { pattern: "Smith, John*".into(), fence: 1, tab: 1 }];
+    assert!(named(&c, "Smith, John.pdf").is_some() && named(&c, "Smith").is_none(), "a comma belongs to the name");
+    c.name_rules = vec![NameRule { pattern: " ; ".into(), fence: 1, tab: 1 }];
+    assert_eq!(named(&c, "x"), None);
 }

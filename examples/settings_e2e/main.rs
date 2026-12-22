@@ -42,7 +42,7 @@ impl Ui {
     }
 
     fn page(&self, p: i32) {
-        self.entry(p + [0, 1, 2][usize::from(p >= 1) + usize::from(p >= 4)]);
+        self.entry(p + [0, 1, 2][usize::from(p >= 1) + usize::from(p >= 5)]);
     }
 
     fn row(&self, label: &str) {
@@ -108,6 +108,7 @@ fn main() {
     appearance::icons(&mut u);
     appearance::look(&mut u);
     appearance::bar(&mut u);
+    appearance::motions(&mut u);
     behavior::behave(&mut u);
     behavior::short(&mut u);
     behavior::desk(&mut u);

@@ -3,12 +3,15 @@ use super::*;
 pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_NCHITTEST => return LRESULT(layout::hit(h, lp) as isize),
-        WM_MOUSEACTIVATE => return LRESULT(if (lp.0 & 0xFFFF) as u32 == HTCLIENT { MA_ACTIVATE } else { MA_NOACTIVATE } as isize),
+        WM_MOUSEACTIVATE if (lp.0 & 0xFFFF) as u32 == HTCLIENT => {
+            press::focused(h, (lp.0 >> 16) as u32 & 0xFFFF == WM_LBUTTONDOWN);
+            return LRESULT(MA_ACTIVATE as isize);
+        }
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_KEYDOWN if note::key(h, wp.0 as u16) => {}
         WM_KEYDOWN if crate::undo::shortcut(wp.0 as u16) => crate::undo::undo(),
         WM_CHAR if note::typed(h, wp) || filter::typed(h, wp) => {}
         WM_SETFOCUS => {
-            press::focused(h);
             filter::focus(h);
             note::focus(h);
         }
@@ -16,8 +19,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             press::cancel(h);
             note::finish(h);
             filter::left(h);
-            browse::left(h, HWND(wp.0 as _));
-            select::left(h, HWND(wp.0 as _));
+            select::away(h, HWND(wp.0 as _));
         }
         WM_KEYDOWN if crate::undo::step(|| keys::handle(h, wp.0 as u16)) => {}
         WM_SIZE if !layout::sizing(h) => render(h),
@@ -34,7 +36,10 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             wallpaper::moved(h);
         }),
         WM_DPICHANGED if view(h, |v| v.drag.is_some()) == Some(true) => crate::layered::popup::follow_dpi(h, lp),
-        WM_DPICHANGED => layout::apply(h),
+        WM_DPICHANGED => {
+            layout::apply(h);
+            loader::thumbs(h);
+        }
         WM_MOVING => {
             if with(|a| a.fence_of(h).map(|f| f.id).map(|id| a.cfg.immovable(id))).flatten() == Some(true) {
                 unsafe { *(lp.0 as *mut RECT) = window_rect(h) };
@@ -58,7 +63,10 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             peek::reveal(h, to_client(h, xy(lp)));
             tabs::hover(h, xy(lp));
         }
-        WM_NCRBUTTONUP if wp.0 as u32 == HTCAPTION => peek::keep_open(h, || crate::undo::step(|| menu::context(h, false))),
+        WM_NCRBUTTONUP if wp.0 as u32 == HTCAPTION => {
+            super::settle_edits();
+            peek::keep_open(h, || crate::undo::step(|| menu::context(h, Some(xy(lp)))))
+        }
         WM_LBUTTONDBLCLK if crate::undo::step(|| columns::down(h, xy(lp))) => {}
         WM_LBUTTONDBLCLK if note::double(h, xy(lp)) => {}
         WM_LBUTTONDBLCLK if !press::double(h, wp.0 & (MK_CONTROL | MK_SHIFT) != 0) => {}
@@ -70,10 +78,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         }),
         WM_LBUTTONUP | WM_CAPTURECHANGED if note::up(h) => {}
         WM_CAPTURECHANGED if select::drop_gap(h) => {}
-        WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => crate::undo::step(|| select::up(h)),
+        WM_LBUTTONUP | WM_CAPTURECHANGED if !columns::up(h) => crate::undo::step(|| select::up(h, xy(lp))),
         WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT && (note::cursor(h) || columns::cursor(h)) => return LRESULT(1),
-        WM_CONTEXTMENU if lp.0 == -1 && crate::undo::step(|| keys::handle(h, windows::Win32::UI::Input::KeyboardAndMouse::VK_APPS.0)) => {}
-        WM_CONTEXTMENU => peek::keep_open(h, || crate::undo::step(|| menu::context(h, lp.0 == -1))),
+        WM_CONTEXTMENU => {
+            super::settle_edits();
+            if lp.0 != -1 || !crate::undo::step(|| keys::handle(h, windows::Win32::UI::Input::KeyboardAndMouse::VK_APPS.0)) {
+                peek::keep_open(h, || crate::undo::step(|| menu::context(h, (lp.0 != -1).then(|| xy(lp)))));
+            }
+        }
         WM_MOUSEMOVE => {
             track_leave(h);
             tabs::off_bar(h);
@@ -90,12 +102,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         WM_NCMOUSELEAVE => peek::check(h),
         WM_MOUSEWHEEL if note::pick_wheel(wheel(wp)) => {}
         WM_MOUSEWHEEL if wp.0 & MK_CONTROL != 0 => {
-            if let Some(f) = fence_of(h) {
-                crate::undo::step(|| items::set_icon(h, icons::step(f.look.icon, wheel(wp) > 0)));
+            let turned = view(h, |v| crate::domain::pick::notches(&mut v.zoom, wheel(wp), 120)).unwrap_or(0);
+            if let Some(f) = fence_of(h).filter(|f| turned != 0 && f.zooms()) {
+                let px = (0..turned.abs()).fold(f.look.icon, |px, _| icons::step(px, turned > 0));
+                crate::undo::step(|| items::set_icon(h, px));
             }
         }
         WM_MOUSEWHEEL => {
-            let step = wheel(wp) * metrics(h).0 / 120 * if layout::side(h).scrolls_up(note::active(h)) { -1 } else { 1 };
+            let step = wheel_px(wp, metrics(h).0) * if layout::side(h).scrolls_up(note::active(h)) { -1 } else { 1 };
             let moved = view(h, |v| {
                 let to = (v.scroll - step).clamp(0, v.max_scroll);
                 std::mem::replace(&mut v.scroll, to) != to
@@ -114,18 +128,29 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         }
         m if (WM_CHANGED..WM_CHANGED + TABS as u32).contains(&m) => {
             let i = (m - WM_CHANGED) as usize;
-            view(h, |v| (!v.dirty.contains(&i)).then(|| v.dirty.push(i)));
-            unsafe { SetTimer(Some(h), RELOAD, 150, None) };
+            let touched = crate::shell::touched_only(lp.0);
+            let wait = view(h, |v| {
+                if !v.dirty.contains(&i) {
+                    v.dirty.push(i);
+                }
+                v.pace.next(touched, now_ms())
+            });
+            if let Some(ms) = wait.flatten() {
+                unsafe { SetTimer(Some(h), RELOAD, ms, None) };
+            }
         }
         loader::WM_LOADED => loader::receive(h, lp),
         WM_TIMER if wp.0 == RELOAD => {
             let _ = unsafe { KillTimer(Some(h), RELOAD) };
+            view(h, |v| v.pace.fired());
             items::refresh(h);
         }
         WM_TIMER if wp.0 == PEEK => peek::check(h),
         WM_TIMER if wp.0 == peek::REVEAL => peek::armed(h),
         pacer::WM_FRAME => {
+            crate::perf::mark("frame", h.0 as isize, 0.);
             slide::tick(h);
+            fx::tick(h);
             anim::tick(h)
         }
         WM_TIMER if wp.0 == PREPARE => paint::prepare(h),

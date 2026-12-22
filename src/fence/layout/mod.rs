@@ -25,7 +25,7 @@ fn progress(h: HWND, f: &Fence) -> (f32, bool) {
 }
 
 pub(super) fn bar(h: HWND) -> i32 {
-    scale(h, if super::read(h, |f| f.look.glass) == Some(true) { super::GLASS_TITLE } else { super::TITLE })
+    scale(h, super::read(h, Fence::bar).unwrap_or(34))
 }
 
 pub(super) fn side(h: HWND) -> Side {
@@ -113,6 +113,15 @@ pub(super) fn origin(h: HWND, f: &Fence, size: (i32, i32)) -> (i32, i32) {
     placed(h, f, size, outside(h))
 }
 
+pub(super) fn shift(h: HWND) -> (i32, i32) {
+    view(h, |v| v.shift).unwrap_or_default()
+}
+
+pub(super) fn spot_now(h: HWND, f: &Fence, size: (i32, i32)) -> (i32, i32) {
+    let ((x, y), (dx, dy)) = (origin(h, f, size), shift(h));
+    (x + dx, y + dy)
+}
+
 pub(super) fn rest(h: HWND, f: &Fence) -> (i32, i32, i32, i32) {
     let (x, y) = placed(h, f, (f.w, f.h), 0);
     (x, y, f.w, f.h)
@@ -139,6 +148,12 @@ pub(super) fn footprint(h: HWND) -> Option<RECT> {
     Some(RECT { left: x, top: y, right: x + w, bottom: y + ht })
 }
 
+pub(super) fn around(h: HWND) -> Option<(RECT, i32, i32)> {
+    let r = footprint(h)?;
+    let (left, top, right, bottom) = side(h).strip((r.left, r.top, r.right, r.bottom), outside(h));
+    Some((RECT { left, top, right, bottom }, bar(h), scale(h, MARGIN)))
+}
+
 pub(super) fn crop(h: HWND, open: (i32, i32), size: (i32, i32)) -> (i32, i32) {
     if side(h).far() { (open.0 - size.0, open.1 - size.1) } else { (0, 0) }
 }
@@ -153,7 +168,7 @@ pub(super) fn sizing(h: HWND) -> bool {
 
 pub(super) fn resize(h: HWND, f: &Fence) {
     let (w, ht) = size(h, f);
-    let (x, y) = origin(h, f, (w, ht));
+    let (x, y) = spot_now(h, f, (w, ht));
     self_sized(h, || {
         let _ = unsafe { SetWindowPos(h, None, x, y, w, ht, SWP_NOZORDER | SWP_NOACTIVATE) };
     });
@@ -161,8 +176,11 @@ pub(super) fn resize(h: HWND, f: &Fence) {
 
 pub(super) fn apply(h: HWND) {
     let Some(f) = fence_of(h) else { return };
+    if view(h, |v| v.stretch) == Some(true) {
+        return render(h);
+    }
     let size = size(h, &f);
-    let pos = origin(h, &f, size);
+    let pos = spot_now(h, &f, size);
     let r = window_rect(h);
     if (side(h).far() || pos != (r.left, r.top)) && !super::anim::animating(h) {
         let mut shown = false;
@@ -176,6 +194,9 @@ pub(super) fn apply(h: HWND) {
 }
 
 pub(super) fn persist(h: HWND) {
+    if !unsafe { IsWindow(Some(h)) }.as_bool() {
+        return;
+    }
     let (w, t) = (window_rect(h), bar(h));
     let (rect, work) = ((w.left, w.top, w.right, w.bottom), crate::win::work_area(&w));
     let glued = outside(h) > 0 && side(h).glued(rect, (work.left, work.top, work.right, work.bottom));
@@ -191,6 +212,12 @@ pub(super) fn persist(h: HWND) {
     };
     let (w, ht) = (r.right - r.left, r.bottom - r.top);
     let folded = view(h, |v| v.unroll < 1.).unwrap_or(true);
+    let across = if read(h, |f| f.vertical) == Some(true) { w } else { ht };
+    view(h, |v| {
+        if !folded {
+            v.floor = v.floor.min(across);
+        }
+    });
     update(h, |f| {
         (f.x, f.y) = (x, y);
         let keep = (f.rolled && folded) || (f.auto_height() && !f.vertical);
@@ -234,3 +261,6 @@ pub(super) fn hit(h: HWND, lp: LPARAM) -> u32 {
         Zone::BottomRight => HTBOTTOMRIGHT,
     }
 }
+
+#[cfg(test)]
+mod tests;

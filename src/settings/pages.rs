@@ -1,17 +1,17 @@
 #[cfg(test)]
 use super::nav::OWN;
-pub use super::nav::{GROUPS, Nav, PAGES, allowed, breaks, current, sidebar};
-use super::rows::{Act, Ctl, ITEM, Row, adapt_label, framed, header, note, row, speed_label, title, total};
+pub use super::nav::{GROUPS, Nav, PAGES, TEXT_END, TEXT_X, allowed, breaks, current, sidebar};
+use super::rows::{Act, Ctl, ITEM, Row, adapt_label, framed, header, note, row, title, total};
 use crate::{
     app::App,
-    domain::{Fence, Look, Spot, hotkey::Slot, icons, short::Entry},
+    domain::{Fence, Look, Spot, hotkey::Slot, icons, motions::Motion, short::Entry},
     i18n::{self, T},
     layered::glyph as g,
     prefs,
 };
 
 const LOOK: usize = 1;
-const FENCES: usize = 4;
+const FENCES: usize = 5;
 
 fn capturing(a: &App) -> Option<Slot> {
     a.panel.as_ref().and_then(|p| p.capture)
@@ -110,6 +110,23 @@ fn menu_page(a: &App) -> Vec<Row> {
     ]
 }
 
+fn motion_page(a: &App) -> Vec<Row> {
+    let one = |m: &Motion| {
+        let ((name, desc), glyph) = (i18n::motion(*m), super::rows::motion(*m));
+        row(a.t(name), Ctl::Toggle(a.cfg.moves(*m)), Act::Motion(*m), glyph).about(a.t(desc))
+    };
+    let mut rows: Vec<Row> = (!crate::win::animations()).then(|| note(a.t(T::MotionsOff))).into_iter().collect();
+    rows.push(row(a.t(T::MAll), Ctl::Toggle(a.cfg.any_moves()), Act::Motions, g::BOLT).about(a.t(T::DMAll)));
+    rows.push(header(a.t(T::IconsPage)));
+    rows.extend(Motion::ICONS.iter().map(one));
+    rows.push(header(a.t(T::Fences)));
+    rows.extend(Motion::FENCES.iter().map(one));
+    rows.push(row(a.t(T::RollSpeed), Ctl::Value(format!("{} ms", a.cfg.roll_ms)), Act::Speed, g::SPEED).about(a.t(T::DRollSpeed)));
+    rows.push(header(""));
+    rows.push(one(&Motion::Menus));
+    rows
+}
+
 pub fn build(a: &App, page: usize) -> Vec<Row> {
     let fence = target(a);
     let (c, l) = (&a.cfg, fence.map_or(&a.cfg.look, |f| &f.look));
@@ -179,14 +196,13 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             row(a.t(T::BarHover), Ctl::Toggle(l.bar_hover), Act::BarHover, g::HIDE).about(a.t(T::DBarHover)),
             row(a.t(T::Borderless), Ctl::Toggle(l.borderless), Act::Borderless, g::FULL).about(a.t(T::DBorderless)),
         ],
-        4 => vec![
+        4 => motion_page(a),
+        5 => vec![
             note(a.t(T::LookNote)),
-            header(a.t(T::GSizeMotion)),
             row(a.t(T::AutoHeight), Ctl::Toggle(l.auto_height), Act::AutoHeight, g::HEIGHT).about(a.t(T::DAutoHeight)),
-            row(a.t(T::RollSpeed), Ctl::Value(speed_label(a, c.roll_ms)), Act::Speed, g::SPEED).about(a.t(T::DRollSpeed)),
             note(a.t(T::SnapHint)),
         ],
-        5 => vec![
+        6 => vec![
             note(a.t(T::LookNote)),
             row(a.t(T::OpenItems), Ctl::Value(a.t(i18n::click(l.click)).into()), Act::Click, g::MOUSE).about(a.t(T::DOpenItems)),
             header(a.t(T::KFolders)),
@@ -195,8 +211,8 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             header(a.t(T::Search).trim_end_matches('…')),
             row(a.t(T::TypeFilter), Ctl::Toggle(c.type_filter), Act::TypeFilter, g::SEARCH).about(a.t(T::DTypeFilter)),
         ],
-        6 => menu_page(a),
-        7 => vec![
+        7 => menu_page(a),
+        8 => vec![
             header(a.t(T::GFiles)),
             row(a.t(T::KeepOnDesktop), Ctl::Toggle(c.keep_on_desktop), Act::KeepOnDesktop, g::FOLDER).about(a.t(T::DKeep)),
             header(a.t(T::GScreens)),
@@ -205,8 +221,8 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             row(a.t(T::DblClickHide), Ctl::Toggle(c.dblclick_hide), Act::DblClick, g::HIDE).about(a.t(T::DDblClick)),
             row(a.t(T::HideDesktop), Ctl::Toggle(c.hide_desktop), Act::HideDesktop, g::HIDE).about(a.t(T::DHideDesktop)),
         ],
-        8 => rules(a),
-        9 => Slot::ALL.iter().map(|s| key_row(a, *s)).chain(capturing(a).map(|_| note(a.t(T::PressKeys)))).collect(),
+        9 => rules(a),
+        10 => Slot::ALL.iter().map(|s| key_row(a, *s)).chain(capturing(a).map(|_| note(a.t(T::PressKeys)))).collect(),
         _ => {
             let p = c.privacy;
             vec![

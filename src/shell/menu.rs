@@ -1,6 +1,9 @@
 use super::data;
 use crate::domain::short::Command;
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU8, Ordering},
+};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -20,8 +23,9 @@ fn pick(id: u32) -> Pick {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub enum Pick {
+    #[default]
     Nothing,
     Shell(u32),
     Own(usize),
@@ -47,12 +51,25 @@ pub fn build(paths: &[PathBuf], extended: bool) -> Option<Native> {
     Some(native)
 }
 
-pub fn warm(dirs: Vec<PathBuf>) {
+static WARM: AtomicU8 = AtomicU8::new(0);
+
+pub fn program(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk") || e.eq_ignore_ascii_case("exe"))
+}
+
+pub fn warmed() -> bool {
+    WARM.load(Ordering::Relaxed) == 2
+}
+
+pub fn warm(p: &Path) {
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    let level = 1 + program(p) as u8;
+    if WARM.fetch_max(level, Ordering::Relaxed) >= level {
+        return;
+    }
+    crate::perf::mark("menu.warm", 0, level as f64);
+    let p = p.to_path_buf();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(4));
-        let lnk = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
-        let Some(p) = dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).find(lnk) else { return };
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         drop(build(&[p], false));
         crate::perf::flush();
@@ -77,7 +94,7 @@ impl Native {
     }
 
     pub fn track(&self, h: HWND, (x, y): (i32, i32), right: bool) -> Pick {
-        let _ = unsafe { SetForegroundWindow(h) };
+        crate::win::activate(h);
         let flags = if right { TPM_RETURNCMD | TPM_RIGHTBUTTON } else { TPM_RETURNCMD };
         pick(unsafe { TrackPopupMenuEx(self.menu, flags.0, x, y, h, None) }.0 as u32)
     }
@@ -97,11 +114,8 @@ impl Native {
     }
 
     pub fn note(&self, label: &str) {
-        let text = crate::win::wide(&crate::win::literal(label));
-        unsafe {
-            let _ = AppendMenuW(self.menu, MF_SEPARATOR, 0, None);
-            let _ = AppendMenuW(self.menu, MF_STRING | MF_GRAYED, 0, windows::core::PCWSTR(text.as_ptr()));
-        }
+        crate::win::separator(self.menu);
+        crate::win::grayed(self.menu, label);
     }
 
     pub fn find(&self, c: &Command) -> Option<u32> {
@@ -112,6 +126,10 @@ impl Native {
         let ids = flatten(&self.cm, self.menu, &mut vec![]);
         let by_verb = ids.iter().find(|(id, _)| c.by_verb(&verb_of(&self.cm, *id)));
         by_verb.or_else(|| ids.iter().find(|(_, path)| c.by_path(path))).map(|(id, _)| *id)
+    }
+
+    pub fn face(&self, id: u32) -> Option<crate::win::bitmap::Pixels> {
+        crate::win::bitmap_of(self.menu, id + FIRST, false).and_then(crate::win::bitmap::read)
     }
 
     pub fn drop_verbs(&self, drop: impl Fn(&str) -> bool) {

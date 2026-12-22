@@ -7,9 +7,19 @@ use crate::{
 };
 use std::{fs::OpenOptions, io::Write};
 use windows::Win32::{
-    Foundation::HWND,
-    UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK},
+    Foundation::{HWND, LPARAM},
+    UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, WM_APP},
 };
+
+pub const WM_REPORT: u32 = WM_APP + 24;
+
+thread_local! {
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn quiet() {
+    QUIET.set(true);
+}
 
 pub fn rotated(file: &str) -> std::path::PathBuf {
     let dir = store::root();
@@ -32,12 +42,21 @@ pub fn log(msg: &str) {
 }
 
 pub fn confirm(h: HWND, q: T) -> bool {
+    confirm_about(h, q, "")
+}
+
+pub fn confirm_about(h: HWND, q: T, detail: &str) -> bool {
     let _ = h;
-    let Some((q, labels)) = with(|a| (a.t(q).to_string(), vec![a.t(T::Yes).to_string(), a.t(T::No).to_string()])) else { return false };
+    let Some((q, labels)) = with(|a| (a.t(q).replace("{}", detail), vec![a.t(T::Yes).to_string(), a.t(T::No).to_string()])) else {
+        return false;
+    };
     crate::message::ask(&q, Kind::Question, labels, 1) == 0
 }
 
 pub fn show(text: &str, kind: Kind, rtl: bool) {
+    if QUIET.get() {
+        return;
+    }
     match with(|a| a.t(T::Ok).to_string()) {
         Some(ok) => _ = crate::message::ask(text, kind, vec![ok], 0),
         None => _ = msgbox(None, text, MB_OK | if kind == Kind::Warning { MB_ICONWARNING } else { MB_ICONINFORMATION }, rtl),
@@ -68,6 +87,18 @@ pub fn tell(k: T, detail: &str) {
     let (text, rtl) = message(k, detail);
     crate::visibility::end_peek();
     show(&text, Kind::Info, rtl);
+}
+
+pub fn later(tray: Option<isize>, k: T, detail: String) {
+    log(&detail);
+    tray.into_iter().for_each(|h| _ = crate::mail::post(HWND(h as _), WM_REPORT, (k, detail.clone())));
+}
+
+pub fn received(lp: LPARAM) {
+    if let Some((k, detail)) = crate::mail::take::<(T, String)>(lp) {
+        let (text, rtl) = message(k, "");
+        shout(&format!("{text}\n{detail}"), rtl);
+    }
 }
 
 pub fn failures(k: T, errors: &[String]) {

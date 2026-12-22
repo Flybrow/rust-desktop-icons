@@ -122,6 +122,22 @@ impl Fence {
 
     pub const MIN: (i32, i32) = (120, 80);
 
+    pub fn bar(&self) -> i32 {
+        if self.look.glass { 40 } else { 34 }
+    }
+
+    pub fn strip(&self, [x, y, w, h]: Rect, bar: i32) -> Rect {
+        match (self.vertical, self.rolled) {
+            (true, _) => [x, y, x + bar, y + h],
+            (false, true) => [x, y, x + w, y + bar],
+            _ => [x, y, x + w, y + h],
+        }
+    }
+
+    pub fn rect(&self) -> Rect {
+        [self.x, self.y, self.w, self.h]
+    }
+
     pub fn bounded([x, y, w, h]: Rect) -> Rect {
         [x.clamp(-20_000, 20_000), y.clamp(-20_000, 20_000), w.clamp(Self::MIN.0, 10_000), h.clamp(Self::MIN.1, 10_000)]
     }
@@ -150,6 +166,10 @@ impl Fence {
 
     pub fn holds_items(&self) -> bool {
         self.tabs.iter().any(|t| t.note.is_none())
+    }
+
+    pub fn zooms(&self) -> bool {
+        self.active().note.is_none() && matches!(self.mode(), Mode::Icons | Mode::List)
     }
 
     pub fn auto_height(&self) -> bool {
@@ -233,6 +253,18 @@ mod tests {
         assert!(!f.holds_items());
         f.tabs.push(Tab { id: 2, portal: Some("C:\\x".into()), ..Tab::default() });
         assert!(f.holds_items(), "a portal or files tab beside the notes still holds items");
+    }
+
+    #[test]
+    fn the_wheel_zooms_only_what_has_an_icon_size() {
+        let mut f = Fence::new(1, "A", (0, 0, 100, 100), Look::default());
+        for (view, zooms) in [(Mode::Icons, true), (Mode::List, true), (Mode::Details, false), (Mode::Tiles, false), (Mode::Content, false)]
+        {
+            f.tabs[0].view = Some(view);
+            assert_eq!(f.zooms(), zooms, "{view:?}");
+        }
+        f.tabs[0] = Tab { note: Some("x".into()), ..Tab::default() };
+        assert!(!f.zooms(), "Ctrl+wheel over a note does not resize the icons of the other tabs unseen");
     }
 
     #[test]

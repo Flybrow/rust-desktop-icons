@@ -6,21 +6,36 @@ use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 pub fn evacuate(dir: &Path) -> Vec<String> {
     let Some(desk) = shell::desktop() else { return vec![String::from("Desktop")] };
     let (moved, errors) = store::evacuate(dir, &desk);
-    moved.into_iter().for_each(|(_, p)| rules::ignore(p));
+    moved.into_iter().for_each(|(_, p)| rules::brought_back(p));
     errors
 }
 
 fn ask(f: &crate::domain::Fence) -> Option<T> {
-    match f.tabs.iter().all(|t| t.note.is_some()) {
-        true => f.tabs.iter().any(|t| t.note.as_ref().is_some_and(|n| !n.is_empty())).then_some(T::ConfirmDeleteNote),
-        false => Some(T::ConfirmDelete),
+    if f.tabs.iter().any(|t| t.files()) {
+        return Some(T::ConfirmDelete);
     }
+    f.tabs.iter().any(|t| t.note.as_ref().is_some_and(|n| !n.is_empty())).then_some(T::ConfirmDeleteNote)
+}
+
+#[cfg(test)]
+#[test]
+fn a_fence_is_deleted_with_the_question_that_fits_what_it_holds() {
+    use crate::domain::{Fence, Look, Tab};
+    let with = |tabs: Vec<Tab>| ask(&Fence { tabs, ..Fence::new(1, "A", (0, 0, 300, 200), Look::default()) });
+    let portal = || Tab { portal: Some("C:/x".into()), ..Tab::default() };
+    let note = |t: &str| Tab { note: Some(t.into()), ..Tab::default() };
+    assert!(with(vec![portal()]).is_none(), "no file moves to the desktop, the folder stays where it is");
+    assert!(with(vec![portal(), note("")]).is_none());
+    assert!(matches!(with(vec![portal(), note("milk")]), Some(T::ConfirmDeleteNote)));
+    assert!(matches!(with(vec![portal(), Tab::default()]), Some(T::ConfirmDelete)));
 }
 
 pub(super) fn empty(h: HWND, tabs: &[crate::domain::Tab]) -> bool {
     view(h, |v| v.watches.clear());
-    let errors: Vec<String> = tabs.iter().filter(|t| t.files()).flat_map(|t| evacuate(&store::tab_dir(t))).collect();
+    let dirs: Vec<_> = tabs.iter().filter(|t| t.files()).map(store::tab_dir).collect();
+    let mut errors: Vec<String> = dirs.iter().flat_map(|d| evacuate(d)).chain(keep::bring_back(tabs)).collect();
     if !errors.is_empty() {
+        errors.extend(store::ensure(&dirs));
         report::failures(T::ErrDelete, &errors);
         super::bind(h);
     }
@@ -43,4 +58,5 @@ pub(super) fn delete(h: HWND) {
     keep::soon();
     super::system::released(&f.tabs);
     unsafe { DestroyWindow(h).ok() };
+    crate::settings::refresh();
 }

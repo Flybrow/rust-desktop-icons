@@ -45,9 +45,16 @@ pub fn cursor() -> (i32, i32) {
     (p.x, p.y)
 }
 
-fn button(flag: MOUSE_EVENT_FLAGS) {
-    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flag, ..Default::default() } } };
-    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+fn mouse(mi: MOUSEINPUT) -> INPUT {
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
+}
+
+fn flag(f: MOUSE_EVENT_FLAGS) -> INPUT {
+    mouse(MOUSEINPUT { dwFlags: f, ..Default::default() })
+}
+
+fn button(f: MOUSE_EVENT_FLAGS) {
+    unsafe { SendInput(&[flag(f)], size_of::<INPUT>() as i32) };
     thread::sleep(Duration::from_millis(60));
 }
 
@@ -59,7 +66,7 @@ pub fn right(down: bool) {
     button(if down { MOUSEEVENTF_RIGHTDOWN } else { MOUSEEVENTF_RIGHTUP });
 }
 
-fn shove((x, y): (i32, i32)) {
+fn moved((x, y): (i32, i32)) -> INPUT {
     let (vx, vy, vw, vh) = unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
@@ -69,17 +76,29 @@ fn shove((x, y): (i32, i32)) {
         )
     };
     let norm = |v: i32, o: i32, len: i32| (((v - o) as i64 * 65535 + (len as i64 - 1) / 2) / (len as i64 - 1).max(1)) as i32;
-    let mi = MOUSEINPUT {
+    mouse(MOUSEINPUT {
         dx: norm(x, vx, vw),
         dy: norm(y, vy, vh),
         dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
         ..Default::default()
-    };
-    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
-    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
-    if cursor() != (x, y) {
-        point((x, y));
+    })
+}
+
+fn shove(p: (i32, i32)) {
+    unsafe { SendInput(&[moved(p)], size_of::<INPUT>() as i32) };
+    if cursor() != p {
+        point(p);
     }
+}
+
+pub fn right_flick(at: (i32, i32), to: (i32, i32)) {
+    point(at);
+    thread::sleep(Duration::from_millis(300));
+    send(&[flag(MOUSEEVENTF_RIGHTDOWN), flag(MOUSEEVENTF_RIGHTUP), moved(to)]);
+}
+
+pub fn fling(at: (i32, i32), to: (i32, i32)) {
+    send(&[moved(at), flag(MOUSEEVENTF_LEFTUP), moved(to)]);
 }
 
 pub fn hop(path: &[(i32, i32)], ms: u64) {
@@ -106,18 +125,34 @@ pub fn drag(from: (i32, i32), to: (i32, i32)) {
     press(false);
 }
 
+pub fn drag_with(key: VIRTUAL_KEY, from: (i32, i32), to: (i32, i32)) {
+    point(from);
+    thread::sleep(Duration::from_millis(150));
+    press(true);
+    thread::sleep(Duration::from_millis(150));
+    glide(from, ((from.0 + to.0) / 2, (from.1 + to.1) / 2));
+    hold(key, true);
+    glide(((from.0 + to.0) / 2, (from.1 + to.1) / 2), to);
+    press(false);
+    thread::sleep(Duration::from_millis(500));
+    hold(key, false);
+}
+
 pub fn show_desktop() {
     chord(&[VK_LWIN, VK_D]);
     thread::sleep(Duration::from_millis(800));
 }
 
+fn turn(delta: i32) -> INPUT {
+    mouse(MOUSEINPUT { dwFlags: MOUSEEVENTF_WHEEL, mouseData: delta as u32, ..Default::default() })
+}
+
 fn wheel_input(up: bool) -> INPUT {
-    INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 {
-            mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_WHEEL, mouseData: if up { 120 } else { -120i32 as u32 }, ..Default::default() },
-        },
-    }
+    turn(if up { 120 } else { -120 })
+}
+
+pub fn wheel_by(delta: i32) {
+    send(&[turn(delta)]);
 }
 
 pub fn wheel(up: bool) {

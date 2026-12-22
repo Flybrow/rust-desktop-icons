@@ -12,8 +12,11 @@ pub fn offer() {
     }
     report::log(&format!("the Desktop ({}) is synced by OneDrive", desk.display()));
     let keep = tray::hwnd().is_some_and(|t| report::confirm(t, T::CloudKeep));
+    if crate::win::quitting() {
+        return;
+    }
     change(|c| c.cloud_asked = true);
-    if keep {
+    if keep && !super::on() {
         super::toggle();
     }
 }

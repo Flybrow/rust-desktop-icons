@@ -22,6 +22,7 @@ struct State {
     all: Vec<Hit>,
     shown: Vec<usize>,
     sel: usize,
+    mouse: (i32, i32),
 }
 
 thread_local! {
@@ -30,6 +31,10 @@ thread_local! {
 
 fn state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
     STATE.with(|s| s.try_borrow_mut().ok()?.as_mut().map(f))
+}
+
+pub fn active() -> bool {
+    state(|s| s.hwnd) == Some(front())
 }
 
 pub fn register_class() {
@@ -54,17 +59,25 @@ fn refresh(h: HWND) {
     paint::render(h);
 }
 
+fn retype(h: HWND, f: impl FnOnce(&mut String)) {
+    state(|s| {
+        f(&mut s.query);
+        s.sel = 0;
+    });
+    refresh(h);
+}
+
 pub fn open(first: Option<char>) {
     if let Some(h) = state(|s| s.hwnd) {
-        state(|s| s.query.extend(first));
-        refresh(h);
-        let _ = unsafe { SetForegroundWindow(h) };
+        retype(h, |q| q.extend(first));
+        activate(h);
         return;
     }
     let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
     let Some(h) = popup::open(CLASS, ex, WIDTH, |a| a.top + (a.bottom - a.top) / 6) else { return };
     let all = hits::collect();
-    STATE.with(|s| *s.borrow_mut() = Some(State { hwnd: h, query: first.into_iter().collect(), all, shown: vec![], sel: 0 }));
+    let query = first.into_iter().collect();
+    STATE.with(|s| *s.borrow_mut() = Some(State { hwnd: h, query, all, shown: vec![], sel: 0, mouse: cursor_pos() }));
     refresh(h);
     popup::show(h);
 }
@@ -95,16 +108,16 @@ fn row_at(h: HWND, (_, y): (i32, i32)) -> Option<usize> {
 
 fn key(h: HWND, vk: u16) -> bool {
     match VIRTUAL_KEY(vk) {
-        VK_ESCAPE => close(),
+        VK_ESCAPE => {
+            close();
+            crate::message::front();
+        }
         VK_RETURN => launch(state(|s| s.sel).unwrap_or(0)),
         VK_UP | VK_DOWN => {
             state(|s| s.sel = search::step(s.sel, s.shown.len(), vk == VK_DOWN.0));
             paint::render(h);
         }
-        VK_BACK => {
-            state(|s| s.query.pop());
-            refresh(h);
-        }
+        VK_BACK => retype(h, |q| _ = q.pop()),
         _ => return false,
     }
     true
@@ -113,11 +126,8 @@ fn key(h: HWND, vk: u16) -> bool {
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_KEYDOWN if key(h, wp.0 as u16) => {}
-        WM_CHAR if typed(wp).is_some() => {
-            state(|s| s.query.extend(typed(wp)));
-            refresh(h);
-        }
-        WM_MOUSEMOVE => {
+        WM_CHAR => typed(wp).into_iter().for_each(|c| retype(h, |q| q.push(c))),
+        WM_MOUSEMOVE if state(|s| std::mem::replace(&mut s.mouse, cursor_pos()) != s.mouse) == Some(true) => {
             if let Some(i) = row_at(h, xy(lp)).filter(|&i| state(|s| s.sel != i) == Some(true)) {
                 state(|s| s.sel = i);
                 paint::render(h);

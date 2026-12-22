@@ -15,6 +15,14 @@ pub(super) fn segment(w: i32, n: usize, i: usize) -> (i32, i32) {
     (i as i32 * w / n, (i as i32 + 1) * w / n)
 }
 
+pub(super) fn segment_at(w: i32, n: usize, at: f32) -> (i32, i32) {
+    let last = n.max(1) - 1;
+    let (i, q) = ((at.max(0.).floor() as usize).min(last), at.max(0.).fract());
+    let (a, b) = (segment(w, n, i), segment(w, n, (i + 1).min(last)));
+    let mix = |u: i32, v: i32| u + ((v - u) as f32 * q).round() as i32;
+    (mix(a.0, b.0), mix(a.1, b.1))
+}
+
 pub(super) fn loupe_end(len: i32, f: &Fence, single: bool) -> i32 {
     if single || f.tabs.len() < 2 { len } else { segment(len, f.tabs.len(), f.tab.min(f.tabs.len() - 1)).1 }
 }
@@ -72,7 +80,7 @@ pub(super) fn strip((w, t): (i32, i32), (flipped, rest): (bool, i32), s: &impl F
     if flipped { (0, -ext, w, t) } else { (0, 0, w, t + ext) }
 }
 
-fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<usize>, bool), (edge, r): ((bool, i32), [i32; 4]), s: &impl Fn(i32) -> i32) {
+fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<f32>, bool), (edge, r): ((bool, i32), [i32; 4]), s: &impl Fn(i32) -> i32) {
     let (w, t, n, body) = (c.w, c.h, f.tabs.len(), f.look.alpha);
     let base = f.look.bar();
     let (tone, ink) = (|k, a: u8| premul(color::shade(base, k), a), color::ink(base));
@@ -84,7 +92,7 @@ fn shapes(c: &mut Canvas, f: &Fence, (active, tabs): (Option<usize>, bool), (edg
     let r = f.look.radius();
     if n > 1 && tabs {
         if let Some(i) = active {
-            let (x0, x1) = segment(w, n, i.min(n - 1));
+            let (x0, x1) = segment_at(w, n, i);
             c.rrect((x0 + s(4), s(4), x1 - s(4), t - s(4)), s(r.min(6)) as f32, flat(premul(ink, 38)), (0, t), false);
         }
         for i in 1..n {
@@ -137,8 +145,8 @@ fn upright(
     let probe: Vec<u16> = "国Ag".encode_utf16().collect();
     let line = measure(font, &probe, t, DT_SINGLELINE | DT_CENTER).max(1);
     for (title, range, align) in columns {
-        for (ch, y) in vertical::column(&title, line, range, align).into_iter().filter(|(c, _)| *c != ' ') {
-            col.text(font, &ch.to_string(), RECT { left: 0, top: y, right: t, bottom: y + line }, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        for (ch, y) in vertical::column(&title, line, range, align).into_iter().filter(|(c, _)| c != " ") {
+            col.text(font, &ch, RECT { left: 0, top: y, right: t, bottom: y + line }, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
     }
     col.flush();
@@ -151,7 +159,7 @@ pub(super) fn paint(
     g: &Geo,
     (font, plain, glyphs, loupe): (HFONT, HFONT, HFONT, Option<bool>),
     (f, hint): (&Fence, Option<&str>),
-    active: Option<usize>,
+    active: Option<f32>,
     field: Option<&Field>,
     s: impl Fn(i32) -> i32,
 ) {
@@ -159,6 +167,7 @@ pub(super) fn paint(
     let (len, t) = (g.length(), g.bar);
     let side_bar = g.side.vertical();
     let Some(mut bar) = Frame::new(len, t) else { return };
+    bar.rtl = main.rtl;
     let glass = f.look.glass.then_some(font);
     match (field, glass) {
         (Some(fl), _) => field::text(&bar, (plain, glyphs), fl, t, &s),
