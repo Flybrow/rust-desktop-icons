@@ -22,7 +22,7 @@ settings that change it (no icon settings).
 | Vertical fence | Right-click → **Layout** → **Vertical title**, then park it on a screen edge |
 | Automatic height | Settings → Behavior → Fences, or right-click → **Customize…** → Behavior → Fences: the fence grows and shrinks with its icons; drag its side edges to set the width (on a vertical fence, the height follows its icons too) |
 | Note | Tray icon → **New note**, or right-click a fence → **Add → New note tab**: the fence holds text instead of icons; click it to write right in the fence, with a toolbar for bold, italic, underline, titles, bullet and numbered lists, tasks (click a box to check it), text colors, and font and size boxes like a word processor (with a selection they change that text, otherwise the whole note); **Escape** or a click elsewhere saves |
-| Tabs | Right-click → **Add** → **New tab** or **New portal tab…**; **Move tab left** / **right** and **Delete tab** are in the same menu; **Ctrl+Tab** switches; **Filter files…** turns a portal tab into `*.pdf; *.jpg` only |
+| Tabs | Right-click → **Add** → **New tab** or **New portal tab…**; **Move tab left** / **right** and **Delete tab** are in the same menu; **Ctrl+Tab** switches; **Filter files…** shows only the files you want in a tab or a portal, such as `*.pdf; *.jpg` (the others are hidden, not moved) |
 | Duplicate | Right-click → **Duplicate**: same look, size and tabs, without the files |
 | Group fences | Right-click → **Layout** → **Group with**: they move together |
 | Virtual desktops | Right-click → **Layout** → **Show on** → all desktops or one |
@@ -32,7 +32,8 @@ settings that change it (no icon settings).
 
 | Action | How |
 | --- | --- |
-| Add | Drag them onto a fence from the desktop, the Start menu or File Explorer |
+| Add | Drag them onto a fence from the desktop, the Start menu or File Explorer; files dragged out of an archive (a zip…) are copied into the fence |
+| Open a document with a program | Drop the document on the program's icon in a fence, as in File Explorer: the document stays where it was. A program dropped on another one goes into the fence |
 | Open | Double-click, or a single click if File Explorer is set to open items with one click (Settings → Behavior → Opening → **Open items**: Like Windows, Double click or Single click; per fence: right-click → **Customize…** → Behavior → Opening); **Ctrl** or **Shift** + click only selects; a folder opens inside the fence (title-bar arrow or **Backspace** to go back, **Ctrl+double-click** for File Explorer) |
 | Rename | Click the name of a selected icon once more (like File Explorer), or press **F2** |
 | Lock icons | Right-click → **Lock icons**: the icons already there cannot be dragged out, reordered, renamed, cut, deleted or aged out; new files can still come in |
@@ -79,20 +80,20 @@ settings that change it (no icon settings).
 | --- | --- |
 | Sorting rules | Right-click → **Sorting rules**: new desktop files of that kind (apps, games, images, documents…) go to this fence |
 | Inbox | Right-click → **Sorting rules** → **Everything else** |
-| Rules by name / age | Settings → Behavior → **Sorting rules**: `invoice*.pdf` to a fence; items not modified for N days to an archive |
+| Rules by name / age | Settings → Behavior → **Sorting rules**: `invoice*.pdf` to a fence, or several patterns at once separated by `;` (`*.pdf;*.docx`); items not modified for N days to an archive |
 
 ## Screens, layouts and backups
 
 | Action | How |
 | --- | --- |
 | Screen changes | Each monitor setup keeps its own layout; a new setup is scaled automatically |
-| Layouts | Tray icon → **Layouts** → **Save current layout**, then restore, rename or delete |
+| Layouts | Tray icon → **Layouts** → **Save current layout**, then restore, rename or delete (up to 10 layouts) |
 | Export / import | Settings → **General** → **Export the configuration…** / **Import a configuration…** (never your files) |
 
 ## Where your files are
 
 By default (**Settings → Behavior → Desktop → Keep files on the desktop**, on for new installs), fenced files stay in your
-Desktop folder (visible in File Explorer) and only their desktop icons are hidden; anything from another folder gets a **shortcut**.
+Desktop folder (visible in File Explorer) and only their desktop icons are hidden; anything from another folder gets a **shortcut** (files dragged out of an archive are copied).
 
 With that setting off, files from your desktop are **moved** into `%LOCALAPPDATA%\RustDesktopIcons\fences\<id>` (never deleted).
 Turning it on or off moves the existing files accordingly. Deleting a fence or uninstalling moves its items back to the desktop; uninstalling also saves each note there as a text file. If the
