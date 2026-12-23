@@ -8,7 +8,7 @@
 
 ### Améliorations
 
-- **Consommation de mémoire réduite :** l'appli prend environ un tiers de mémoire en moins au repos, et rend celle utilisée par les paramètres et les menus.
+- **Mémoire mieux gérée :** l'appli rend la mémoire utilisée par les paramètres et les menus une fois qu'ils sont fermés, et ne charge les extensions du menu de Windows que lorsque la souris entre dans une zone.
 - **Notes conservées à la désinstallation :** chaque note est enregistrée dans un fichier texte sur le Bureau, comme les fichiers des zones, même si un autre programme bloque un fichier.
 - **Notes en arabe et en hébreu :** elles s'écrivent depuis la droite, et le curseur, la souris et la sélection suivent le texte.
 - **Règles par nom avec plusieurs motifs :** une règle accepte toute une liste, comme `*.pdf;*.docx`, et active le rangement automatique s'il était coupé.

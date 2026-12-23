@@ -8,7 +8,7 @@
 
 ### Improvements
 
-- **Lower memory use:** the app takes about a third less memory at rest, and gives back what the settings and menus used.
+- **Better use of memory:** the app gives back the memory used by the settings and menus once they are closed, and loads the Windows menu extensions only when the mouse enters a fence.
 - **Notes kept when you uninstall:** each note is saved as a text file on the desktop, like the files of the fences, even if another program holds a file.
 - **Notes in Arabic and Hebrew:** they are written from the right, and the caret, the mouse and the selection follow the text.
 - **Name rules with several patterns:** one rule takes a whole list, such as `*.pdf;*.docx`, and turns automatic sorting on if it was off.
