@@ -23,7 +23,7 @@ Rangez les icônes de votre bureau dans des zones translucides ou en verre dépo
   <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><b>⬇ Télécharger pour Windows</b></a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" alt="Zones de Rust Desktop Icons sur un bureau Windows" width="928"></p>
+<p align="center"><img src="docs/screenshot.png" alt="Zones de Rust Desktop Icons sur un bureau Windows, avec les thèmes Par défaut et Glass" width="928"></p>
 
 ## Pourquoi Rust Desktop Icons ?
 

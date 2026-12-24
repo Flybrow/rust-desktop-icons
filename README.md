@@ -23,7 +23,7 @@ Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, p
   <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><b>⬇ Download for Windows</b></a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" alt="Rust Desktop Icons fences on a Windows desktop" width="928"></p>
+<p align="center"><img src="docs/screenshot.png" alt="Rust Desktop Icons fences on a Windows desktop, in the Default and Glass themes" width="928"></p>
 
 ## Why Rust Desktop Icons?
 
