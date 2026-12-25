@@ -1,6 +1,7 @@
-use std::cell::Cell;
+use std::{cell::Cell, sync::LazyLock};
 use windows::Win32::{
     Foundation::{LPARAM, WPARAM},
+    System::SystemInformation::{GetVersionExW, OSVERSIONINFOW},
     UI::{
         Input::KeyboardAndMouse::GetDoubleClickTime,
         WindowsAndMessaging::{GetMessagePos, GetMessageTime, GetSystemMetrics, MSG, SM_CXDOUBLECLK, SM_CYDOUBLECLK},
@@ -9,6 +10,14 @@ use windows::Win32::{
 
 pub fn message_pos() -> (i32, i32) {
     super::xy(LPARAM(unsafe { GetMessagePos() } as isize))
+}
+
+pub fn drop_pos() -> (i32, i32) {
+    static WINDOWS_11: LazyLock<bool> = LazyLock::new(|| {
+        let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+        unsafe { GetVersionExW(&mut v) }.is_ok() && v.dwBuildNumber >= 22000
+    });
+    if *WINDOWS_11 { message_pos() } else { super::cursor_pos() }
 }
 
 pub struct Click(u32, (i32, i32));

@@ -1,6 +1,6 @@
 use crate::{
     domain::system::Sys,
-    win::{desktop_at, message_pos},
+    win::{desktop_at, drop_pos},
 };
 use std::{
     cell::Cell,
@@ -93,7 +93,7 @@ impl IDropSource_Impl for Source_Impl {
         if keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0) != 0 {
             return S_OK;
         }
-        let at = message_pos();
+        let at = drop_pos();
         self.at.set(Some(at));
         self.over.set(desktop_at(at));
         if self.desk.ours(keys) && self.over.get() && !taken(&self.files, at) {

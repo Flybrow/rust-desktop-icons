@@ -34,7 +34,7 @@ mod token;
 mod zorder;
 
 pub use dialogs::*;
-pub use input::{Click, message_pos, typed, wheel, wheel_px};
+pub use input::{Click, drop_pos, message_pos, typed, wheel, wheel_px};
 pub use memory::trim;
 pub use menus::*;
 pub use token::{elevated, elevated_pid, user_sid};
