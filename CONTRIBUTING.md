@@ -30,7 +30,8 @@ search field, theme and privacy mode as drawn), `views_e2e` (details, tiles and 
 `click_e2e` (single/double click, slow-click rename, locked icons), `custom_e2e` (bar shown above a fence without a title area,
 selection cleared, search as you type, short context menu and pinned commands, custom icons, empty spaces and separators), `note_e2e` (note tabs), `side_e2e` (side bars, automatic height),
 `glass_e2e` (every look setting on the Glass theme), `zorder_e2e` (Win+D over full-screen windows), `costs_e2e` (counts redraws, saves, reloads
-and thumbnails through `RDI_PERF=1`, so work done for nothing shows up) and `uninstall_e2e`. They move the mouse and press keys:
+and thumbnails through `RDI_PERF=1`, so work done for nothing shows up), `audit_e2e`, `audit19_e2e`, `audit20_e2e` and `audit21_e2e`
+(one scene per fixed bug, `--only <scene>` runs a few) and `uninstall_e2e`. They move the mouse and press keys:
 don't touch the PC while they run. CI runs the ones that need no input on every push.
 
 Pushing a `vX.Y.Z` tag builds and publishes the MSI with [GitHub Actions](.github/workflows/release.yml).
@@ -45,7 +46,7 @@ Pushing a `vX.Y.Z` tag builds and publishes the MSI with [GitHub Actions](.githu
 | `keep/` | "Keep files on the desktop" mode: migration, placement, hiding desktop icons |
 | `hook/` | Small DLL loaded into Explorer that leaves pinned icons out of the desktop view (built and embedded by `build.rs`) |
 | `shell/` | Windows Shell wrappers: icons, shortcuts, folder watch, drag & drop, system icons, desktop view |
-| `app/`, `tray/`, `settings/`, `dialog/` | Global state and screen changes, tray icon, layouts menu and update scheduling, settings window, themed popups (what's new, updates) |
+| `app/`, `tray/`, `settings/`, `dialog/`, `message/` | Global state and screen changes, tray icon, layouts menu and update scheduling, settings window, themed popups (what's new, updates), drawn questions and alerts |
 | `visibility/`, `search/`, `prompt.rs` | Quick hide (desktop double-click), peek shortcut and dim layer, search window, text prompt (layout names, name rules, portal filters) |
 | `store/`, `rules/`, `update/` | Persistence and safe moves, desktop auto-sort and age rules, release check and silent install |
 | `undo.rs`, `backup.rs`, `uninstall.rs` | Undo (Ctrl+Z), export / import, moving fenced files back to the desktop on uninstall |

@@ -25,7 +25,7 @@ drive it with PowerShell Direct and the Hyper-V WMI keyboard/mouse/thumbnail (`M
 - [x] The desktop right-click entries "Create an RDI fence" and "Create an RDI portal fence…" work.
 
 ## Look at 125 % or 150 % scaling
-The E2E examples are DPI aware (`support::aware`, `support::scale`); the display suites pass in the Windows 10 VM at 125 % (1920x1080).
+The E2E examples are DPI aware (`support::aware`, `support::scale`); the suites pass in the Windows 10 VM at 125 % (1920x1080), run as a normal user.
 - [ ] Ctrl+wheel through every icon size: icons stay sharp (no blur, no jagged edges) at every step.
 - [ ] Ctrl+F in a fence: the search field, its hint, the caret and ✕ are aligned in the title bar; the caret blinks.
 - [ ] A rolled fence with Large corners: all four corners are round, nothing square shows behind them.

@@ -40,7 +40,7 @@ Rangez les icônes de votre bureau dans des zones translucides ou en verre dépo
   <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Onglets et portails</b></td><td align="left">Plusieurs onglets, n'importe quel dossier, ouvert sur place</td></tr>
   <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Texte mis en forme dans une zone : listes, tâches, couleurs, polices</td></tr>
   <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>Un clic ou deux</b></td><td align="left">Ouverture comme dans l'Explorateur, renommage par clic lent, icônes verrouillables</td></tr>
-  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Menu clic droit court</b></td><td align="left">Il s'ouvre aussitôt (en option), vos commandes épinglées, n'importe quelle icône changée</td></tr>
+  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Menu clic droit court</b></td><td align="left">Il s'ouvre aussitôt (en option), avec les applis qui ouvrent le fichier et vos commandes épinglées</td></tr>
   <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groupes et bureaux virtuels</b></td><td align="left">Se déplacent ensemble, s'affichent où vous voulez</td></tr>
   <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Règles de tri</b></td><td align="left">Nouveaux fichiers rangés par type, nom ou âge</td></tr>
   <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Glisser-déposer</b></td><td align="left">Vers, depuis et entre les zones</td></tr>
@@ -92,7 +92,7 @@ déplacés dans `%LOCALAPPDATA%\RustDesktopIcons\fences`, jamais supprimés.
 **Mon Bureau est sauvegardé par OneDrive ?** Si ce réglage est désactivé, les fichiers rangés dans les zones sortiraient de cette
 sauvegarde : l'app le détecte et propose de les garder sur le Bureau. Ils restent affichés dans leurs zones et OneDrive continue de les sauvegarder.
 
-**Que se passe-t-il si je désinstalle ?** Tous les fichiers de vos zones reviennent sur le bureau.
+**Que se passe-t-il si je désinstalle ?** Tous les fichiers de vos zones reviennent sur le bureau, et chaque note y est enregistrée dans un fichier texte.
 
 **Et ma vie privée ?** Pas de compte, pas de télémétrie, pas de publicité. La seule connexion est la recherche de mises à jour
 sur GitHub ; elles sont téléchargées en HTTPS depuis ce dépôt uniquement et vérifiées par leur SHA-256 avant l'installation.
