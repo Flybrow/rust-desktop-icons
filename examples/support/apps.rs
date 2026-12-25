@@ -1,4 +1,5 @@
 use std::{fs, path::PathBuf, process::Command};
+use windows::Win32::Foundation::HWND;
 
 const CLASSES: &str = r"HKCU\Software\Classes";
 const LIST: &str = r"HKCU\Software\Classes\.txt\OpenWithProgids";
@@ -9,6 +10,12 @@ pub fn reg(args: &[&str]) {
 
 pub struct Apps {
     mark: PathBuf,
+}
+
+pub fn opened() -> Vec<HWND> {
+    let mut all = super::titled("a.txt");
+    all.extend(super::titled("a - ").into_iter().filter(|h| super::title(*h).starts_with("a - ")));
+    all
 }
 
 fn id(i: usize) -> String {
@@ -25,7 +32,7 @@ impl Apps {
             format!(r#"conhost.exe cmd.exe /c type nul > "{to}""#),
             format!(r#"powershell.exe -NoProfile -Command [IO.File]::WriteAllText('{to}','')"#),
         ];
-        for (i, c) in commands.iter().enumerate() {
+        for (i, c) in commands.iter().enumerate().filter(|_| !super::windows_10()) {
             reg(&["add", &format!(r"{CLASSES}\{}\shell\open\command", id(i)), "/ve", "/d", c, "/f"]);
             reg(&["add", LIST, "/v", &id(i), "/d", "", "/f"]);
         }

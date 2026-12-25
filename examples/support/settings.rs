@@ -123,19 +123,23 @@ pub fn page(h: HWND, data: &Path, label: &str) -> bool {
     false
 }
 
+pub fn front(h: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+    };
+    unsafe {
+        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        let _ = SetForegroundWindow(h);
+    }
+}
+
 pub fn set(pid: u32, data: &Path, (page_label, label): (&str, &str), choice: Option<&str>) -> bool {
     let Some(h) = poll(4, || windows(pid, "RustDesktopIcons.Settings").first().copied()) else {
         println!("      the settings window did not open");
         return false;
     };
     thread::sleep(Duration::from_millis(500));
-    unsafe {
-        use windows::Win32::UI::WindowsAndMessaging::{
-            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
-        };
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        let _ = SetForegroundWindow(h);
-    }
+    front(h);
     let ok = page(h, data, page_label) && row(h, data, label, false) && choice.is_none_or(|c| choose(pid, data, c));
     super::close(h);
     super::wait(3, || windows(pid, "RustDesktopIcons.Settings").is_empty());

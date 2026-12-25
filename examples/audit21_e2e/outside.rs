@@ -23,7 +23,8 @@ pub(super) fn on_desk(n: &str) -> PathBuf {
 }
 
 pub(super) fn spot(p: &str) -> Option<(i32, i32)> {
-    let at = desk::positions().into_iter().find(|(q, _)| q.ends_with(p)).map(|(_, at)| desk::screen(at))?;
+    let find = || desk::positions().into_iter().find(|(q, _)| q.ends_with(p)).map(|(_, at)| desk::screen(at));
+    let at = support::poll(10, find)?;
     Some((at.0 + scale(24), at.1 + scale(24)))
 }
 

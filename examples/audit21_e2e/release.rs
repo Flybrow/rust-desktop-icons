@@ -47,6 +47,9 @@ pub fn icon_let_go(f: &mut Fails) {
     if !safe() {
         return;
     }
+    if support::windows_10() {
+        return println!("      skipped: Windows 10 drops where the mouse is now");
+    }
     let (into, bin) = (on_desk("a"), on_desk("b"));
     let folder = desk::desktop().join(format!("rdie2e-box-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();

@@ -47,7 +47,9 @@ fn rename_first(h: HWND, name: &str) {
 
 fn rolled(t: &mut Run) {
     let w = t.w;
-    if let Some(h) = windows(t.pid, "RustDesktopIcons.Fence").into_iter().find(|h| (rect(*h).top - (w.top + 600)).abs() < 40) {
+    if let Some(h) =
+        windows(t.pid, "RustDesktopIcons.Fence").into_iter().find(|h| (rect(*h).top - (w.top + support::scale(600))).abs() < 40)
+    {
         let bar = rect(h);
         let tall = || rect(h).bottom - rect(h).top > 100;
         support::point((bar.left + 150, bar.top + 15));

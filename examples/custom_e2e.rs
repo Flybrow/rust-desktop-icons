@@ -68,6 +68,12 @@ fn copied() -> Vec<String> {
     clip::names()
 }
 
+fn copies(name: &str) -> bool {
+    clip::clear();
+    chord(&[VK_CONTROL, VK_C]);
+    wait(2, || clip::names() == [name])
+}
+
 fn shown(h: HWND) -> Vec<String> {
     focus(h);
     chord(&[VK_CONTROL, VK_A]);
@@ -113,7 +119,7 @@ fn bar_outside(t: &mut Run, h: HWND) {
     support::press(true);
     support::press(false);
     sleep(400);
-    t.check(copied() == ["a.txt"], "the first row is clickable right after the bar was shown");
+    t.check(copies("a.txt"), "the first row is clickable right after the bar was shown");
     point(empty(h));
     sleep(200);
     point((r.left + scale(80), r.top + 1));
@@ -157,14 +163,14 @@ fn glued(t: &mut Run, h: HWND) {
 fn selection(t: &mut Run, main: HWND, other: HWND) {
     click(cell(main, 1, 0));
     sleep(300);
-    t.check(copied() == ["b.txt"], "an icon is selected by a click");
+    t.check(copies("b.txt"), "an icon is selected by a click");
     click(empty(other));
     sleep(400);
     focus(main);
     t.check(copied().is_empty(), "a click in another fence clears the selection");
     click(cell(main, 3, 0));
     sleep(300);
-    t.check(copied() == ["Sub"], "a folder is selected by a click");
+    t.check(copies("Sub"), "a folder is selected by a click");
     chord(&[VK_CONTROL, VK_RETURN]);
     let opened = wait(5, || support::explorer("Sub").is_some());
     support::explorer("Sub").iter().for_each(|w| support::close(*w));
@@ -306,11 +312,11 @@ fn open_with(t: &mut Run, h: HWND, fake: &support::apps::Apps) {
     let launched = apps
         && choose
         && menu::pick(&[entry.as_str(), listed[0].as_str()])
-        && wait(8, || fake.ran() || !support::titled("a.txt").is_empty());
+        && wait(8, || fake.ran() || !support::apps::opened().is_empty());
     let dir = env::var("SHOTS").map(PathBuf::from).unwrap_or_else(|_| t.shots.clone());
     support::capture(&work(), &dir.join("open-with-no-explorer.bmp"));
     menu::close();
-    support::titled("a.txt").iter().for_each(|w| support::close(*w));
+    support::apps::opened().iter().for_each(|w| support::close(*w));
     for im in ["OpenWith.exe", "notepad.exe"] {
         let _ = std::process::Command::new("taskkill").args(["/f", "/im", im]).output();
     }
@@ -412,7 +418,7 @@ fn gaps(t: &mut Run, h: HWND) {
     t.check(copied().is_empty(), "the gap takes the icon's place: clicking there selects no file");
     click(cell(h, 2, bar));
     sleep(300);
-    t.check(copied() == ["x.txt"], "the icon moved one cell further");
+    t.check(copies("x.txt"), "the icon moved one cell further");
     right_click(cell(h, 0, bar));
     let line = menu::open() && menu::pick(&["Insert", "Separator"]);
     t.check(line && wait(3, || t.order(2).first().is_some_and(|n| n == "|line|2")), "Insert > Separator adds a separator");

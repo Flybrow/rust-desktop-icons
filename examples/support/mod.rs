@@ -165,6 +165,13 @@ pub fn fences(pid: u32) -> Vec<RECT> {
     windows(pid, "RustDesktopIcons.Fence").into_iter().filter(|h| drawn(*h) || release).map(rect).collect()
 }
 
+pub fn windows_10() -> bool {
+    let key = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let out = Command::new("reg").args(["query", key, "/v", "CurrentBuild"]).output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    text.split_whitespace().last().and_then(|b| b.parse::<u32>().ok()).is_some_and(|b| b < 22000)
+}
+
 pub fn on_desktop((x, y): (i32, i32)) -> bool {
     let root = unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
     matches!(class(root).as_str(), "Progman" | "WorkerW")

@@ -104,6 +104,7 @@ fn look(t: &mut Run, main: HWND) {
     let window = poll(4, || windows(t.pid, "RustDesktopIcons.Settings").first().copied());
     let reset = window.is_some_and(|h| {
         thread::sleep(Duration::from_millis(500));
+        support::settings::front(h);
         let ok = support::settings::page(h, &t.data, "Fences") && support::settings::row(h, &t.data, "Reset to default", false);
         close(h);
         ok

@@ -2,7 +2,7 @@ mod support;
 
 use serde_json::json;
 use std::{env, fs, path::PathBuf, thread, time::Duration};
-use support::{app, capture, chord, desk, double_click, fences, quit, type_text, wait, windows, work};
+use support::{app, capture, chord, desk, double_click, fences, quit, scale, type_text, wait, windows, work};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_F2, VK_F9, VK_F11, VK_F12, VK_MENU, VK_SHIFT};
@@ -41,8 +41,8 @@ fn main() {
     let tabs = json!([{"id": 2, "title": "Bureau"}, {"id": 3, "title": "Compta"}]);
     let cfg = json!({"lang": "en", "auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"), "dblclick_hide": true,
         "peek_key": {"mods": 7, "vk": 122}, "search_key": {"mods": 7, "vk": 123}, "hide_key": {"mods": 7, "vk": 120}, "fences": [
-        {"id": 1, "x": w.left + 200, "y": w.top + 150, "w": 360, "h": 240, "tabs": [{"id": 1, "title": "Photos"}]},
-        {"id": 2, "x": w.left + 650, "y": w.top + 150, "w": 360, "h": 240, "labels": false, "tabs": tabs}
+        {"id": 1, "x": w.left + scale(200), "y": w.top + scale(150), "w": scale(360), "h": scale(240), "tabs": [{"id": 1, "title": "Photos"}]},
+        {"id": 2, "x": w.left + scale(650), "y": w.top + scale(150), "w": scale(360), "h": scale(240), "labels": false, "tabs": tabs}
     ]});
     fs::write(data.join("config.json"), serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
     let mut app = app(&root, &[("RDI_REAL_DESKTOP", "1")], &[]);
@@ -54,7 +54,7 @@ fn main() {
     check(wait(10, || fences(pid).len() == 2), "two fences shown");
     thread::sleep(Duration::from_millis(800));
     let hide = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F9];
-    support::click((w.left + 200 + support::scale(60), w.top + 150 + support::scale(support::bar_h() + 40)));
+    support::click((w.left + scale(260), w.top + scale(190 + support::bar_h())));
     thread::sleep(Duration::from_millis(400));
     chord(&[VK_F2]);
     let editing = wait(3, || !windows(pid, "Edit").is_empty());
@@ -89,7 +89,7 @@ fn main() {
 
     chord(&PEEK);
     wait(3, || topmost(pid));
-    let bar = (w.left + 200 + support::scale(300), w.top + 150 + support::scale(support::bar_h() / 2));
+    let bar = (w.left + scale(500), w.top + scale(150 + support::bar_h() / 2));
     support::right_click(bar);
     let copied = support::menu::open() && support::menu::pick(&["Duplicate"]);
     let shown = wait(3, || fences(pid).len() == 3 && windows(pid, "RustDesktopIcons.Overlay").is_empty());

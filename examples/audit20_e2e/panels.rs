@@ -153,7 +153,7 @@ pub fn apps_arrive(f: &mut Fails) {
     let fake = support::apps::Apps::new();
     let mut r = Run::new("apps", cfg, &[("1/a.txt", "x")], &[("RDI_SLOW_APPS", "3500")]);
     r.start();
-    let opened = || support::titled("a.txt").len();
+    let opened = || support::apps::opened().len();
     let before = opened();
     right_click(icon(r.hwnd(1), 0));
     let hovered = menu::open() && menu::hover(&["Open with", other]);
@@ -173,7 +173,7 @@ pub fn apps_arrive(f: &mut Fails) {
     sleep(2500);
     let started = fake.ran() || opened() > before;
     check(f, arrived && !started && !menu::drawn_windows().is_empty(), "a click made while the list grows under the mouse starts no app");
-    support::titled("a.txt").into_iter().for_each(support::close);
+    support::apps::opened().into_iter().for_each(support::close);
     menu::close();
     r.quit();
 }

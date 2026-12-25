@@ -21,6 +21,10 @@ fn from_desktop(name: &str, to: (i32, i32)) -> bool {
     }
     sleep(600);
     support::drag(from, to);
+    for k in 1..4 {
+        sleep(300);
+        support::point((to.0 + k, to.1 + k));
+    }
     true
 }
 
@@ -120,7 +124,7 @@ pub fn clipboard(f: &mut Fails) {
     sleep(400);
     clip::clear();
     chord(&[VK_CONTROL, VK_C]);
-    sleep(400);
+    wait(2, || !clip::names().is_empty());
     let live = clip::names();
     r.quit();
     sleep(500);

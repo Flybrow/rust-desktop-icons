@@ -12,7 +12,7 @@ use std::{
     thread,
     time::Duration,
 };
-use support::{app, fence_cfg, menu, press, quit, rect, right_click, saved, wait, windows, work};
+use support::{app, fence_cfg, menu, press, quit, rect, right_click, saved, scale, wait, windows, work};
 use windows::Win32::{
     Foundation::{HWND, RECT},
     UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::*},
@@ -111,13 +111,13 @@ fn setup(t: &Run) {
     }
     fs::write(t.paste_src(), "x").unwrap();
     let fence = |id: u64, col: i32, row: i32, title: &str| {
-        json!({"id": id, "x": w.left + 40 + col * 340, "y": w.top + 80 + row * 280, "w": 300, "h": 220, "auto_height": false,
+        json!({"id": id, "x": w.left + scale(40 + col * 340), "y": w.top + scale(80 + row * 280), "w": scale(300), "h": scale(220), "auto_height": false,
                "tabs": [{"id": id, "title": title}]})
     };
     let mut roll = fence(7, 0, 2, "Roll");
     roll["rolled"] = json!(true);
-    roll["h"] = json!(160);
-    roll["y"] = json!(w.top + 600);
+    roll["h"] = json!(scale(160));
+    roll["y"] = json!(w.top + scale(600));
     let cfg = json!({"lang": "en", "auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"),
         "peek_key": {"mods": 7, "vk": 122}, "search_key": null,
         "fences": [fence(1, 0, 0, "Main"), fence(2, 1, 0, "Other"), fence(3, 2, 0, "Mover"), fence(4, 0, 1, "Out"), fence(5, 1, 1, "Del"), fence(6, 2, 1, "Drag"), roll]});
