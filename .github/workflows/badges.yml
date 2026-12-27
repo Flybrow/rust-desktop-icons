@@ -1,0 +1,32 @@
+name: Badges
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [".github/badges/**", ".github/workflows/badges.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: badges
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/badges/draw.py badges
+      - name: Publish on the badges branch
+        working-directory: badges
+        run: |
+          git init --quiet --initial-branch badges
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet --message "README badges"
+          git push --quiet --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" badges

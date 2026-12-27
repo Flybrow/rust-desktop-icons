@@ -312,6 +312,11 @@ with its bar outside against the work-area edge (`Side::glued`) keeps its body t
   `StartupApproved` value alone, since the old MSI removes the Run value before the new exe starts);
   `--uninstall` removes both. Debug builds never touch either. Sandbox: `../rdi-sandbox/bundle/autostart.ps1` (1.4.0 -> current, disabled entry kept off, task run, a chain started from
   the task outlives it, uninstall) and `logon.ps1` (started by the task before Explorer).
+- README: `README.md`/`README.fr.md` (header, buttons, cards) and `docs/features.md`/`features.fr.md` (one row per feature): a new feature goes in both languages.
+  Images in `docs/readme/` are generated from `../rdi-sandbox/header` (a folder beside the repo, not in it; commands in its `LISEZMOI.md`). A heading that starts with an
+  icon carries its own `<a name>`; tables use a % then a px width (`38%` + `620`) to fill GitHub's page and still shrink on phones.
+  Badges: `.github/badges/draw.py` (standard library only; `shapes.json` holds the words and digits as outlines) draws version, `.msi` downloads, installer size and languages;
+  `.github/workflows/badges.yml` runs it every night, after each release and when it changes, and force-pushes one commit to the `badges` branch the README reads.
 
 ## Conventions
 - User wants terse code: no comments, compact formatting (`rustfmt.toml` max_width 140).

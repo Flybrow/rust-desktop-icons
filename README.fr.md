@@ -1,116 +1,196 @@
-<p align="center"><img src="assets/icon.png" width="128" alt="Logo de Rust Desktop Icons"></p>
-
-<h1 align="center">Rust Desktop Icons</h1>
-
-<p align="center"><a href="README.md">English</a> · <b>Français</b></p>
-
-<p align="center"><b>Une alternative gratuite et open source à Fences pour Windows 10 et 11.</b><br>
-Rangez les icônes de votre bureau dans des zones translucides ou en verre dépoli. Légère, rapide, respectueuse de votre vie privée.</p>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.fr.svg" alt="Rust Desktop Icons pour Windows 10 et 11 : icônes du bureau rangées dans des zones, thème Glass, onglets, portails de dossier, notes, aperçu et recherche (ouvre la page de téléchargement)"></a>
 
 <p align="center">
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="https://img.shields.io/github/v/release/Flybrow/rust-desktop-icons?style=for-the-badge&color=7c3aed" alt="Dernière version"></a>
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases"><img src="https://img.shields.io/github/downloads/Flybrow/rust-desktop-icons/total?style=for-the-badge&color=2563eb&label=t%C3%A9l%C3%A9chargements" alt="Téléchargements"></a>
-  <a href="https://github.com/Flybrow/rust-desktop-icons/stargazers"><img src="https://img.shields.io/github/stars/Flybrow/rust-desktop-icons?style=for-the-badge&color=eab308" alt="Étoiles GitHub"></a>
-  <br>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/made%20with-Rust-orange?style=flat-square&logo=rust" alt="Écrit en Rust">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square" alt="Licence MIT"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/fr/download.svg" height="42" alt="Télécharger"></a>
+<a href="docs/features.fr.md"><img src="docs/readme/fr/features.svg" height="42" alt="Toutes les fonctions"></a>
+<a href="docs/guide.md"><img src="docs/readme/fr/guide.svg" height="42" alt="Guide (en anglais)"></a>
+<a href="README.md"><img src="docs/readme/fr/language.svg" height="42" alt="English"></a>
 </p>
-
-<p align="center"><a href="#pourquoi-rust-desktop-icons-">Fonctionnalités</a> · <a href="#installation">Installation</a> · <a href="#prise-en-main">Prise en main</a> · <a href="#questions-fréquentes">FAQ</a></p>
 
 <p align="center">
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><b>⬇ Télécharger pour Windows</b></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/version.svg" height="28" alt="Dernière version"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/downloads.svg" height="28" alt="Nombre de téléchargements"></a>
+<a href="#installation"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/size.svg" height="28" alt="Taille de l'installateur"></a>
+<a href="#25-langues"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/languages.svg" height="28" alt="25 langues"></a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" alt="Zones de Rust Desktop Icons sur un bureau Windows, avec les thèmes Par défaut et Glass" width="928"></p>
+<h3 align="center">Une alternative gratuite et open source à Fences, pour Windows 10 et 11</h3>
 
-## Pourquoi Rust Desktop Icons ?
+<p align="center">
+Rangez les icônes de votre bureau dans des zones <b>translucides</b> ou en <b>verre dépoli</b>.<br>
+Légère et rapide, sans compte, sans publicité et sans droits administrateur.
+</p>
 
-<div align="center">
+<br>
+
 <table>
-  <tr><td align="center"><img src="docs/icons/fences.svg" width="22" height="22" alt=""></td><td align="left"><b>Zones translucides</b></td><td align="left">Jusqu'à 10 %, barre de titre facultative, coins arrondis</td></tr>
-  <tr><td align="center"><img src="docs/icons/glass.svg" width="22" height="22" alt=""></td><td align="left"><b>Thème Glass</b></td><td align="left">Fond d'écran flouté, noms toujours lisibles</td></tr>
-  <tr><td align="center"><img src="docs/icons/mode.svg" width="22" height="22" alt=""></td><td align="left"><b>Sombre, clair ou automatique</b></td><td align="left">Ou tout simplement comme Windows</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>À votre goût</b></td><td align="left">Couleurs, tailles, espacement, par zone ou pour toutes, espaces vides et séparateurs</td></tr>
-  <tr><td align="center"><img src="docs/icons/views.svg" width="22" height="22" alt=""></td><td align="left"><b>Vues de l'Explorateur</b></td><td align="left">Icônes, liste, détails, mosaïques, contenu</td></tr>
-  <tr><td align="center"><img src="docs/icons/snap.svg" width="22" height="22" alt=""></td><td align="left"><b>Magnétisme</b></td><td align="left">Repères, espacement égal, rangées d'icônes entières</td></tr>
-  <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Repli</b></td><td align="left">Seul le titre reste, la zone s'ouvre au survol</td></tr>
-  <tr><td align="center"><img src="docs/icons/vertical.svg" width="22" height="22" alt=""></td><td align="left"><b>Zones verticales</b></td><td align="left">Titre sur le côté, rangée contre un bord</td></tr>
-  <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Onglets et portails</b></td><td align="left">Plusieurs onglets, n'importe quel dossier, ouvert sur place</td></tr>
-  <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Texte mis en forme dans une zone : listes, tâches, couleurs, polices</td></tr>
-  <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>Un clic ou deux</b></td><td align="left">Ouverture comme dans l'Explorateur, renommage par clic lent, icônes verrouillables</td></tr>
-  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Menu clic droit court</b></td><td align="left">Il s'ouvre aussitôt (en option), avec les applis qui ouvrent le fichier et vos commandes épinglées</td></tr>
-  <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groupes et bureaux virtuels</b></td><td align="left">Se déplacent ensemble, s'affichent où vous voulez</td></tr>
-  <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Règles de tri</b></td><td align="left">Nouveaux fichiers rangés par type, nom ou âge</td></tr>
-  <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Glisser-déposer</b></td><td align="left">Vers, depuis et entre les zones</td></tr>
-  <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Aperçu et recherche</b></td><td align="left"><b>Ctrl+Alt+Espace</b>, puis tapez pour trouver</td></tr>
-  <tr><td align="center"><img src="docs/icons/filter.svg" width="22" height="22" alt=""></td><td align="left"><b>Filtre à la frappe</b></td><td align="left"><b>Ctrl+F</b>, ou tapez directement (en option), ne garde que les icônes qui correspondent</td></tr>
-  <tr><td align="center"><img src="docs/icons/hide.svg" width="22" height="22" alt=""></td><td align="left"><b>Masquage rapide</b></td><td align="left">Double-clic sur le bureau pour tout masquer</td></tr>
-  <tr><td align="center"><img src="docs/icons/privacy.svg" width="22" height="22" alt=""></td><td align="left"><b>Mode confidentialité</b></td><td align="left">Noms et icônes masqués pendant un partage d'écran</td></tr>
-  <tr><td align="center"><img src="docs/icons/system.svg" width="22" height="22" alt=""></td><td align="left"><b>Icônes système</b></td><td align="left">Corbeille, Ce PC et d'autres</td></tr>
-  <tr><td align="center"><img src="docs/icons/keep.svg" width="22" height="22" alt=""></td><td align="left"><b>Garder les fichiers sur le bureau</b></td><td align="left">Les fichiers restent en place, seules leurs icônes sont masquées</td></tr>
-  <tr><td align="center"><img src="docs/icons/undo.svg" width="22" height="22" alt=""></td><td align="left"><b>Annuler</b></td><td align="left"><b>Ctrl+Z</b> sur les 20 dernières actions</td></tr>
-  <tr><td align="center"><img src="docs/icons/screens.svg" width="22" height="22" alt=""></td><td align="left"><b>Changements d'écran</b></td><td align="left">Chaque configuration d'écrans garde sa disposition</td></tr>
-  <tr><td align="center"><img src="docs/icons/backup.svg" width="22" height="22" alt=""></td><td align="left"><b>Export / import</b></td><td align="left">Toute votre configuration dans un fichier</td></tr>
-  <tr><td align="center"><img src="docs/icons/languages.svg" width="22" height="22" alt=""></td><td align="left"><b>25 langues</b></td><td align="left">Langue détectée depuis Windows</td></tr>
-  <tr><td align="center"><img src="docs/icons/updates.svg" width="22" height="22" alt=""></td><td align="left"><b>Mises à jour</b></td><td align="left">En un clic, vérifiées par SHA-256</td></tr>
-  <tr><td align="center"><img src="docs/icons/private.svg" width="22" height="22" alt=""></td><td align="left"><b>Privé et léger</b></td><td align="left">Pas de compte, de télémétrie ni de droits administrateur</td></tr>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#zones"><img src="docs/readme/fences.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Zones</h3>
+<p>Des cadres pour <b>regrouper vos icônes</b>, qui s'alignent entre eux et sur les bords de l'écran.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#apparence"><img src="docs/readme/glass.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Thème Glass</h3>
+<p>Du <b>verre dépoli</b> sur votre fond d'écran, clair ou sombre, avec des noms toujours lisibles.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#zones"><img src="docs/readme/tabs.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Repli et onglets</h3>
+<p>Repliée, une zone n'est qu'un titre qui <b>s'ouvre au survol</b>. Elle peut aussi avoir des onglets.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#apparence"><img src="docs/readme/views.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Portails et vues</h3>
+<p><b>N'importe quel dossier</b> affiché sur le bureau, en icônes, liste, détails, mosaïques ou contenu.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#zones"><img src="docs/readme/notes.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Notes</h3>
+<p>Listes, <b>tâches à cocher</b>, couleurs et polices&nbsp;: vos notes s'écrivent à même le bureau.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#retrouver-et-masquer"><img src="docs/readme/peek.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Aperçu et recherche</h3>
+<p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> met vos zones <b>devant les fenêtres</b>. Tapez un nom, il est trouvé.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#icônes-et-fichiers"><img src="docs/readme/rules.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Rangement automatique</h3>
+<p>Vos règles envoient les fichiers <b>dans la bonne zone</b>, par type, par nom ou par âge.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#icônes-et-fichiers"><img src="docs/readme/private.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Rien ne se perd</h3>
+<p>Vos fichiers restent dans le <b>dossier Bureau</b>, et <kbd>Ctrl</kbd> <kbd>Z</kbd> annule les 20 dernières actions.</p>
+<p></p>
+</td>
+</tr></tbody>
 </table>
-</div>
 
-<p align="center"><img src="docs/settings.png" alt="Paramètres de Rust Desktop Icons" width="760"></p>
+<p align="center">
+Et aussi : un menu clic droit court, les icônes système, les bureaux virtuels, un mode confidentialité, 25 langues…<br>
+<b><a href="docs/features.fr.md">Toutes les fonctions →</a></b>
+</p>
 
-## Installation
+<br>
 
-1. Téléchargez `rust-desktop-icons-x.y.z-x64.msi` depuis la [dernière version](https://github.com/Flybrow/rust-desktop-icons/releases/latest).
-2. Lancez-le, sans droits administrateur. L'application démarre aussitôt et ajoute une icône près de l'horloge.
+## <a name="installation" href="#installation"><img src="docs/readme/download.svg" width="35" align="absmiddle" alt="Installation"></a> Installation
 
-> L'installateur n'est pas encore signé : SmartScreen peut afficher un avertissement, cliquez sur **Informations complémentaires → Exécuter quand même**.
-
-## Prise en main
-
-<div align="center">
 <table>
-  <tr><td align="center"><img src="docs/icons/new.svg" width="22" height="22" alt=""></td><td align="left"><b>Créer une zone</b></td><td align="left">Clic droit sur le bureau → <b>Créer une zone RDI</b>, ou icône de la barre des tâches → <b>Nouvelle zone</b></td></tr>
-  <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>La remplir</b></td><td align="left">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Changer son apparence</b></td><td align="left">Clic droit dessus → <b>Personnaliser…</b> ; pour toutes les zones : icône de la barre des tâches → <b>Paramètres</b></td></tr>
-  <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>La replier</b></td><td align="left">Double-clic sur sa barre de titre</td></tr>
-  <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Tout retrouver</b></td><td align="left"><b>Ctrl+Alt+Espace</b>, puis tapez</td></tr>
+<tbody><tr>
+<td width="33%" valign="top">
+<h3><a href="#installation"><img src="docs/readme/1.svg" width="35" align="absmiddle" alt="1."></a> Télécharger</h3>
+<p>Le fichier <code>.msi</code> de la <b><a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest">dernière version</a></b>, pour Windows&nbsp;10 ou&nbsp;11 (64&nbsp;bits).</p>
+<p></p>
+</td>
+<td width="33%" valign="top">
+<h3><a href="#installation"><img src="docs/readme/2.svg" width="35" align="absmiddle" alt="2."></a> Installer</h3>
+<p>Double-cliquez dessus. <b>Aucun droit administrateur</b> n'est demandé, et l'application démarre aussitôt.</p>
+<p></p>
+</td>
+<td width="33%" valign="top">
+<h3><a href="#installation"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Ranger</h3>
+<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle&nbsp;zone</b>. Glissez-y ensuite vos icônes.</p>
+<p></p>
+</td>
+</tr></tbody>
 </table>
-</div>
 
-Tout le reste est dans le [guide d'utilisation](docs/guide.md) (en anglais).
+Vous ne voyez pas l'icône ? Elle est derrière la flèche <kbd>^</kbd> à côté de l'horloge. Les mises à jour vous seront proposées par l'application.
 
-## Questions fréquentes
+> [!NOTE]
+> L'installateur n'est pas encore signé. Si Windows affiche un avertissement, cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
 
-**Où vont mes fichiers ?** Ils restent dans votre dossier Bureau : une zone masque seulement leurs icônes, donc l'Explorateur,
-OneDrive et vos scripts les trouvent toujours ; ce qui vient d'un autre dossier devient un raccourci. Vous voulez un dossier Bureau
-vraiment vide ? Désactivez **Paramètres → Comportement → Bureau → Garder les fichiers sur le Bureau** : les fichiers sont alors
-déplacés dans `%LOCALAPPDATA%\RustDesktopIcons\fences`, jamais supprimés.
+<br>
 
-**Mon Bureau est sauvegardé par OneDrive ?** Si ce réglage est désactivé, les fichiers rangés dans les zones sortiraient de cette
-sauvegarde : l'app le détecte et propose de les garder sur le Bureau. Ils restent affichés dans leurs zones et OneDrive continue de les sauvegarder.
+## <a name="prise-en-main" href="#prise-en-main"><img src="docs/readme/click.svg" width="35" align="absmiddle" alt="Prise en main"></a> Prise en main
 
-**Que se passe-t-il si je désinstalle ?** Tous les fichiers de vos zones reviennent sur le bureau, et chaque note y est enregistrée dans un fichier texte.
+<table>
+<tbody>
+<tr><td width="34%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Créer une zone</b></td><td width="660">Clic droit sur le bureau → <b>Créer une zone RDI</b></td></tr>
+<tr><td width="34%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Remplir une zone</b></td><td width="660">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
+<tr><td width="34%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer son style</b></td><td width="660">Clic droit dessus → <b>Personnaliser…</b></td></tr>
+<tr><td width="34%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer toutes les zones</b></td><td width="660">Clic droit sur l'icône près de l'horloge → <b>Paramètres…</b></td></tr>
+<tr><td width="34%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Ajouter un onglet ou une note</b></td><td width="660">Clic droit dans une zone → <b>Ajouter</b></td></tr>
+<tr><td width="34%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Replier une zone</b></td><td width="660">Double-clic sur son titre</td></tr>
+<tr><td width="34%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Trouver un fichier</b></td><td width="660"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> puis tapez son nom</td></tr>
+</tbody>
+</table>
 
-**Et ma vie privée ?** Pas de compte, pas de télémétrie, pas de publicité. La seule connexion est la recherche de mises à jour
-sur GitHub ; elles sont téléchargées en HTTPS depuis ce dépôt uniquement et vérifiées par leur SHA-256 avant l'installation.
+Sous Windows 11, **Créer une zone RDI** se trouve dans **Afficher plus d'options**. Tout le reste est dans le [guide d'utilisation](docs/guide.md) (en anglais).
 
-**Est-ce que ça ralentit mon PC ?** Non : Rust et Win32 natifs, sans navigateur intégré ni runtime ; l'application ne fait rien tant que vous ne l'utilisez pas.
+<br>
 
-## Langues
+## <a name="25-langues" href="#25-langues"><img src="docs/readme/languages.svg" width="35" align="absmiddle" alt="25 langues"></a> 25 langues
 
-English, 中文, हिन्दी, Español, Français, العربية, বাংলা, Português, Русский, اردو, Bahasa Indonesia, Deutsch, 日本語,
-Kiswahili, मराठी, తెలుగు, Türkçe, தமிழ், Tiếng Việt, 한국어, Italiano, ไทย, Polski, Українська, فارسی.
-Corrections bienvenues dans [`src/i18n/table.rs`](src/i18n/table.rs).
+<p>
+<code>English</code> <code>中&#8288;文</code> <code>हिन्दी</code> <code>Español</code> <code>Français</code> <code>العربية</code> <code>বাংলা</code> <code>Português</code> <code>Русский</code>
+<code>اردو</code> <code>Bahasa&nbsp;Indonesia</code> <code>Deutsch</code> <code>日&#8288;本&#8288;語</code> <code>Kiswahili</code> <code>मराठी</code> <code>తెలుగు</code> <code>Türkçe</code> <code>தமிழ்</code>
+<code>Tiếng&nbsp;Việt</code> <code>한&#8288;국&#8288;어</code> <code>Italiano</code> <code>ไทย</code> <code>Polski</code> <code>Українська</code> <code>فارسی</code>
+</p>
 
-## Contribuer
+L'application suit la langue de Windows, ou celle que vous choisissez. Une traduction à corriger ? [Elles sont toutes ici](src/i18n/table.rs).
 
-Bugs et idées sont les bienvenus dans les [Issues](https://github.com/Flybrow/rust-desktop-icons/issues). Pour compiler
-l'application ou proposer une pull request, voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
+<br>
 
-## Licence
+## <a name="bon-à-savoir" href="#bon-à-savoir"><img src="docs/readme/info.svg" width="35" align="absmiddle" alt="Bon à savoir"></a> Bon à savoir
 
-[MIT](LICENSE). Créé par vincentxjoubert-lang (aujourd'hui FromHumanToHorse), maintenu par [Flybrow](https://github.com/Flybrow).
+<details>
+<summary><b>Où vont mes fichiers ?</b></summary>
+<p></p>
+
+Ils restent dans votre dossier Bureau : une zone masque seulement leurs icônes. L'Explorateur, OneDrive et vos scripts les trouvent donc toujours. Ce qui vient d'un autre dossier devient un raccourci.
+
+Vous préférez un dossier Bureau vraiment vide ? Désactivez **Paramètres → Comportement → Bureau → Garder les fichiers sur le Bureau** : les fichiers sont alors déplacés dans `%LOCALAPPDATA%\RustDesktopIcons\fences`, jamais supprimés.
+
+</details>
+
+<details>
+<summary><b>Mon Bureau est sauvegardé par OneDrive</b></summary>
+<p></p>
+
+Rien à faire : vos fichiers restent sur le Bureau, donc OneDrive continue de les sauvegarder. Sans le réglage **Garder les fichiers sur le Bureau**, ils sortiraient de cette sauvegarde : l'application le détecte et vous propose de le réactiver.
+
+</details>
+
+<details>
+<summary><b>Et ma vie privée ?</b></summary>
+<p></p>
+
+Pas de compte, pas de télémétrie, pas de publicité. La seule connexion est la recherche de mises à jour sur GitHub. Elles sont téléchargées en HTTPS depuis ce dépôt uniquement, et vérifiées par leur empreinte SHA-256 avant l'installation.
+
+</details>
+
+<details>
+<summary><b>Est-ce que ça ralentit mon PC ?</b></summary>
+<p></p>
+
+Non. L'application est écrite en Rust et s'appuie directement sur Windows, sans navigateur intégré ni composant à ajouter. Elle ne fait rien tant que vous ne l'utilisez pas.
+
+</details>
+
+<details>
+<summary><b>Désinstaller</b></summary>
+<p></p>
+
+Depuis la liste des applications de Windows, comme n'importe quel programme. Tous les fichiers de vos zones reviennent sur le bureau, et chaque note y est enregistrée dans un fichier texte.
+
+</details>
+
+<br>
+
+<p align="center">
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">Nouveautés</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribuer</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Signaler un problème</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">Licence MIT</a>
+</p>
+
+<p align="center"><sub>
+Créé par vincentxjoubert-lang (aujourd'hui FromHumanToHorse), maintenu par <a href="https://github.com/Flybrow">Flybrow</a>.<br>
 Sans lien avec Stardock ; « Fences » est une marque de son propriétaire.
+</sub></p>

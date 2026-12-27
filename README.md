@@ -1,115 +1,196 @@
-<p align="center"><img src="assets/icon.png" width="128" alt="Rust Desktop Icons logo"></p>
-
-<h1 align="center">Rust Desktop Icons</h1>
-
-<p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
-
-<p align="center"><b>A free, open-source alternative to Fences for Windows 10 and 11.</b><br>
-Group your desktop icons into translucent or frosted-glass fences. Tiny, fast, private.</p>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.svg" alt="Rust Desktop Icons for Windows 10 and 11: desktop icons grouped into fences, Glass theme, tabs, folder portals, notes, peek and search (opens the download page)"></a>
 
 <p align="center">
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="https://img.shields.io/github/v/release/Flybrow/rust-desktop-icons?style=for-the-badge&color=7c3aed" alt="Latest release"></a>
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases"><img src="https://img.shields.io/github/downloads/Flybrow/rust-desktop-icons/total?style=for-the-badge&color=2563eb&label=downloads" alt="Total downloads"></a>
-  <a href="https://github.com/Flybrow/rust-desktop-icons/stargazers"><img src="https://img.shields.io/github/stars/Flybrow/rust-desktop-icons?style=for-the-badge&color=eab308" alt="GitHub stars"></a>
-  <br>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/made%20with-Rust-orange?style=flat-square&logo=rust" alt="Made with Rust">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square" alt="MIT license"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/en/download.svg" height="42" alt="Download"></a>
+<a href="docs/features.md"><img src="docs/readme/en/features.svg" height="42" alt="All features"></a>
+<a href="docs/guide.md"><img src="docs/readme/en/guide.svg" height="42" alt="User guide"></a>
+<a href="README.fr.md"><img src="docs/readme/en/language.svg" height="42" alt="Français"></a>
 </p>
-
-<p align="center"><a href="#why-rust-desktop-icons">Features</a> · <a href="#install">Install</a> · <a href="#getting-started">Getting started</a> · <a href="#faq">FAQ</a></p>
 
 <p align="center">
-  <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><b>⬇ Download for Windows</b></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/en/version.svg" height="28" alt="Latest version"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/en/downloads.svg" height="28" alt="Number of downloads"></a>
+<a href="#install"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/en/size.svg" height="28" alt="Installer size"></a>
+<a href="#25-languages"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/en/languages.svg" height="28" alt="25 languages"></a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" alt="Rust Desktop Icons fences on a Windows desktop, in the Default and Glass themes" width="928"></p>
+<h3 align="center">A free, open-source alternative to Fences for Windows 10 and 11</h3>
 
-## Why Rust Desktop Icons?
+<p align="center">
+Group your desktop icons into <b>translucent</b> or <b>frosted-glass</b> fences.<br>
+Small and fast, with no account, no ads and no admin rights.
+</p>
 
-<div align="center">
+<br>
+
 <table>
-  <tr><td align="center"><img src="docs/icons/fences.svg" width="22" height="22" alt=""></td><td align="left"><b>Translucent fences</b></td><td align="left">Down to 10 %, title bar optional, rounded corners</td></tr>
-  <tr><td align="center"><img src="docs/icons/glass.svg" width="22" height="22" alt=""></td><td align="left"><b>Glass theme</b></td><td align="left">Blurred wallpaper, names always readable</td></tr>
-  <tr><td align="center"><img src="docs/icons/mode.svg" width="22" height="22" alt=""></td><td align="left"><b>Dark, light or automatic</b></td><td align="left">Or simply follow Windows</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Make it yours</b></td><td align="left">Colors, sizes, spacing, per fence or all, empty spaces and separators</td></tr>
-  <tr><td align="center"><img src="docs/icons/views.svg" width="22" height="22" alt=""></td><td align="left"><b>File Explorer views</b></td><td align="left">Icons, list, details, tiles, content</td></tr>
-  <tr><td align="center"><img src="docs/icons/snap.svg" width="22" height="22" alt=""></td><td align="left"><b>Snapping</b></td><td align="left">Guide lines, equal spacing, whole icon rows</td></tr>
-  <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Roll up</b></td><td align="left">Only the title shows, opens on hover</td></tr>
-  <tr><td align="center"><img src="docs/icons/vertical.svg" width="22" height="22" alt=""></td><td align="left"><b>Vertical fences</b></td><td align="left">Title on the side, parked on an edge</td></tr>
-  <tr><td align="center"><img src="docs/icons/tabs.svg" width="22" height="22" alt=""></td><td align="left"><b>Tabs and portals</b></td><td align="left">Many tabs, any folder, opened inside</td></tr>
-  <tr><td align="center"><img src="docs/icons/notes.svg" width="22" height="22" alt=""></td><td align="left"><b>Notes</b></td><td align="left">Rich text right in a fence: lists, tasks, colors, fonts</td></tr>
-  <tr><td align="center"><img src="docs/icons/click.svg" width="22" height="22" alt=""></td><td align="left"><b>One click or two</b></td><td align="left">Open like File Explorer, rename with a slow click, lock icons in place</td></tr>
-  <tr><td align="center"><img src="docs/icons/menu.svg" width="22" height="22" alt=""></td><td align="left"><b>Short context menu</b></td><td align="left">Opens at once (an option), with the apps that open the file and your own commands pinned</td></tr>
-  <tr><td align="center"><img src="docs/icons/groups.svg" width="22" height="22" alt=""></td><td align="left"><b>Groups and virtual desktops</b></td><td align="left">Move together, show up where you want</td></tr>
-  <tr><td align="center"><img src="docs/icons/rules.svg" width="22" height="22" alt=""></td><td align="left"><b>Sorting rules</b></td><td align="left">New files sorted by kind, name or age</td></tr>
-  <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Drag &amp; drop anything</b></td><td align="left">In, out and between fences</td></tr>
-  <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Peek and search</b></td><td align="left"><b>Ctrl+Alt+Space</b>, then type to find</td></tr>
-  <tr><td align="center"><img src="docs/icons/filter.svg" width="22" height="22" alt=""></td><td align="left"><b>Filter as you type</b></td><td align="left"><b>Ctrl+F</b>, or just start typing (an option), keeps only matching icons</td></tr>
-  <tr><td align="center"><img src="docs/icons/hide.svg" width="22" height="22" alt=""></td><td align="left"><b>Quick hide</b></td><td align="left">Double-click the desktop to hide all</td></tr>
-  <tr><td align="center"><img src="docs/icons/privacy.svg" width="22" height="22" alt=""></td><td align="left"><b>Privacy mode</b></td><td align="left">Names and icons masked while sharing</td></tr>
-  <tr><td align="center"><img src="docs/icons/system.svg" width="22" height="22" alt=""></td><td align="left"><b>System icons</b></td><td align="left">Recycle Bin, This PC and more</td></tr>
-  <tr><td align="center"><img src="docs/icons/keep.svg" width="22" height="22" alt=""></td><td align="left"><b>Keep files on the desktop</b></td><td align="left">Files stay put, only icons hide</td></tr>
-  <tr><td align="center"><img src="docs/icons/undo.svg" width="22" height="22" alt=""></td><td align="left"><b>Undo</b></td><td align="left"><b>Ctrl+Z</b> on the last 20 actions</td></tr>
-  <tr><td align="center"><img src="docs/icons/screens.svg" width="22" height="22" alt=""></td><td align="left"><b>Screen changes</b></td><td align="left">Each monitor setup keeps its layout</td></tr>
-  <tr><td align="center"><img src="docs/icons/backup.svg" width="22" height="22" alt=""></td><td align="left"><b>Export / import</b></td><td align="left">Your whole setup in one file</td></tr>
-  <tr><td align="center"><img src="docs/icons/languages.svg" width="22" height="22" alt=""></td><td align="left"><b>25 languages</b></td><td align="left">Detected from Windows</td></tr>
-  <tr><td align="center"><img src="docs/icons/updates.svg" width="22" height="22" alt=""></td><td align="left"><b>Updates</b></td><td align="left">One click, SHA-256 verified</td></tr>
-  <tr><td align="center"><img src="docs/icons/private.svg" width="22" height="22" alt=""></td><td align="left"><b>Private and light</b></td><td align="left">No account, telemetry or admin rights</td></tr>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#fences"><img src="docs/readme/fences.svg" width="35" align="absmiddle" alt="Learn more"></a> Fences</h3>
+<p>Frames that <b>group your icons</b> and snap to each other and to the edges of the screen.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#look"><img src="docs/readme/glass.svg" width="35" align="absmiddle" alt="Learn more"></a> Glass theme</h3>
+<p><b>Frosted glass</b> over your wallpaper, light or dark, with names you can always read.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#fences"><img src="docs/readme/tabs.svg" width="35" align="absmiddle" alt="Learn more"></a> Roll up and tabs</h3>
+<p>Rolled up, a fence is just a title that <b>opens on hover</b>. It can have tabs, too.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#look"><img src="docs/readme/views.svg" width="35" align="absmiddle" alt="Learn more"></a> Portals and views</h3>
+<p><b>Any folder</b>, shown on the desktop as icons, a list, details, tiles or content.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#fences"><img src="docs/readme/notes.svg" width="35" align="absmiddle" alt="Learn more"></a> Notes</h3>
+<p>Lists, <b>tasks to check off</b>, colors and fonts: write right on the desktop.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#find-and-hide"><img src="docs/readme/peek.svg" width="35" align="absmiddle" alt="Learn more"></a> Peek and search</h3>
+<p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> puts your fences <b>in front of your windows</b>. Type a name to find it.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#icons-and-files"><img src="docs/readme/rules.svg" width="35" align="absmiddle" alt="Learn more"></a> Automatic sorting</h3>
+<p>Your own rules send files <b>to the right fence</b>, by type, by name or by age.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#icons-and-files"><img src="docs/readme/private.svg" width="35" align="absmiddle" alt="Learn more"></a> Nothing gets lost</h3>
+<p>Your files stay in the <b>Desktop folder</b>, and <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the last 20 actions.</p>
+<p></p>
+</td>
+</tr></tbody>
 </table>
-</div>
 
-<p align="center"><img src="docs/settings.png" alt="Rust Desktop Icons settings" width="760"></p>
+<p align="center">
+Also: a short right-click menu, system icons, virtual desktops, a privacy mode, 25 languages…<br>
+<b><a href="docs/features.md">All features →</a></b>
+</p>
 
-## Install
+<br>
 
-1. Download `rust-desktop-icons-x.y.z-x64.msi` from the [latest release](https://github.com/Flybrow/rust-desktop-icons/releases/latest).
-2. Run it: no admin rights needed. The app starts at once and adds an icon next to the clock.
+## <a name="install" href="#install"><img src="docs/readme/download.svg" width="35" align="absmiddle" alt="Install"></a> Install
 
-> The installer is not code-signed yet, so SmartScreen may warn you: click **More info → Run anyway**.
-
-## Getting started
-
-<div align="center">
 <table>
-  <tr><td align="center"><img src="docs/icons/new.svg" width="22" height="22" alt=""></td><td align="left"><b>Create a fence</b></td><td align="left">Right-click the desktop → <b>Create an RDI fence</b>, or tray icon → <b>New fence</b></td></tr>
-  <tr><td align="center"><img src="docs/icons/drag.svg" width="22" height="22" alt=""></td><td align="left"><b>Fill it</b></td><td align="left">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
-  <tr><td align="center"><img src="docs/icons/custom.svg" width="22" height="22" alt=""></td><td align="left"><b>Change its look</b></td><td align="left">Right-click it → <b>Customize…</b>; for every fence: tray icon → <b>Settings</b></td></tr>
-  <tr><td align="center"><img src="docs/icons/rollup.svg" width="22" height="22" alt=""></td><td align="left"><b>Roll it up</b></td><td align="left">Double-click its title bar</td></tr>
-  <tr><td align="center"><img src="docs/icons/peek.svg" width="22" height="22" alt=""></td><td align="left"><b>Find anything</b></td><td align="left"><b>Ctrl+Alt+Space</b>, then type</td></tr>
+<tbody><tr>
+<td width="33%" valign="top">
+<h3><a href="#install"><img src="docs/readme/1.svg" width="35" align="absmiddle" alt="1."></a> Download</h3>
+<p>The <code>.msi</code> file of the <b><a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest">latest release</a></b>, for Windows&nbsp;10 or&nbsp;11 (64-bit).</p>
+<p></p>
+</td>
+<td width="33%" valign="top">
+<h3><a href="#install"><img src="docs/readme/2.svg" width="35" align="absmiddle" alt="2."></a> Install</h3>
+<p>Double-click it. It needs <b>no admin rights</b>, and the app starts at once.</p>
+<p></p>
+</td>
+<td width="33%" valign="top">
+<h3><a href="#install"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Tidy up</h3>
+<p>Right-click its icon near the clock: <b>New&nbsp;fence</b>. Then drag your icons into it.</p>
+<p></p>
+</td>
+</tr></tbody>
 </table>
-</div>
 
-Everything else is in the [user guide](docs/guide.md).
+Can't see the icon? It is behind the <kbd>^</kbd> arrow next to the clock. The app offers its updates by itself.
 
-## FAQ
+> [!NOTE]
+> The installer is not signed yet. If Windows shows a warning, click **More info**, then **Run anyway**.
 
-**Where do my files go?** They stay in your Desktop folder: a fence only hides their desktop icons, so File Explorer, OneDrive
-and your scripts still find them; anything from another folder gets a shortcut. Prefer a really empty Desktop folder? Turn off
-**Settings → Behavior → Desktop → Keep files on the desktop**: files are then moved to `%LOCALAPPDATA%\RustDesktopIcons\fences`, never deleted.
+<br>
 
-**My Desktop is backed up by OneDrive?** With the setting off, files moved into fences would leave that backup, so the app notices it
-and offers to keep them on the desktop: they still show in their fences and OneDrive keeps backing them up.
+## <a name="getting-started" href="#getting-started"><img src="docs/readme/click.svg" width="35" align="absmiddle" alt="Getting started"></a> Getting started
 
-**What happens if I uninstall?** Every file in your fences goes back to the desktop, and each note is saved there as a text file.
+<table>
+<tbody>
+<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Create a fence</b></td><td width="620">Right-click the desktop → <b>Create an RDI fence</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Fill a fence</b></td><td width="620">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
+<tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change its look</b></td><td width="620">Right-click it → <b>Customize…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change every fence</b></td><td width="620">Right-click the icon near the clock → <b>Settings…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Add a tab or a note</b></td><td width="620">Right-click in a fence → <b>Add</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Roll a fence up</b></td><td width="620">Double-click its title</td></tr>
+<tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Find a file</b></td><td width="620"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> then type its name</td></tr>
+</tbody>
+</table>
 
-**Is it private?** No account, no telemetry, no ads. The only network call is the update check on GitHub; updates are
-downloaded over HTTPS from this repository only and checked against their SHA-256 before installing.
+On Windows 11, **Create an RDI fence** is under **Show more options**. Everything else is in the [user guide](docs/guide.md).
 
-**Does it slow down my PC?** No: native Rust and Win32, no web view, no runtime; it stays idle until you use it.
+<br>
 
-## Languages
+## <a name="25-languages" href="#25-languages"><img src="docs/readme/languages.svg" width="35" align="absmiddle" alt="25 languages"></a> 25 languages
 
-English, 中文, हिन्दी, Español, Français, العربية, বাংলা, Português, Русский, اردو, Bahasa Indonesia, Deutsch, 日本語,
-Kiswahili, मराठी, తెలుగు, Türkçe, தமிழ், Tiếng Việt, 한국어, Italiano, ไทย, Polski, Українська, فارسی.
-Native speakers: corrections are welcome in [`src/i18n/table.rs`](src/i18n/table.rs).
+<p>
+<code>English</code> <code>中&#8288;文</code> <code>हिन्दी</code> <code>Español</code> <code>Français</code> <code>العربية</code> <code>বাংলা</code> <code>Português</code> <code>Русский</code>
+<code>اردو</code> <code>Bahasa&nbsp;Indonesia</code> <code>Deutsch</code> <code>日&#8288;本&#8288;語</code> <code>Kiswahili</code> <code>मराठी</code> <code>తెలుగు</code> <code>Türkçe</code> <code>தமிழ்</code>
+<code>Tiếng&nbsp;Việt</code> <code>한&#8288;국&#8288;어</code> <code>Italiano</code> <code>ไทย</code> <code>Polski</code> <code>Українська</code> <code>فارسی</code>
+</p>
 
-## Contributing
+The app follows the language of Windows, or the one you pick. Native speakers: corrections are welcome in [this file](src/i18n/table.rs).
 
-Bug reports and ideas are welcome in [Issues](https://github.com/Flybrow/rust-desktop-icons/issues). To build the app
-or send a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
+<br>
 
-## License
+## <a name="good-to-know" href="#good-to-know"><img src="docs/readme/info.svg" width="35" align="absmiddle" alt="Good to know"></a> Good to know
 
-[MIT](LICENSE). Created by vincentxjoubert-lang (now FromHumanToHorse), maintained by [Flybrow](https://github.com/Flybrow).
+<details>
+<summary><b>Where do my files go?</b></summary>
+<p></p>
+
+They stay in your Desktop folder: a fence only hides their desktop icons. File Explorer, OneDrive and your scripts still find them. Anything from another folder gets a shortcut.
+
+Prefer a really empty Desktop folder? Turn off **Settings → Behavior → Desktop → Keep files on the desktop**: files are then moved to `%LOCALAPPDATA%\RustDesktopIcons\fences`, never deleted.
+
+</details>
+
+<details>
+<summary><b>My Desktop is backed up by OneDrive</b></summary>
+<p></p>
+
+Nothing to do: your files stay on the Desktop, so OneDrive keeps backing them up. Without the **Keep files on the desktop** setting, they would leave that backup: the app notices it and offers to turn it back on.
+
+</details>
+
+<details>
+<summary><b>Is it private?</b></summary>
+<p></p>
+
+No account, no telemetry, no ads. The only network call is the update check on GitHub. Updates are downloaded over HTTPS from this repository only, and checked against their SHA-256 before installing.
+
+</details>
+
+<details>
+<summary><b>Does it slow down my PC?</b></summary>
+<p></p>
+
+No. The app is written in Rust and talks straight to Windows, with no web view and nothing else to install. It stays idle until you use it.
+
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
+<p></p>
+
+From the list of apps in Windows, like any other program. Every file in your fences goes back to the desktop, and each note is saved there as a text file.
+
+</details>
+
+<br>
+
+<p align="center">
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">What's new</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Report a problem</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
+</p>
+
+<p align="center"><sub>
+Created by vincentxjoubert-lang (now FromHumanToHorse), maintained by <a href="https://github.com/Flybrow">Flybrow</a>.<br>
 Not affiliated with Stardock; "Fences" is a trademark of its respective owner.
+</sub></p>
