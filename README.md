@@ -97,7 +97,7 @@ Also: a short right-click menu, system icons, virtual desktops, a privacy mode, 
 </td>
 <td width="33%" valign="top">
 <h3><a href="#install"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Tidy up</h3>
-<p>Right-click its icon near the clock: <b>New&nbsp;fence</b>. Then drag your icons into it.</p>
+<p>Right-click its icon near the clock: <b>New fence</b>. Then drag your icons into it.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -114,13 +114,13 @@ Can't see the icon? It is behind the <kbd>^</kbd> arrow next to the clock. The a
 
 <table>
 <tbody>
-<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Create a fence</b></td><td width="620">Right-click the desktop → <b>Create an RDI fence</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Fill a fence</b></td><td width="620">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
-<tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change its look</b></td><td width="620">Right-click it → <b>Customize…</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change every fence</b></td><td width="620">Right-click the icon near the clock → <b>Settings…</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Add a tab or a note</b></td><td width="620">Right-click in a fence → <b>Add</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Roll a fence up</b></td><td width="620">Double-click its title</td></tr>
-<tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Find a file</b></td><td width="620"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> then type its name</td></tr>
+<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Create a fence</b></td><td width="1000">Right-click the desktop → <b>Create an RDI fence</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Fill a fence</b></td><td width="1000">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
+<tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change its look</b></td><td width="1000">Right-click it → <b>Customize…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change every fence</b></td><td width="1000">Right-click the icon near the clock → <b>Settings…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Add a tab or a note</b></td><td width="1000">Right-click in a fence → <b>Add</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Roll a fence up</b></td><td width="1000">Double-click its title</td></tr>
+<tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Find a file</b></td><td width="1000"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> then type its name</td></tr>
 </tbody>
 </table>
 

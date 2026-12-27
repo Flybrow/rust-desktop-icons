@@ -314,7 +314,8 @@ with its bar outside against the work-area edge (`Side::glued`) keeps its body t
   the task outlives it, uninstall) and `logon.ps1` (started by the task before Explorer).
 - README: `README.md`/`README.fr.md` (header, buttons, cards) and `docs/features.md`/`features.fr.md` (one row per feature): a new feature goes in both languages.
   Images in `docs/readme/` are generated from `../rdi-sandbox/header` (a folder beside the repo, not in it; commands in its `LISEZMOI.md`). A heading that starts with an
-  icon carries its own `<a name>`; tables use a % then a px width (`38%` + `620`) to fill GitHub's page and still shrink on phones.
+  icon carries its own `<a name>`; two-column tables take `38%` then `1000` px (GitHub's layout ignores the % when it sizes a table:
+  under 834 px a gap stays on its 1012 px pages), three columns fit a phone only with `&shy;` in the long words. `tools/tables.mjs` there checks every width.
   Badges: `.github/badges/draw.py` (standard library only; `shapes.json` holds the words and digits as outlines) draws version, `.msi` downloads, installer size and languages;
   `.github/workflows/badges.yml` runs it every night, after each release and when it changes, and force-pushes one commit to the `badges` branch the README reads.
 

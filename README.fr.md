@@ -86,18 +86,18 @@ Et aussi : un menu clic droit court, les icônes système, les bureaux virtuels,
 <table>
 <tbody><tr>
 <td width="33%" valign="top">
-<h3><a href="#installation"><img src="docs/readme/1.svg" width="35" align="absmiddle" alt="1."></a> Télécharger</h3>
-<p>Le fichier <code>.msi</code> de la <b><a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest">dernière version</a></b>, pour Windows&nbsp;10 ou&nbsp;11 (64&nbsp;bits).</p>
+<h3><a href="#installation"><img src="docs/readme/1.svg" width="35" align="absmiddle" alt="1."></a> Télé&shy;charger</h3>
+<p>Le fichier <code>.msi</code> de la <b><a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest">dernière version</a></b>, pour Windows 10 ou&nbsp;11 (64&nbsp;bits).</p>
 <p></p>
 </td>
 <td width="33%" valign="top">
 <h3><a href="#installation"><img src="docs/readme/2.svg" width="35" align="absmiddle" alt="2."></a> Installer</h3>
-<p>Double-cliquez dessus. <b>Aucun droit administrateur</b> n'est demandé, et l'application démarre aussitôt.</p>
+<p>Double-cliquez dessus. <b>Aucun droit adminis&shy;trateur</b> n'est demandé, et l'appli démarre aussitôt.</p>
 <p></p>
 </td>
 <td width="33%" valign="top">
 <h3><a href="#installation"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Ranger</h3>
-<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle&nbsp;zone</b>. Glissez-y ensuite vos icônes.</p>
+<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle zone</b>. Glissez-y ensuite vos icônes.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -114,13 +114,13 @@ Vous ne voyez pas l'icône ? Elle est derrière la flèche <kbd>^</kbd> à côt�
 
 <table>
 <tbody>
-<tr><td width="34%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Créer une zone</b></td><td width="660">Clic droit sur le bureau → <b>Créer une zone RDI</b></td></tr>
-<tr><td width="34%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Remplir une zone</b></td><td width="660">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
-<tr><td width="34%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer son style</b></td><td width="660">Clic droit dessus → <b>Personnaliser…</b></td></tr>
-<tr><td width="34%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer toutes les zones</b></td><td width="660">Clic droit sur l'icône près de l'horloge → <b>Paramètres…</b></td></tr>
-<tr><td width="34%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Ajouter un onglet ou une note</b></td><td width="660">Clic droit dans une zone → <b>Ajouter</b></td></tr>
-<tr><td width="34%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Replier une zone</b></td><td width="660">Double-clic sur son titre</td></tr>
-<tr><td width="34%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Trouver un fichier</b></td><td width="660"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> puis tapez son nom</td></tr>
+<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Créer une zone</b></td><td width="1000">Clic droit sur le bureau → <b>Créer une zone RDI</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Remplir une zone</b></td><td width="1000">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
+<tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer son style</b></td><td width="1000">Clic droit dessus → <b>Personnaliser…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer toutes les zones</b></td><td width="1000">Clic droit sur l'icône près de l'horloge → <b>Paramètres…</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Ajouter un onglet ou une note</b></td><td width="1000">Clic droit dans une zone → <b>Ajouter</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Replier une zone</b></td><td width="1000">Double-clic sur son titre</td></tr>
+<tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Trouver un fichier</b></td><td width="1000"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> puis tapez son nom</td></tr>
 </tbody>
 </table>
 
