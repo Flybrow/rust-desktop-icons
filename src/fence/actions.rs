@@ -58,5 +58,6 @@ pub(super) fn delete(h: HWND) {
     keep::soon();
     super::system::released(&f.tabs);
     unsafe { DestroyWindow(h).ok() };
+    super::sync_live();
     crate::settings::refresh();
 }

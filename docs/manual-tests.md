@@ -77,6 +77,11 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the suites 
 ## Portal to a USB stick (the Sandbox has no removable drive)
 - [ ] A portal showing a folder of a USB stick: unplug it ("Folder unavailable"), plug it back, then copy a file into that folder with File Explorer: the fence shows it at once.
 
+## Wallpaper Engine (animated desktop)
+- [ ] With Wallpaper Engine running, a fence using **Glass** or **Color from wallpaper** shows the live wallpaper (not the static Windows fallback blue).
+- [ ] Moving a Glass fence from a bright part of the live wallpaper to a dark part (or left vs right) changes the frosted look to match what is under the fence now.
+- [ ] Capture cost on a large desktop is acceptable when fences redraw (full desktop host shot on a worker, cropped per fence). Glass follows Wallpaper Engine animation in well under a second; a still wallpaper does not keep redrawing.
+
 ## Glass theme
 - [ ] Two screens, one picture each or one picture over both (every fit: fill, fit, stretch, tile, center, span): a glass fence and a fence colored by the
       wallpaper on each screen follow the picture behind them, and moving one to the other screen redraws it (`audit20_e2e -- --only wall` covers one case).

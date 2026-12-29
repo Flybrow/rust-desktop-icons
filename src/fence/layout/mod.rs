@@ -122,9 +122,8 @@ pub(super) fn spot_now(h: HWND, f: &Fence, size: (i32, i32)) -> (i32, i32) {
     (x + dx, y + dy)
 }
 
-pub(super) fn rest(h: HWND, f: &Fence) -> (i32, i32, i32, i32) {
-    let (x, y) = placed(h, f, (f.w, f.h), 0);
-    (x, y, f.w, f.h)
+pub(super) fn rest(h: HWND, _f: &Fence) -> (i32, i32, i32, i32) {
+    body_screen(h)
 }
 
 fn placed(h: HWND, f: &Fence, (w, ht): (i32, i32), off: i32) -> (i32, i32) {
@@ -140,6 +139,12 @@ fn placed(h: HWND, f: &Fence, (w, ht): (i32, i32), off: i32) -> (i32, i32) {
 pub(super) fn area(h: HWND, f: &Fence, (w, ht): (i32, i32)) -> (i32, i32, i32, i32) {
     let (x, y) = origin(h, f, (w, ht));
     (x, y, w, ht)
+}
+
+pub(super) fn body_screen(h: HWND) -> (i32, i32, i32, i32) {
+    let r = window_rect(h);
+    let (bx0, by0, bx1, by1) = geo_now(h).body();
+    (r.left + bx0, r.top + by0, bx1 - bx0, by1 - by0)
 }
 
 pub(super) fn footprint(h: HWND) -> Option<RECT> {

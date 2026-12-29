@@ -1,31 +1,18 @@
-use super::{fence_of, hwnds, layout, view};
+use super::{fence_of, hwnds, layout, pacer, view};
 use crate::{
     domain::{Fence, color},
     layered::Dib,
     render::frost::{self, Frost, MARGIN},
+    shell::desktop::capture_rect,
 };
 use std::rc::Rc;
-use windows::Win32::{
-    Foundation::{HWND, POINT},
-    Graphics::Gdi::{CreateCompatibleDC, DeleteDC, GdiFlush, PaintDesktop, SelectObject, SetWindowOrgEx},
-};
+use windows::Win32::Foundation::HWND;
 
 type Rect = (i32, i32, i32, i32);
 pub(super) type Glass = (Rc<Frost>, (i32, i32));
 
-fn capture((x, y, w, h): Rect) -> Option<Dib> {
-    let mut dib = Dib::new(w.max(1), h.max(1))?;
-    unsafe {
-        let dc = CreateCompatibleDC(None);
-        let old = SelectObject(dc, dib.bmp.into());
-        let _ = SetWindowOrgEx(dc, x, y, Some(&mut POINT::default()));
-        let _ = PaintDesktop(dc);
-        let _ = GdiFlush();
-        SelectObject(dc, old);
-        let _ = DeleteDC(dc);
-    }
-    crate::shell::wallpaper::beyond_primary(dib.px(), (x, y, w.max(1), h.max(1)));
-    Some(dib)
+fn capture(rect: Rect) -> Option<Dib> {
+    capture_rect(rect)
 }
 
 fn sample(rect: Rect) -> Option<u32> {
@@ -62,37 +49,81 @@ pub(super) fn frost(h: HWND, f: &Fence, at: (i32, i32), opened: (i32, i32)) -> O
     if !f.look.glass {
         return None;
     }
-    let (rect, look) = (layout::area(h, f, opened), (f.look.color, f.look.alpha));
-    let hit = view(h, |v| {
-        let sizing = v.drag.is_some();
-        v.frost.as_ref().filter(|(l, r, _)| *l == look && (*r == rect || sizing)).map(|(_, r, m)| (m.clone(), *r))
-    });
-    let (m, (x, y, ..)) = match hit.flatten() {
-        Some(c) => c,
+    let rect = (at.0, at.1, opened.0, opened.1);
+    let hit = view(h, |v| v.frost.as_ref().filter(|(_, r, _)| *r == rect).map(|(_, r, m)| (m.clone(), *r)));
+    let m = match hit.flatten() {
+        Some((m, _)) => m,
         None => {
             let (x, y, w, ht) = rect;
             let mut wall = capture((x - MARGIN, y - MARGIN, w + 2 * MARGIN, ht + 2 * MARGIN))?;
-            let strength = frost::strength(f.look.alpha, color::ink(f.look.color) == 0);
-            let m = Rc::new(frost::build(wall.px(), (w, ht), f.look.color, strength));
-            view(h, |v| v.frost = Some((look, rect, m.clone())));
-            (m, rect)
+            let tint = color::average(&wall.px().iter().step_by(17).copied().collect::<Vec<_>>())
+                .map(color::from_wallpaper)
+                .unwrap_or(f.look.color);
+            let strength = frost::strength(f.look.alpha, color::ink(tint) == 0);
+            let m = Rc::new(frost::build(wall.px(), (w, ht), tint, strength));
+            view(h, |v| v.frost = Some(((tint, f.look.alpha), rect, m.clone())));
+            m
         }
     };
-    Some((m, (at.0 - x, at.1 - y)))
+    Some((m, (0, 0)))
 }
 
 fn behind(f: &Fence) -> bool {
     f.look.wallpaper || f.look.glass
 }
 
+pub(super) fn live_on(h: HWND) -> bool {
+    fence_of(h).is_some_and(|f| behind(&f))
+}
+
+fn sig(h: HWND, f: &Fence) -> Option<u64> {
+    let rect = if f.look.glass {
+        let open = layout::open_size(h, f);
+        let at = layout::spot_now(h, f, open);
+        (at.0 - MARGIN, at.1 - MARGIN, open.0 + 2 * MARGIN, open.1 + 2 * MARGIN)
+    } else {
+        spot(h, f)
+    };
+    let mut dib = capture(rect)?;
+    Some(hash(dib.px()) ^ crate::shell::desktop::stamp().rotate_left(17) ^ (rect.0 as u64) << 32 ^ rect.1 as u32 as u64)
+}
+
+fn hash(px: &[u32]) -> u64 {
+    px.iter().step_by(8).fold(0xcbf2_9ce4_8422_2325, |h, p| h.wrapping_mul(0x100_0000_01b3) ^ u64::from(*p))
+}
+
 pub(super) fn moved(h: HWND) {
     let Some(f) = fence_of(h).filter(behind) else { return };
-    let (rect, at) = (layout::area(h, &f, layout::open_size(h, &f)), spot(h, &f));
+    let opened = layout::open_size(h, &f);
+    let p = layout::spot_now(h, &f, opened);
+    let (rect, at) = ((p.0, p.1, opened.0, opened.1), spot(h, &f));
     let stale = view(h, |v| {
         let glass = f.look.glass && v.frost.as_ref().is_none_or(|c| c.1 != rect);
         glass || (f.look.wallpaper && v.wall.is_none_or(|w| w.0 != at))
     });
     if stale == Some(true) {
+        view(h, |v| v.wall_sig = None);
+        super::render(h);
+    }
+}
+
+pub(super) fn tick(h: HWND) {
+    let Some(f) = fence_of(h).filter(behind) else { return };
+    pacer::join(h);
+    let Some(next) = sig(h, &f) else { return };
+    let same = view(h, |v| v.wall_sig == Some(next)).unwrap_or(false);
+    if same {
+        return;
+    }
+    view(h, |v| {
+        v.wall_sig = Some(next);
+        v.frost = None;
+        v.wall = None;
+        v.frame = None;
+    });
+    if super::anim::animating(h) {
+        view(h, |v| v.stale = true);
+    } else {
         super::render(h);
     }
 }
@@ -104,9 +135,20 @@ pub fn changed() {
 
 pub fn redraw() {
     for h in hwnds() {
-        view(h, |v| (v.wall, v.frost) = (None, None));
+        view(h, |v| (v.wall, v.frost, v.wall_sig) = (None, None, None));
         if fence_of(h).is_some_and(|f| behind(&f)) {
             super::render(h);
         }
     }
+}
+
+pub fn sync_live() {
+    let mut on = false;
+    for h in hwnds() {
+        if live_on(h) {
+            on = true;
+            pacer::join(h);
+        }
+    }
+    crate::shell::desktop::watch(on);
 }

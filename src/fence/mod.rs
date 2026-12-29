@@ -115,7 +115,7 @@ pub use paint::render;
 pub use proc::proc;
 pub use roots::probe_all as drives_changed;
 pub use tabs::bind;
-pub use wallpaper::{changed as wallpaper_changed, redraw as wallpaper_redraw};
+pub use wallpaper::{changed as wallpaper_changed, redraw as wallpaper_redraw, sync_live};
 use window::top;
 pub use window::{around, create, footprints, raise};
 
@@ -214,11 +214,15 @@ pub fn register_classes() {
 
 pub fn restyle_all() {
     items::windows().into_iter().for_each(restyle);
+    wallpaper::sync_live();
 }
 
 pub fn restyle_one(id: Option<u64>) {
     match id {
-        Some(id) => window(id).into_iter().for_each(restyle),
+        Some(id) => {
+            window(id).into_iter().for_each(restyle);
+            wallpaper::sync_live();
+        }
         None => restyle_all(),
     }
 }

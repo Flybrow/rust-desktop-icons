@@ -1,9 +1,12 @@
-use crate::win::{desk_host, inst, keep_bottom, register};
+use crate::{
+    shell::desktop::paint_desktop_dc,
+    win::{desk_host, inst, keep_bottom, register},
+};
 use std::cell::Cell;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT, PaintDesktop},
+        Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT},
         UI::WindowsAndMessaging::*,
     },
     core::w,
@@ -52,7 +55,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_PAINT => unsafe {
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(h, &mut ps);
-            let _ = PaintDesktop(dc);
+            let mut r = RECT::default();
+            let _ = GetWindowRect(h, &mut r);
+            paint_desktop_dc(dc, (r.left, r.top, r.right - r.left, r.bottom - r.top));
             let _ = EndPaint(h, &ps);
         },
         WM_ERASEBKGND => return LRESULT(1),

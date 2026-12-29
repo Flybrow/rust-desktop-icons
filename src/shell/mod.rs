@@ -2,6 +2,7 @@ pub mod assoc;
 mod autostart;
 pub mod clip;
 mod data;
+pub mod desktop;
 pub mod details;
 mod dnd;
 pub mod hide;

@@ -112,6 +112,7 @@ fn open(f: &Fence) -> Vec<String> {
     };
     with(|a| a.views.push(View::new(h, f)));
     fence::bind(h);
+    fence::sync_live();
     errors
 }
 
@@ -137,5 +138,7 @@ pub fn reopen() {
     crate::visibility::desks::sync();
     crate::visibility::rehide();
     held.and_then(fence::window).filter(|h| visible(*h)).into_iter().for_each(activate);
+    fence::sync_live();
+    crate::fence::wallpaper_redraw();
     report::failures(T::ErrSave, &errors);
 }

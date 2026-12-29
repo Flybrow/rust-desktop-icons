@@ -24,6 +24,10 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         WM_KEYDOWN if crate::undo::step(|| keys::handle(h, wp.0 as u16)) => {}
         WM_SIZE if !layout::sizing(h) => render(h),
         WM_WINDOWPOSCHANGING if !top() && !crate::visibility::peeking() => keep_bottom(h, lp),
+        WM_WINDOWPOSCHANGED => {
+            wallpaper::moved(h);
+            return unsafe { DefWindowProcW(h, m, wp, lp) };
+        }
         WM_GETMINMAXINFO => {
             let i = unsafe { &mut *(lp.0 as *mut MINMAXINFO) };
             let (len, bar) = (scale(h, Fence::MIN.0), layout::bar(h));
@@ -151,7 +155,8 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             crate::perf::mark("frame", h.0 as isize, 0.);
             slide::tick(h);
             fx::tick(h);
-            anim::tick(h)
+            anim::tick(h);
+            wallpaper::tick(h);
         }
         WM_TIMER if wp.0 == PREPARE => paint::prepare(h),
         WM_TIMER if wp.0 == CARET && !note::blink(h) => filter::blink(h),

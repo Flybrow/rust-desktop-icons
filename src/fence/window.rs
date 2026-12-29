@@ -38,6 +38,9 @@ pub fn create(f: &Fence) -> Option<HWND> {
         let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         raise(h, top());
         target::register(h);
+        if f.look.glass || f.look.wallpaper {
+            super::pacer::join(h);
+        }
         Some(h)
     }
 }

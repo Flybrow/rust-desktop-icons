@@ -49,7 +49,7 @@ fn active(h: HWND) -> bool {
 }
 
 pub(super) fn settle(h: HWND) {
-    if !anim::animating(h) && !slide::active(h) && !active(h) && pacer::leave(h) {
+    if !anim::animating(h) && !slide::active(h) && !active(h) && !super::wallpaper::live_on(h) && pacer::leave(h) {
         crate::shell::forget_moving();
     }
 }

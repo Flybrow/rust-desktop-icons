@@ -244,8 +244,46 @@ pub fn register_with(class: PCWSTR, proc: WNDPROC, brush: HBRUSH) {
     unsafe { RegisterClassW(&wc) };
 }
 
+struct ProgmanPick {
+    best: HWND,
+    area: i64,
+}
+
+unsafe extern "system" fn pick_progman(hwnd: HWND, lp: LPARAM) -> BOOL {
+    let pick = &mut *(lp.0 as *mut ProgmanPick);
+    if class_of(hwnd) != "Progman" || !visible(hwnd) {
+        return TRUE;
+    }
+    let r = window_rect(hwnd);
+    let area = (r.right - r.left) as i64 * (r.bottom - r.top) as i64;
+    if area > pick.area {
+        pick.best = hwnd;
+        pick.area = area;
+    }
+    TRUE
+}
+
 pub fn progman() -> Option<HWND> {
-    unsafe { FindWindowW(w!("Progman"), None) }.ok()
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("Progman"), None) {
+            let r = window_rect(h);
+            if visible(h) && r.right > r.left && r.bottom > r.top {
+                return Some(h);
+            }
+        }
+        let mut pick = ProgmanPick { best: HWND::default(), area: 0 };
+        let _ = EnumWindows(Some(pick_progman), LPARAM(&mut pick as *mut _ as _));
+        (pick.area > 0).then_some(pick.best)
+    }
+}
+
+pub fn paint_source() -> Option<HWND> {
+    progman().filter(|h| {
+        visible(*h) && {
+            let r = window_rect(*h);
+            r.right > r.left && r.bottom > r.top
+        }
+    })
 }
 
 pub fn desk_view() -> Option<(HWND, HWND)> {
