@@ -23,13 +23,25 @@ pub(super) fn segment_at(w: i32, n: usize, at: f32) -> (i32, i32) {
     (mix(a.0, b.0), mix(a.1, b.1))
 }
 
-pub(super) fn loupe_end(len: i32, f: &Fence, single: bool) -> i32 {
+#[derive(Clone, Copy, Default)]
+pub(super) struct Tail<'a> {
+    pub single: bool,
+    pub keys: &'a [char],
+}
+
+pub(super) fn tail_end(len: i32, f: &Fence, single: bool) -> i32 {
     if single || f.tabs.len() < 2 { len } else { segment(len, f.tabs.len(), f.tab.min(f.tabs.len() - 1)).1 }
 }
 
-pub(super) fn room(len: i32, t: i32, f: &Fence, loupe: Option<bool>) -> impl Fn(i32, i32) -> i32 {
-    let end = loupe.map(|single| loupe_end(len, f, single));
-    move |edge, r| if end == Some(edge) { r.min(edge - t) } else { r }
+pub(super) fn room(len: i32, t: i32, f: &Fence, tail: Tail) -> impl Fn(i32, i32) -> i32 + use<> {
+    let (end, wide) = (tail_end(len, f, tail.single), t * tail.keys.len() as i32);
+    move |edge, r| if wide > 0 && end == edge { r.min(edge - wide) } else { r }
+}
+
+pub(super) fn untitled(f: &Fence) -> Fence {
+    let mut f = f.clone();
+    f.tabs.iter_mut().for_each(|t| t.title = "•••".into());
+    f
 }
 
 fn text_colors(f: &Fence) -> (u32, u32) {
@@ -54,8 +66,8 @@ pub(super) fn title_align(f: &Fence, hint: Option<&str>) -> DRAW_TEXT_FORMAT {
     }
 }
 
-fn text(frame: &Frame, font: HFONT, (f, hint): (&Fence, Option<&str>), t: i32, (pad, loupe): (i32, Option<bool>), upright: bool) {
-    let (w, n, room) = (frame.w, f.tabs.len(), room(frame.w, t, f, loupe));
+fn text(frame: &Frame, font: HFONT, (f, hint): (&Fence, Option<&str>), t: i32, (pad, tail): (i32, Tail), upright: bool) {
+    let (w, n, room) = (frame.w, f.tabs.len(), room(frame.w, t, f, tail));
     let skip = |title: &str| upright && vertical::has_ideographic(title);
     let flags = DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
     if n == 1 || hint.is_some() {
@@ -131,12 +143,12 @@ fn upright(
     (t, len): (i32, i32),
     font: HFONT,
     (f, hint): (&Fence, Option<&str>),
-    loupe: Option<bool>,
+    tail: Tail,
     s: &impl Fn(i32) -> i32,
 ) -> Option<Frame> {
     let glass = f.look.glass;
     let gaps = if glass { (s(10), s(16)) } else { (s(8), t / 2) };
-    let columns = columns(len, (f, hint), gaps, room(len, t, f, loupe));
+    let columns = columns(len, (f, hint), gaps, room(len, t, f, tail));
     if columns.is_empty() {
         return None;
     }
@@ -157,7 +169,7 @@ fn upright(
 pub(super) fn paint(
     main: &mut Frame,
     g: &Geo,
-    (font, plain, glyphs, loupe): (HFONT, HFONT, HFONT, Option<bool>),
+    (font, plain, glyphs, tail): (HFONT, HFONT, HFONT, Tail),
     (f, hint): (&Fence, Option<&str>),
     active: Option<f32>,
     field: Option<&Field>,
@@ -171,13 +183,14 @@ pub(super) fn paint(
     let glass = f.look.glass.then_some(font);
     match (field, glass) {
         (Some(fl), _) => field::text(&bar, (plain, glyphs), fl, t, &s),
-        (None, Some(font)) => glassbar::text(&bar, font, (f, hint), loupe, side_bar, &s),
-        (None, None) => text(&bar, font, (f, hint), t, (s(8), loupe), side_bar),
+        (None, Some(font)) => glassbar::text(&bar, font, (f, hint), tail, side_bar, &s),
+        (None, None) => text(&bar, font, (f, hint), t, (s(8), tail), side_bar),
     }
-    if let Some(single) = loupe.filter(|_| field.is_none()) {
-        let end = loupe_end(len, f, single);
-        let r = RECT { left: end - t, top: 0, right: end - s(4), bottom: t };
-        bar.text(glyphs, &crate::layered::glyph::SEARCH.to_string(), r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    let mut right = tail_end(len, f, tail.single);
+    for key in tail.keys.iter().rev().filter(|_| field.is_none()) {
+        let r = RECT { left: right - t, top: 0, right: right - s(4), bottom: t };
+        bar.text(glyphs, &key.to_string(), r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        right -= t;
     }
     bar.flush();
     let (bx0, by0, bx1, by1) = g.body();
@@ -203,7 +216,7 @@ pub(super) fn paint(
         return put(c.px, c.w, bar.canvas.px(), len, (x0, y0));
     }
     let turned = rotate_cw(bar.canvas.px(), len, t);
-    let mut col = field.is_none().then(|| upright(&turned, (t, len), font, (f, hint), loupe, &s)).flatten();
+    let mut col = field.is_none().then(|| upright(&turned, (t, len), font, (f, hint), tail, &s)).flatten();
     let c = main.canvas();
     put(c.px, c.w, col.as_mut().map_or(&turned[..], |col| &*col.canvas.px()), t, (x0, y0));
 }

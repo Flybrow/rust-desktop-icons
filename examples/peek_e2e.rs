@@ -124,7 +124,9 @@ fn main() {
     match support::free_desktop_spot(&fences(pid)) {
         Some(p) => {
             double_click(p);
-            check(wait(3, || fences(pid).is_empty()), "double-click on the empty desktop hides the fences");
+            let known = desk::positions().len();
+            let gone = wait(3, || fences(pid).is_empty());
+            check(gone, &format!("double-click on the empty desktop hides the fences (at {p:?}, {known} icons known)"));
             check(!unsafe { IsWindowVisible(lv) }.as_bool(), "double-click on the empty desktop hides the icons");
             support::explorer_restarted(pid);
             check(fences(pid).is_empty() && !unsafe { IsWindowVisible(lv) }.as_bool(), "an Explorer restart keeps everything hidden");

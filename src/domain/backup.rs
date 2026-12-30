@@ -1,7 +1,17 @@
-use super::{Config, Tab, ids::Ids, pins::Pin, system::Sys};
+use super::{
+    Config, Tab,
+    codes::hex,
+    ids::Ids,
+    media::{Link, Source},
+    pins::Pin,
+    system::Sys,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 const MACHINE: &str = "machine";
 
@@ -13,11 +23,14 @@ pub struct Imported {
 }
 
 pub fn machine_id(guid: &str) -> String {
-    Sha256::digest(format!("rust-desktop-icons/{}", guid.trim().to_lowercase())).iter().map(|b| format!("{b:02x}")).collect()
+    hex(&Sha256::digest(format!("rust-desktop-icons/{}", guid.trim().to_lowercase())))
 }
 
 pub fn export(c: &Config, machine: Option<&str>) -> serde_json::Result<Vec<u8>> {
-    let json = serde_json::to_vec_pretty(c)?;
+    let mut c = c.clone();
+    c.land_all();
+    c.links().for_each(|l| l.login.clear());
+    let json = serde_json::to_vec_pretty(&c)?;
     Ok(match machine {
         Some(m) if json.starts_with(b"{") => {
             [format!("{{\n  \"{MACHINE}\": {},", serde_json::to_string(m)?).as_bytes(), &json[1..]].concat()
@@ -54,8 +67,11 @@ impl Config {
     pub fn servers(&self, icons: bool) -> Vec<String> {
         let portals = self.fences.iter().flat_map(|f| &f.tabs).filter_map(|t| t.portal.as_ref());
         let icons = self.faces.iter().filter(|_| icons).map(|f| &f.file);
-        let mut found: Vec<String> =
-            portals.chain(icons).map(|p| p.to_string_lossy().into_owned()).filter(|p| super::names::network(p)).collect();
+        let shown: Vec<&Source> = self.medias().flat_map(|m| &m.from).collect();
+        let files = shown.iter().filter_map(|s| s.path()).map(Path::to_path_buf).chain(self.backs().cloned());
+        let links = shown.iter().filter(|s| s.path().is_none()).map(|s| s.name());
+        let paths = portals.chain(icons).cloned().chain(files).map(|p| p.to_string_lossy().into_owned());
+        let mut found: Vec<String> = paths.filter(|p| super::names::network(p)).chain(links).collect();
         found.sort();
         found.dedup();
         found
@@ -71,15 +87,30 @@ impl Config {
         self.fences.iter_mut().for_each(|f| f.tabs.retain(local));
         self.fences.retain(|f| !f.tabs.is_empty());
         self.faces.retain(|f| !servers.iter().any(|s| *s == f.file.to_string_lossy()));
+        for m in self.fences.iter_mut().flat_map(|f| &mut f.tabs).filter_map(|t| t.media.as_mut()) {
+            m.from.retain(|s| !servers.contains(&s.name()));
+        }
+        for l in self.fences.iter_mut().map(|f| &mut f.look).chain([&mut self.look]) {
+            l.picture = l.picture.take().filter(|p| !servers.iter().any(|s| *s == p.to_string_lossy()));
+        }
         self.sanitized()
     }
 
     pub fn import(&self, other: Config, foreign: bool, dirs: &[u64]) -> Imported {
-        let other =
-            Config { autostart: self.autostart, auto_update: self.auto_update, theme: self.theme, layouts: self.layouts.clone(), ..other };
+        let other = Config {
+            autostart: self.autostart,
+            auto_update: self.auto_update,
+            windows_menus: self.windows_menus,
+            hide_tray: self.hide_tray,
+            theme: self.theme,
+            layouts: self.layouts.clone(),
+            ..other
+        };
         let mut other = if foreign { other.sanitized().renumbered(self.ids(dirs)) } else { other };
         let mine: HashMap<u64, Vec<Pin>> = self.fences.iter().flat_map(|f| &f.tabs).map(|t| (t.id, t.pins.clone())).collect();
         other.fences.iter_mut().flat_map(|f| &mut f.tabs).for_each(|t| t.pins = mine.get(&t.id).cloned().unwrap_or_default());
+        let known: Vec<Link> = self.medias().flat_map(|m| m.links()).cloned().collect();
+        other.links().for_each(|l| l.login = known.iter().find(|k| k.url == l.url).map(|k| k.login.clone()).unwrap_or_default());
         let mut i = self.replace(other);
         if foreign {
             (i.orphans, i.foreign) = (vec![], true);
@@ -191,6 +222,28 @@ mod tests {
     }
 
     #[test]
+    fn camera_passwords_never_leave_this_pc() {
+        let link = |url: &str, login: &str| Source::Link(Link { url: url.into(), login: login.into() });
+        let zone = |from: Vec<Source>| {
+            let mut f = Fence::new(1, "Cam", (0, 0, 300, 200), Look::default());
+            f.tabs = vec![Tab::media(1, "Cam", from)];
+            Config { fences: vec![f], ..Config::default() }
+        };
+        let mine = zone(vec![link("rtsp://door/", "SECRET")]);
+        let bytes = export(&mine, None).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("SECRET"));
+        let i = mine.import(Config::parse(&bytes).unwrap(), false, &[]);
+        assert_eq!(i.cfg, mine.clone().sanitized(), "the same PC still knows them");
+        let theirs = zone(vec![link("rtsp://door/", ""), link("rtsp://evil/", "X"), Source::File(r"\\evil\s\a.jpg".into())]);
+        assert_eq!(mine.strange_servers(&theirs, true), [r"\\evil\s\a.jpg", "rtsp://evil/"], "an unknown address is asked about");
+        assert_eq!(
+            mine.import(theirs.clone(), true, &[]).cfg.medias().next().unwrap().links().map(|l| l.login.as_str()).collect::<Vec<_>>(),
+            ["SECRET", ""]
+        );
+        assert_eq!(theirs.without(&["rtsp://evil/".into(), r"\\evil\s\a.jpg".into()]).medias().next().unwrap().from.len(), 1);
+    }
+
+    #[test]
     fn import_keeps_machine_state() {
         let light = crate::domain::theme::Theme::Light;
         let mut mine =
@@ -295,6 +348,7 @@ mod tests {
         let screens = vec![crate::domain::screens::Screen { full: [0, 0, 1920, 1080], work: [0, 0, 1920, 1040], dpi: 96 }];
         let mine = Config {
             auto_update: false,
+            hide_tray: true,
             version: Some("1.0.0".into()),
             desk_icons: vec![(Sys::ThisPc, Some(1))],
             screens: screens.clone(),
@@ -304,6 +358,7 @@ mod tests {
         let theirs = Config { auto_update: true, version: Some("0.9".into()), layouts: vec![], ..Config::default() };
         let i = mine.import(theirs.clone(), false, &[]);
         assert_eq!((i.cfg.auto_update, i.cfg.version.as_deref(), i.cfg.layouts.len()), (false, Some("1.0.0"), 1));
+        assert!(i.cfg.hide_tray && i.cfg.windows_menus, "where this PC shows the program is its own choice");
         assert_eq!((i.cfg.desk_icons.clone(), i.cfg.screens.clone()), (vec![(Sys::ThisPc, Some(1))], screens.clone()));
         let back = mine.rewind(theirs);
         assert_eq!((back.cfg.auto_update, back.cfg.screens, back.cfg.version.as_deref()), (true, screens, Some("1.0.0")));

@@ -1,15 +1,15 @@
-use super::vdesk::keys;
-use crate::win::wide;
+use crate::{tray, win::wide};
 use std::{sync::Arc, thread};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0},
+        Foundation::{CloseHandle, HANDLE, LPARAM, WAIT_OBJECT_0, WPARAM},
         System::{
             Registry::{
                 HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RegCloseKey, RegNotifyChangeKeyValue, RegOpenKeyExW,
             },
             Threading::{CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects},
         },
+        UI::WindowsAndMessaging::PostMessageW,
     },
     core::PCWSTR,
 };
@@ -48,8 +48,18 @@ fn close(keys: Vec<HKEY>) {
     }
 }
 
-pub fn watch(changed: impl Fn(bool) + Send + 'static) -> Option<Watcher> {
-    let keys: Vec<HKEY> = keys().iter().filter_map(|k| open(k)).collect();
+fn arm(key: HKEY, event: &Event) -> bool {
+    unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, Some(event.0), true) }.is_ok()
+}
+
+fn tell(message: u32, alive: bool) {
+    if let Some(t) = tray::hwnd() {
+        let _ = unsafe { PostMessageW(Some(t), message, WPARAM(usize::from(!alive)), LPARAM(0)) };
+    }
+}
+
+pub fn watch(paths: &[String], message: u32) -> Option<Watcher> {
+    let keys: Vec<HKEY> = paths.iter().filter_map(|k| open(k)).collect();
     let (stop, events) = (event().map(Arc::new), keys.iter().map_while(|_| event()).collect::<Vec<Event>>());
     let Some(stop) = stop.filter(|_| !keys.is_empty() && events.len() == keys.len()) else {
         close(keys);
@@ -60,23 +70,23 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) -> Option<Watcher> {
     thread::spawn(move || {
         let keys: Vec<HKEY> = raw_keys.into_iter().map(|k| HKEY(k as _)).collect();
         let all: Vec<HANDLE> = events.iter().map(|e| e.0).chain([mine.0]).collect();
+        let mut armed = keys.iter().zip(&events).all(|(k, e)| arm(*k, e));
         let alive = loop {
-            let armed = keys
-                .iter()
-                .zip(&events)
-                .all(|(k, e)| unsafe { RegNotifyChangeKeyValue(*k, false, REG_NOTIFY_CHANGE_LAST_SET, Some(e.0), true) }.is_ok());
             if !armed {
                 break false;
             }
             match unsafe { WaitForMultipleObjects(&all, false, INFINITE) }.0.wrapping_sub(WAIT_OBJECT_0.0) as usize {
-                i if i < events.len() => changed(true),
+                i if i < events.len() => {
+                    armed = arm(keys[i], &events[i]);
+                    tell(message, true);
+                }
                 i if i == events.len() => break true,
                 _ => break false,
             }
         };
         close(keys);
         if !alive {
-            changed(false);
+            tell(message, false);
         }
     });
     Some(Watcher(stop))

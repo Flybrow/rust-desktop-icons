@@ -58,7 +58,7 @@ pub(super) fn render(h: HWND) {
                 let y = row(st.sel);
                 c.rrect((s(8), y, w - s(8), y + s(ROW)), s(10) as f32, flat(premul(ui.tint, 41)), (0, ht), false);
             }
-            c.layer(icons.px(), (0, 0), None, (0, ht));
+            c.layer(icons.px(), (0, 0), (0, ht));
             frame.text_layers(ui.text, ui.shade, s(1), (0, ht));
             frame.clear_mask();
             frame.target(&frame.mask);

@@ -1,8 +1,10 @@
 mod actions;
+mod alive;
 mod fonts;
 use fonts::{bar_font, label_font, title_font};
 mod anim;
 mod arrange;
+mod backdrop;
 mod browse;
 mod cell;
 mod columns;
@@ -10,6 +12,7 @@ mod desks;
 mod detail;
 mod drop;
 mod edit;
+mod fade;
 mod field;
 mod filter;
 mod fx;
@@ -25,6 +28,7 @@ mod items;
 mod keys;
 mod layout;
 mod loader;
+mod media;
 mod menu;
 mod modes;
 mod moveto;
@@ -40,7 +44,9 @@ mod press;
 mod proc;
 mod roots;
 mod select;
+mod sheet;
 mod short;
+mod shot;
 mod slide;
 mod snap;
 mod system;
@@ -65,8 +71,19 @@ use windows::{
 };
 
 pub use actions::evacuate;
+pub use alive::{Eye, eye, relight};
+pub use backdrop::Backdrop;
 pub use edit::{key, renaming};
+pub use fade::Fade;
 pub use items::{reload, reload_all, windows as hwnds};
+pub use layout::grid_of;
+pub use media::{
+    Shows, WM_READY, engine as film_window, heard as film_news, new as new_media, prune as prune_media, ready as media_ready,
+    refill as refill_screens, show_media, turned as screen_turned, watch as watch_films,
+};
+pub fn afloat(h: HWND) -> bool {
+    media::afloat(h)
+}
 pub use note::{edits as note_edits, finish_all as finish_notes, open_new as edit_note, save_all as save_notes};
 
 pub fn apply_all() {
@@ -110,10 +127,11 @@ pub fn redraw_all() {
     }
 }
 pub use owner::left as programs_front;
-pub use owner::{ADOPT, adopt, bind as bind_owner};
-pub use paint::render;
+pub use owner::{ADOPT, adopt, bind as bind_owner, settle};
+pub use paint::{Due, render};
 pub use proc::proc;
 pub use roots::probe_all as drives_changed;
+pub use sheet::Sheet;
 pub use tabs::bind;
 pub use wallpaper::{changed as wallpaper_changed, redraw as wallpaper_redraw};
 use window::top;
@@ -197,8 +215,18 @@ pub fn window(fence: u64) -> Option<HWND> {
     with(|a| a.views.iter().find(|v| v.id == fence).map(|v| v.hwnd)).flatten()
 }
 
+pub fn gather(fence: u64, paths: Vec<std::path::PathBuf>) {
+    if let Some((h, tab)) = window(fence).and_then(|h| Some((h, read(h, |f| f.active().clone())?))) {
+        moveto::run(h, paths, moveto::Target::Tab(fence, Box::new(tab)));
+    }
+}
+
 pub fn holds(h: HWND) -> bool {
     host::is(h) || items::windows().contains(&h)
+}
+
+pub fn moving() -> bool {
+    pacer::busy()
 }
 
 fn restyle(h: HWND) {
@@ -208,6 +236,7 @@ fn restyle(h: HWND) {
 
 pub fn register_classes() {
     guides::register_class();
+    media::register_class();
     note::register_pick();
     host::register_class();
 }

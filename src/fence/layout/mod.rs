@@ -4,6 +4,7 @@ use crate::{
     domain::{
         Fence, Zone, anim,
         grid::Flow,
+        media::Media,
         side::{self, Geo, Side},
         zone,
     },
@@ -13,12 +14,14 @@ use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
 mod extent;
 
+pub use extent::grid_of;
 pub(super) use extent::{chrome, margin, tail};
 use extent::{fit, floored, length};
 
 const MARGIN: i32 = 16;
 const GAP: i32 = 4;
 const EDGE: i32 = 8;
+const CORNER: i32 = 16;
 
 fn progress(h: HWND, f: &Fence) -> (f32, bool) {
     view(h, |v| (v.unroll, v.opening)).unwrap_or((f.unrolled(), false))
@@ -33,7 +36,7 @@ pub(super) fn side(h: HWND) -> Side {
 }
 
 pub(super) fn borderless(h: HWND) -> bool {
-    read(h, |f| f.look.borderless && !f.rolled) == Some(true)
+    read(h, |f| f.full() || f.look.borderless && !f.rolled && !f.medias().any(Media::paged)) == Some(true)
 }
 
 pub(super) fn bare(h: HWND) -> bool {
@@ -176,7 +179,7 @@ pub(super) fn resize(h: HWND, f: &Fence) {
 
 pub(super) fn apply(h: HWND) {
     let Some(f) = fence_of(h) else { return };
-    if view(h, |v| v.stretch) == Some(true) {
+    if view(h, |v| v.stretch || v.sheet.is_some()) == Some(true) {
         return render(h);
     }
     let size = size(h, &f);
@@ -238,8 +241,11 @@ pub(super) fn hit(h: HWND, lp: LPARAM) -> u32 {
     let (size, p) = g.canonical((x - r.left, y - r.top));
     let f = read(h, |f| (f.locked, f.auto_height().then_some(f.vertical), f.rolled));
     let folded = f.is_some_and(|(_, _, rolled)| view(h, |v| v.unroll).unwrap_or(if rolled { 0. } else { 1. }) < 1.);
-    let z = zone(size, p, scale(h, BORDER), g.bar, folded);
+    let reach = if super::media::active(h) { CORNER } else { BORDER };
+    let z = zone(size, p, (scale(h, BORDER), scale(h, reach)), g.bar, folded);
     let z = match f {
+        _ if super::media::filled(h) && p.1 < g.bar => Zone::Caption,
+        _ if super::media::filled(h) => Zone::Client,
         Some((true, _, _)) => z.fixed(),
         Some((_, Some(true), _)) => match z.across_only() {
             Zone::Client if z != Zone::Client && (folded || p.1 < g.bar) => Zone::Caption,

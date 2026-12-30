@@ -1,13 +1,13 @@
 use crate::{
     app::with,
     fence,
-    shell::{vdesk, vwatch},
+    shell::{regwatch, vdesk},
     tray,
 };
 use std::cell::RefCell;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, WPARAM},
-    UI::WindowsAndMessaging::{PostMessageW, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, WM_APP},
+    Foundation::{HWND, WPARAM},
+    UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, WM_APP},
 };
 
 pub const TIMER: usize = tray::timers::DESKS;
@@ -18,7 +18,7 @@ type State = (Option<String>, Vec<String>);
 
 thread_local! {
     static STATE: RefCell<State> = const { RefCell::new((None, vec![])) };
-    static WATCH: RefCell<Option<vwatch::Watcher>> = const { RefCell::new(None) };
+    static WATCH: RefCell<Option<regwatch::Watcher>> = const { RefCell::new(None) };
 }
 
 fn read() -> State {
@@ -60,18 +60,12 @@ pub fn sync() {
         if !used {
             *w = None;
         } else if w.is_none() {
-            *w = vwatch::watch(notify);
+            *w = regwatch::watch(&vdesk::keys(), WM_DESKS);
         }
     });
     let watching = WATCH.with(|w| w.borrow().is_some());
     tray::timers::set(TIMER, (used && !watching).then_some(POLL_MS));
     apply();
-}
-
-fn notify(alive: bool) {
-    if let Some(t) = tray::hwnd() {
-        let _ = unsafe { PostMessageW(Some(t), WM_DESKS, WPARAM(usize::from(!alive)), LPARAM(0)) };
-    }
 }
 
 pub fn woke(wp: WPARAM) {

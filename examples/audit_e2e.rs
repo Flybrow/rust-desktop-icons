@@ -1287,16 +1287,15 @@ fn sharp(px: &[u8], w: i32) -> usize {
 
 fn drag_image(reveal: Option<&str>) -> usize {
     let (root, data, _) = private(&format!("ghost{}", reveal.unwrap_or("off")), reveal.unwrap_or("Never"));
-    if reveal.is_none() {
-        let mut c = support::saved(&data);
-        c["privacy"]["on"] = json!(false);
-        fs::write(data.join("config.json"), serde_json::to_vec_pretty(&c).unwrap()).unwrap();
-    }
+    let mut c = support::saved(&data);
+    c["fences"][0]["h"] = json!(scale(420));
+    c["privacy"]["on"] = json!(reveal.is_some());
+    fs::write(data.join("config.json"), serde_json::to_vec_pretty(&c).unwrap()).unwrap();
     let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
     let h = support::poll(10, || windows(child.id(), "RustDesktopIcons.Fence").first().copied()).unwrap_or_default();
     sleep(1500);
     let from = cell(h, 0);
-    let to = (rect(h).right + scale(250), rect(h).top + scale(120));
+    let to = ((rect(h).left + rect(h).right) / 2, rect(h).bottom - scale(90));
     point(from);
     sleep(150);
     support::press(true);
@@ -1439,7 +1438,7 @@ fn new_note_private(t: &mut Run) {
     let mut child = app(&root, &[("RDI_TOP", "1")], &[]);
     sleep(2000);
     support::tray(child.id(), 0x0205);
-    let picked = menu::open() && menu::pick(&["New note"]);
+    let picked = menu::open() && menu::pick(&["New fence", "Note"]);
     let shown = wait(5, || !windows(child.id(), "RustDesktopIcons.Fence").is_empty());
     sleep(800);
     type_text("typed");

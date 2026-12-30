@@ -54,6 +54,10 @@ pub fn desk(u: &mut Ui) {
     let off = u.until(|c| c["hide_desktop"] == false);
     u.row("Hide all: desktop icons too");
     u.check(off && u.until(|c| c["hide_desktop"] == true), "Desktop → Hide all: desktop icons too toggles");
+    u.row("Create a fence by drawing a box");
+    let off = u.until(|c| c["lasso"] == false);
+    u.row("Create a fence by drawing a box");
+    u.check(off && u.until(|c| c["lasso"] == true), "Desktop → Create a fence by drawing a box toggles");
     u.row("When the screen changes");
     u.pick(&["Don't adjust"]);
     u.check(u.until(|c| c["screen_adapt"] == "Keep"), "Desktop → When the screen changes is saved");

@@ -1,52 +1,62 @@
 pub mod assoc;
 mod autostart;
 pub mod clip;
+pub mod dark;
 mod data;
+mod desk_menu;
 pub mod details;
 mod dnd;
 pub mod hide;
 mod icons;
 mod ids;
+mod launch;
 mod link;
+mod lru;
 pub mod menu;
+mod offer;
 mod ops;
 pub mod pick;
+pub mod picture;
 mod reg;
+pub mod regwatch;
+pub mod seal;
 pub mod system;
 mod task;
 pub mod thumb;
 pub mod vdesk;
 mod verbs;
-pub mod vwatch;
 pub mod wallpaper;
 mod watch;
 
 use crate::win::wide_path;
 pub use autostart::{RUN, set_autostart, sync_autostart};
-pub use data::files;
+pub use data::{files, link_in};
+pub use desk_menu::{Labels, offer_new};
 pub use dnd::{DragImage, Landing, drag_out, drop_target};
-pub use icons::{draw_icon, forget_moving};
+pub use icons::{draw_icon, forget_moving, ready};
 pub use ids::{file_id, file_ids};
+pub use launch::{open, open_with};
 #[cfg(test)]
 pub use link::link_into;
 pub use link::{bring_all, bring_into, document, folder_target, holds_files, launches, link_info, located, to_the_bin};
+pub use offer::{MEDIA_VERB, SHOW_ARG, offer, withdraw};
 pub use ops::{delete, recycle, transfer, transfer_to};
-pub use reg::{NEW_ARG, PORTAL_ARG, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine, set_desktop_verbs};
+pub use reg::{ASKS, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine};
 use std::path::{Path, PathBuf};
-pub use verbs::{face, locate, open_with, pick_icon, properties};
+pub use verbs::{LOCATE_VERB, WITH_VERB, face, locate, pick_icon, properties};
 pub use watch::{Watch, notify_moved, touched_only};
 use windows::{
-    Win32::{
-        Globalization::GetUserDefaultLocaleName,
-        Storage::FileSystem::*,
-        System::Com::CoTaskMemFree,
-        UI::{
-            Shell::*,
-            WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL},
-        },
-    },
+    Win32::{Globalization::GetUserDefaultLocaleName, Storage::FileSystem::*, System::Com::CoTaskMemFree, UI::Shell::*},
     core::*,
 };
+
+pub fn session() -> i32 {
+    unsafe { SHQueryUserNotificationState() }.map_or(QUNS_ACCEPTS_NOTIFICATIONS.0, |s| s.0)
+}
+
+pub fn absent() -> bool {
+    session() == QUNS_NOT_PRESENT.0
+}
 
 pub fn single_click() -> bool {
     let mut s = SHELLFLAGSTATE::default();
@@ -142,23 +152,4 @@ pub fn info(p: &Path) -> (i32, Vec<u16>) {
     unsafe { SHGetFileInfoW(PCWSTR(w.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut i), size_of::<SHFILEINFOW>() as u32, flags) };
     let name = crate::win::until_nul(&i.szDisplayName);
     (i.iIcon, if name.is_empty() { crate::store::name(p).encode_utf16().collect() } else { name.to_vec() })
-}
-
-pub fn open(p: &Path) {
-    let sys = crate::domain::system::Sys::of(p);
-    let w = sys.map_or_else(|| wide_path(p), |s| wide_path(Path::new(s.folder())));
-    let dir = p.parent().filter(|_| sys.is_none() && p.is_file()).map(wide_path);
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_FLAG_LOG_USAGE,
-        lpFile: PCWSTR(w.as_ptr()),
-        lpDirectory: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
-        nShow: SW_SHOWNORMAL.0,
-        ..Default::default()
-    };
-    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-    #[cfg(debug_assertions)]
-    crate::perf::slow("RDI_SLOW_OPEN");
-    let _ = unsafe { ShellExecuteExW(&mut info) };
-    crate::perf::mark("opened", 0, 0.);
 }

@@ -18,12 +18,20 @@ pub fn pattern(current: &str) -> Option<String> {
     ask([T::NamePattern, T::PatternExplain], g::FILTER, current)
 }
 
+pub fn link(title: T, current: &str) -> Option<String> {
+    ask([title, T::LinkExplain], g::VIDEO, current)
+}
+
+pub fn login(current: &str) -> Option<String> {
+    ask([T::CameraLogin, T::CameraLoginExplain], g::LOCK, current)
+}
+
 pub fn layout_name(current: &str) -> Option<String> {
     ask([T::RenameLayout, T::LayoutName], g::RENAME, current)
 }
 
 fn ask(keys: [T; 2], glyph: char, current: &str) -> Option<String> {
     let [title, text] = crate::app::with(|a| keys.map(|t| a.t(t).to_string()))?;
-    let input = message::Input { title: &title, text: &text, glyph, initial: current, label: None, list: None };
+    let input = message::Input { title: title.trim_end_matches('…'), text: &text, glyph, initial: current, label: None, list: None };
     message::input(input).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
 }

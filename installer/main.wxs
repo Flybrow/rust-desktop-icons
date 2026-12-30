@@ -23,9 +23,12 @@
           <Component Id="Main" Guid="79D2DEC3-4F44-4179-BFB3-1815BE425E09">
             <File Id="Exe" Source="target\release\rust-desktop-icons.exe" />
             <File Id="License" Source="LICENSE" Name="LICENSE.txt" />
+            <File Id="Notice" Source="NOTICE" Name="NOTICE.txt" />
             <RegistryValue Root="HKCU" Key="Software\RustDesktopIcons" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
             <RemoveRegistryKey Root="HKCU" Key="Software\Classes\DesktopBackground\Shell\RustDesktopIcons" Action="removeOnUninstall" />
             <RemoveRegistryKey Root="HKCU" Key="Software\Classes\DesktopBackground\Shell\RustDesktopIcons.Portal" Action="removeOnUninstall" />
+            <RemoveRegistryKey Root="HKCU" Key="Software\Classes\.rdizone" Action="removeOnUninstall" />
+            <RemoveRegistryKey Root="HKCU" Key="Software\Classes\RustDesktopIcons.New" Action="removeOnUninstall" />
             <RemoveFolder Id="RemoveInstall" Directory="INSTALLFOLDER" On="uninstall" />
             <RemoveFolder Id="RemovePrograms" Directory="ProgramsDir" On="uninstall" />
           </Component>

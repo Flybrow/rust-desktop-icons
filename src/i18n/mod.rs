@@ -4,10 +4,12 @@ use crate::domain::{
     grid::Align,
     hotkey::Slot,
     icons::{LabelSize, Spacing},
+    media::border::Border,
     motions::Motion,
     press::Click,
     privacy::Reveal,
     short::Entry,
+    start::Start,
     theme::Theme,
 };
 
@@ -19,7 +21,7 @@ mod table;
 
 use table::S;
 
-const N: usize = 345;
+const N: usize = 417;
 
 pub const LANGS: [(&str, &str); 25] = [
     ("en", "English"),
@@ -113,6 +115,7 @@ pub fn entry(e: Entry) -> T {
     match e {
         Entry::Open => T::Open,
         Entry::OpenWith => T::OpenWith,
+        Entry::Show => T::OpenInMedia,
         Entry::Location => T::OpenLocation,
         Entry::Cut => T::Cut,
         Entry::Copy => T::Copy,
@@ -154,6 +157,32 @@ pub fn motion(m: Motion) -> (T, T) {
         Motion::Tabs => (T::MTabs, T::DMTabs),
         Motion::Fade => (T::MFade, T::DMFade),
         Motion::Menus => (T::MMenus, T::DMMenus),
+        Motion::Photos => (T::MediaList, T::DMPhotos),
+        Motion::Live => (T::MLive, T::DMLive),
+    }
+}
+
+pub fn start(s: Start) -> (T, T) {
+    match s {
+        Start::Icons => (T::StartIcons, T::DStartIcons),
+        Start::Folder => (T::StartFolder, T::DStartFolder),
+        Start::Note => (T::Note, T::DStartNote),
+        Start::Photos => (T::StartPhotos, T::DStartPhotos),
+        Start::Slides => (T::StartSlides, T::DStartSlides),
+        Start::Live => (T::StartLive, T::DStartLive),
+    }
+}
+
+pub fn border(b: Border) -> T {
+    match b {
+        Border::None | Border::Grip => T::None,
+        Border::Oak => T::FrameOak,
+        Border::Walnut => T::FrameWalnut,
+        Border::White => T::FrameWhite,
+        Border::Black => T::FrameBlack,
+        Border::Glass => T::FrameGlass,
+        Border::Mat => T::FrameMat,
+        Border::Instant => T::FrameInstant,
     }
 }
 
@@ -205,7 +234,7 @@ mod tests {
     #[test]
     fn complete_tables() {
         assert!(S.iter().flatten().all(|s| !s.trim().is_empty()));
-        assert_eq!(T::MotionsOff as usize, N - 1);
+        assert_eq!(T::DMLive as usize, N - 1);
     }
 
     #[test]

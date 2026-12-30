@@ -37,7 +37,14 @@ pub fn show(r: RECT) {
     let Some(h) = h else { return };
     let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
     let _ = unsafe { SetWindowPos(h, Some(HWND_BOTTOM), r.left, r.top, r.right - r.left, r.bottom - r.top, flags) };
-    let _ = unsafe { InvalidateRect(Some(h), None, false) };
+    crate::shell::wallpaper::follow();
+    refresh();
+}
+
+pub fn refresh() {
+    if let Some(h) = current() {
+        let _ = unsafe { InvalidateRect(Some(h), None, false) };
+    }
 }
 
 pub fn hide() {
@@ -57,9 +64,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         },
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
-            let _ = unsafe { InvalidateRect(Some(h), None, false) };
-        }
+        WM_SETTINGCHANGE | WM_DISPLAYCHANGE => refresh(),
         WM_WINDOWPOSCHANGING => keep_bottom(h, lp),
         _ => return unsafe { DefWindowProcW(h, m, wp, lp) },
     }

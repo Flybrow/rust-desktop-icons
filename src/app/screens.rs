@@ -49,7 +49,7 @@ pub fn rects() -> Vec<(i32, i32, i32, i32)> {
 
 pub fn adapt() -> bool {
     let now = current();
-    let scaled = with(|a| a.cfg.screens != now).unwrap_or(false) && edit(|a| a.cfg.adapt(&now)).flatten() == Some(true);
+    let scaled = with(|a| a.cfg.screens != now).unwrap_or(false) && edit(|a| a.cfg.landed(|c| c.adapt(&now))).flatten() == Some(true);
     let reached = with(|a| a.cfg.stranded(&now)) == Some(true) && edit(|a| a.cfg.reach(&now)).is_some();
     scaled || reached
 }
@@ -68,11 +68,13 @@ pub fn work_area_changed() {
 fn shifted() -> Option<bool> {
     let now = current();
     let (known, changed) = with(|a| (same(&a.cfg.screens, &now), a.cfg.screens != now))?;
-    known.then(|| changed && edit(|a| REST.with_borrow_mut(|r| a.cfg.shift(&now, r))) == Some(true))
+    known.then(|| changed && edit(|a| REST.with_borrow_mut(|r| a.cfg.landed(|c| c.shift(&now, r)))) == Some(true))
 }
 
 pub fn catch_up(before: &mut Config) {
-    with(|a| REST.with_borrow(|r| before.catch_up(&a.cfg, r)));
+    let Some(mut now) = with(|a| a.cfg.clone()) else { return };
+    now.land_all();
+    REST.with_borrow(|r| before.landed(|c| c.catch_up(&now, r)));
 }
 
 pub fn settled() {
@@ -83,6 +85,7 @@ pub fn settled() {
     crate::shell::wallpaper::forget();
     if shifted().unwrap_or_else(adapt) {
         reopen();
+        crate::fence::refill_screens();
         keep::soon();
     } else {
         crate::fence::apply_all();

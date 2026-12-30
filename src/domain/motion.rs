@@ -124,8 +124,8 @@ impl<K: PartialEq> Fx<K> {
         self.running()
     }
 
-    pub fn gliding(&self) -> bool {
-        self.tab.is_some()
+    pub fn moving(&self) -> (bool, impl Iterator<Item = &K>) {
+        (self.tab.is_some(), self.list.iter().map(|(k, _, _)| k))
     }
 
     pub fn running(&self) -> bool {
@@ -193,7 +193,7 @@ mod tests {
         let mut fx: Fx<usize> = Fx::default();
         fx.start(1, Kind::Hover, 0.);
         fx.start(1, Kind::Hover, 90.);
-        assert!(fx.look(&1, 100.).hover < 1. && fx.list.len() == 1);
+        assert!(fx.look(&1, 100.).hover < 1. && fx.moving().1.eq([&1]));
         (0..200).for_each(|i| fx.start(i, Kind::Arrive, 0.));
         assert!(fx.list.len() <= CAP);
         fx.clear();
@@ -207,7 +207,7 @@ mod tests {
         fx.tab(0., 0.);
         let mid = fx.tab_at(2, 60.);
         assert!(mid > 0. && mid < 2. && fx.tab_at(2, 180.) == 2.);
-        assert!(fx.tick(100.) && fx.gliding() && !fx.tick(180.) && !fx.gliding());
+        assert!(fx.tick(100.) && fx.moving().0 && !fx.tick(180.) && !fx.moving().0);
     }
 
     #[test]

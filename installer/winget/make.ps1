@@ -41,7 +41,7 @@ PublisherUrl: https://github.com/Flybrow
 PublisherSupportUrl: $repo/issues
 PackageName: Rust Desktop Icons
 PackageUrl: $repo
-License: MIT
+License: GPL-3.0-only
 LicenseUrl: $repo/blob/main/LICENSE
 ShortDescription: Free, open-source Fences alternative that groups desktop icons into translucent or frosted-glass fences.
 Description: Organize your Windows desktop into fences with tabs, sorting rules, roll-up, peek and search. Tiny, fast and private, written in Rust.
@@ -63,7 +63,7 @@ ManifestVersion: $schema
 PackageLocale: fr-FR
 Publisher: Flybrow
 PackageName: Rust Desktop Icons
-License: MIT
+License: GPL-3.0-only
 ShortDescription: Alternative gratuite et open source à Fences qui range les icônes du bureau dans des zones translucides ou en verre dépoli.
 Description: Rangez votre bureau Windows dans des zones avec onglets, règles de tri, repli, aperçu et recherche. Légère, rapide et respectueuse de la vie privée, écrite en Rust.
 ManifestType: locale

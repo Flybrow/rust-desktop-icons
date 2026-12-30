@@ -1,3 +1,4 @@
+use crate::domain::codes::hex;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -27,7 +28,7 @@ fn sweep(dir: &Path, keep: &Path) {
 
 pub fn ensure(dir: &Path, bytes: &[u8]) -> Option<(PathBuf, fs::File)> {
     let digest = Sha256::digest(bytes);
-    let hash: String = digest.iter().take(6).map(|b| format!("{b:02x}")).collect();
+    let hash = hex(&digest[..6]);
     let path = dir.join(format!("rdi_hook-{hash}.dll"));
     let held = match intact(&path, &digest) {
         Some(f) => f,

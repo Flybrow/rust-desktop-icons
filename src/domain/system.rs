@@ -76,7 +76,7 @@ impl Config {
     }
 
     pub fn place(&mut self, s: Sys, tab: Option<u64>) {
-        if self.fences.iter().flat_map(|f| &f.tabs).any(|t| Some(t.id) == tab && t.note.is_some()) {
+        if self.fences.iter().flat_map(|f| &f.tabs).any(|t| Some(t.id) == tab && !t.items()) {
             return;
         }
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {

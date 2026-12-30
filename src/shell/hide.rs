@@ -50,6 +50,10 @@ fn listed(keys: &HashSet<String>, e: &Entry) -> bool {
     keys.contains(&key(&e.path))
 }
 
+fn paths(all: impl Iterator<Item = Entry>) -> Vec<PathBuf> {
+    all.map(|mut e| std::mem::take(&mut e.path)).collect()
+}
+
 pub fn listview() -> Option<HWND> {
     let (_, view) = crate::win::desk_view()?;
     unsafe { FindWindowExW(Some(view), None, w!("SysListView32"), None) }.ok()
@@ -78,6 +82,19 @@ unsafe fn named(folder: &IShellFolder, pidl: *const ITEMIDLIST) -> Option<PathBu
     }
 }
 
+fn child_at((x, y): (i32, i32)) -> Option<i32> {
+    let mut found: Option<IAccessible> = None;
+    let list = listview().filter(|l| crate::win::visible(*l))?;
+    unsafe {
+        AccessibleObjectFromWindow(list, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut found as *mut _ as _).ok()?;
+        i32::try_from(&found?.accHitTest(x, y).ok()?).ok()
+    }
+}
+
+pub fn bare(at: (i32, i32)) -> bool {
+    child_at(at) == Some(0)
+}
+
 pub struct Desk(IFolderView2);
 
 impl Desk {
@@ -93,9 +110,13 @@ impl Desk {
     }
 
     fn entries(&self) -> Vec<Entry> {
+        self.listed(SVGIO_ALLVIEW)
+    }
+
+    fn listed(&self, which: _SVGIO) -> Vec<Entry> {
         let mut out = vec![];
         unsafe {
-            let (Ok(folder), Ok(list)) = (self.0.GetFolder::<IShellFolder>(), self.0.Items::<IEnumIDList>(SVGIO_ALLVIEW)) else {
+            let (Ok(folder), Ok(list)) = (self.0.GetFolder::<IShellFolder>(), self.0.Items::<IEnumIDList>(which)) else {
                 return out;
             };
             loop {
@@ -157,13 +178,9 @@ impl Desk {
         Some((o, screen.iter().map(|r| (r.left - o.x, r.top - o.y, r.right - o.x, r.bottom - o.y)).collect()))
     }
 
-    pub fn under(&self, (x, y): (i32, i32)) -> Option<PathBuf> {
-        let mut found = None;
-        let list = listview().filter(|l| crate::win::visible(*l))?;
+    pub fn under(&self, at: (i32, i32)) -> Option<PathBuf> {
+        let child = child_at(at).filter(|i| *i > 0)?;
         unsafe {
-            AccessibleObjectFromWindow(list, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut found as *mut _ as _).ok()?;
-            let hit: Option<IAccessible> = found;
-            let child = i32::try_from(&hit?.accHitTest(x, y).ok()?).ok().filter(|i| *i > 0)?;
             let pidl = self.0.Item(child - 1).ok()?;
             let path = self.0.GetFolder::<IShellFolder>().ok().and_then(|f| named(&f, pidl));
             CoTaskMemFree(Some(pidl as _));
@@ -178,6 +195,16 @@ impl Desk {
             .iter()
             .filter(|e| !away(e.pos))
             .any(|e| covered(&[(e.pos.x, e.pos.y, e.pos.x + cell.x, e.pos.y + cell.y)], p, (1, 1)))
+    }
+
+    pub fn picked(&self) -> Vec<PathBuf> {
+        paths(self.listed(SVGIO_SELECTION).into_iter())
+    }
+
+    pub fn beneath(&self, area: RECT) -> Vec<PathBuf> {
+        let Some((_, walls)) = Self::walls(&[area]) else { return vec![] };
+        let mid = self.spacing().x / 4;
+        paths(self.entries().into_iter().filter(|e| !away(e.pos) && covered(&walls, (e.pos.x + mid, e.pos.y + mid), (1, 1))))
     }
 
     pub fn uncover(&self, paths: &[PathBuf], fences: &[RECT]) {

@@ -1,7 +1,7 @@
 use super::{Config, Fence, Kind, Sort, inherit::Field, system::Sys};
 use std::path::Path;
 
-pub(super) const FIXTURES: [(&str, &str); 11] = [
+pub(super) const FIXTURES: [(&str, &str); 12] = [
     ("0.1.0", include_str!("fixtures/v0.1.0.json")),
     ("0.7.0", include_str!("fixtures/v0.7.0.json")),
     ("0.7.14", include_str!("fixtures/v0.7.14.json")),
@@ -13,6 +13,7 @@ pub(super) const FIXTURES: [(&str, &str); 11] = [
     ("1.5.0", include_str!("fixtures/v1.5.0.json")),
     ("1.6.0", include_str!("fixtures/v1.6.0.json")),
     ("1.6.1", include_str!("fixtures/v1.6.1.json")),
+    ("1.7.0", include_str!("fixtures/v1.7.0.json")),
 ];
 
 fn load(v: &str) -> Config {
@@ -171,8 +172,39 @@ fn v1_6_1_screen_scaling_and_pattern_lists_survive() {
     assert_eq!(c.screens.iter().map(|s| s.dpi).collect::<Vec<_>>(), [120, 96]);
     assert!(load("1.6.0").screens.iter().chain(&load("1.3.0").screens).all(|s| s.dpi == 0));
     use super::motions::Motion;
-    assert_eq!((c.still.clone(), c.motion_ms(Motion::Roll), c.moves(Motion::Menus)), (vec![Motion::Launch, Motion::Menus], 220, false));
-    assert!(load("1.6.0").still.is_empty() && load("1.6.0").any_moves());
+    assert_eq!(
+        (c.still.clone(), c.motion_ms(Motion::Roll), c.moves(Motion::Menus, true)),
+        (vec![Motion::Launch, Motion::Menus], 220, false)
+    );
+    assert!(load("1.6.0").all_move(true) && c.lively.is_empty());
     assert_eq!(c.name_target("Report.DOCX", |_| true), Some((1, 1)));
     assert_eq!((c.name_target("a.txt", |_| true), fence(&c, 2).tabs[0].note.as_deref()), (None, Some("مرحبا\n# Title")));
+}
+
+#[test]
+fn v1_7_media_fences_and_choices_survive() {
+    use super::{
+        media::{Fill, Shows, border::Border},
+        motions::Motion,
+    };
+    let c = load("1.7.0");
+    let (photos, live) = (fence(&c, 1), fence(&c, 2));
+    let m = photos.tabs[0].media.as_ref().unwrap();
+    assert_eq!((m.from.len(), m.border, m.fill), (2, Border::Oak, Fill::Whole), "a source this version does not know is dropped alone");
+    assert_eq!((m.back, m.secs, m.shuffle, m.play.at.as_str()), (true, 300, true, r"C:\Photos\Été 2026\plage.jpg"));
+    assert_eq!((photos.look.picture.clone(), custom(photos)), (None, vec![Field::Borderless, Field::Picture]));
+    assert_eq!((live.look.picture.as_deref(), live.look.picture_alpha), (Some(Path::new(r"C:\Photos\sable.jpg")), 77));
+    let m = live.tabs[0].media.as_ref().unwrap();
+    assert_eq!(m.from.iter().map(|s| s.shows()).collect::<Vec<_>>(), [Some(Shows::Page), Some(Shows::Camera)]);
+    assert_eq!((m.border, m.once, m.play.paused, m.play.volume, m.play.muted), (Border::None, true, true, 35, true));
+    assert_eq!((m.links().last().map(|l| l.login.as_str()), m.play.pos), (Some("AQAAANCMnd8B"), 12.5));
+    let mut back = live.clone();
+    assert!(!live.tabs[1].files() == live.tabs[1].media.is_some() && back.land());
+    assert_eq!((back.x, back.y, back.w, back.h, back.rolled, back.locked, back.group), (60, 400, 480, 304, true, true, Some(7)));
+    assert!(!c.moves(Motion::Photos, true) && load("1.6.1").moves(Motion::Photos, true));
+    let choices = |c: &Config| (c.lasso, c.hide_tray, c.windows_menus, c.moves(Motion::Menus, false));
+    assert_eq!((choices(&c), choices(&load("1.6.1"))), ((false, true, false, true), (true, false, true, false)));
+    assert!(
+        FIXTURES.iter().filter(|f| f.0 != "1.7.0").all(|(v, _)| load(v).fences.iter().flat_map(|f| &f.tabs).all(|t| t.media.is_none()))
+    );
 }

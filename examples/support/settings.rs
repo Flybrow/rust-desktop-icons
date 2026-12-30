@@ -124,13 +124,8 @@ pub fn page(h: HWND, data: &Path, label: &str) -> bool {
 }
 
 pub fn front(h: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
-    };
-    unsafe {
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        let _ = SetForegroundWindow(h);
-    }
+    super::lift(h);
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(h) };
 }
 
 pub fn set(pid: u32, data: &Path, (page_label, label): (&str, &str), choice: Option<&str>) -> bool {

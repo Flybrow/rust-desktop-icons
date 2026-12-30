@@ -5,7 +5,8 @@ use windows::{
         Foundation::GlobalFree,
         System::{
             Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL},
-            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
+            DataExchange::RegisterClipboardFormatW,
+            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
             Ole::ReleaseStgMedium,
         },
         UI::Shell::{Common::ITEMIDLIST, *},
@@ -72,6 +73,20 @@ pub fn files(data: &IDataObject) -> Vec<PathBuf> {
     let out = dropped(HDROP(unsafe { medium.u.hGlobal.0 }));
     unsafe { ReleaseStgMedium(&mut medium) };
     out
+}
+
+pub fn link_in(data: &IDataObject) -> Option<String> {
+    let cf = unsafe { RegisterClipboardFormatW(CFSTR_INETURLW) } as u16;
+    let mut medium = unsafe { data.GetData(&format(cf)) }.ok()?;
+    let g = unsafe { medium.u.hGlobal };
+    let at = unsafe { GlobalLock(g) } as *const u16;
+    let text = (!at.is_null()).then(|| {
+        let all = unsafe { std::slice::from_raw_parts(at, GlobalSize(g) / 2) };
+        String::from_utf16_lossy(crate::win::until_nul(all))
+    });
+    let _ = unsafe { GlobalUnlock(g) };
+    unsafe { ReleaseStgMedium(&mut medium) };
+    text
 }
 
 #[cfg(test)]

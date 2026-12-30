@@ -65,7 +65,7 @@ fn main() {
     let root = env::temp_dir().join(format!("rdi-costs-{tag}"));
     let data = root.join("RustDesktopIcons");
     let dir = |id: u64| data.join("fences").join(id.to_string());
-    for id in 1..=8 {
+    for id in 1..=9 {
         fs::create_dir_all(dir(id)).unwrap();
     }
     ["a.txt", "b.txt"].iter().for_each(|n| fs::write(dir(1).join(n), "x").unwrap());
@@ -73,14 +73,14 @@ fn main() {
     fs::write(dir(2).join("Sub").join("in.txt"), "x").unwrap();
     fs::write(dir(2).join("go.bat"), "@exit").unwrap();
     (0..4).for_each(|i| fs::write(dir(3).join(format!("pic{i}.bmp")), bmp()).unwrap());
-    (0..10).for_each(|i| fs::write(dir(4).join(format!("roll{i}.txt")), "x").unwrap());
+    [4, 9].iter().for_each(|id| (0..10).for_each(|i| fs::write(dir(*id).join(format!("roll{i}.txt")), "x").unwrap()));
     let share = root.join("share");
     fs::create_dir_all(&share).unwrap();
     fs::write(share.join("far.txt"), "x").unwrap();
     let unc = share.to_string_lossy().replacen("C:", r"\\localhost\C$", 1);
     let f = |id: u64, x: i32, y: i32, title: &str| json!({"id": id, "x": w.left + x, "y": w.top + y, "w": 300, "h": 200, "tabs": [{"id": id, "title": title}]});
     let mut roll = f(4, 20, 320, "Roll");
-    roll["rolled"] = json!(true);
+    (roll["rolled"], roll["tabs"]) = (json!(true), json!([{"id": 4, "title": "Roll"}, {"id": 9, "title": "Next"}]));
     let mut polled = f(5, 340, 320, "Polled");
     polled["tabs"] = json!([{"id": 5, "title": "Far", "portal": unc}, {"id": 6, "title": "Near"}]);
     let mut missing = f(7, 660, 320, "Missing");
@@ -125,6 +125,10 @@ fn main() {
 
 type Checks = Box<dyn FnOnce(&mut Run, &[perf::Line])>;
 
+fn drawn(log: &[perf::Line], h: HWND, span: (f64, f64)) -> usize {
+    ["render", "touch"].iter().map(|k| perf::count(log, k, Some(h.0 as isize), span)).sum()
+}
+
 fn effects(other: HWND, roll: HWND) -> Checks {
     let r = rect(other);
     let cell = |i: i32| (r.left + s(other, 56 + 96 * i), r.top + s(other, 56));
@@ -162,7 +166,7 @@ fn effects(other: HWND, roll: HWND) -> Checks {
     Box::new(move |t, log| {
         let n = |what: &str, h: HWND, span| perf::count(log, what, Some(h.0 as isize), span);
         let opened = log.iter().filter(|l| l.2 == "opened" && (launch.0..=launch.1).contains(&l.0)).map(|l| l.0).next_back();
-        let halo = opened.map_or(0, |at| n("render", other, (at, at + 450.)));
+        let halo = opened.map_or(0, |at| drawn(log, other, (at, at + 450.)));
         t.check(halo >= 5, &format!("the halo of an opened file plays once Windows has opened it ({halo} renders after)"));
         let frames = n("frame", other, inside);
         t.check(frames == 0, &format!("the animation clock stops after a folder opens in the fence ({frames} frames in 1 s)"));
@@ -171,6 +175,8 @@ fn effects(other: HWND, roll: HWND) -> Checks {
             cached >= 5 && missed <= 2,
             &format!("moving over icons while a fence unrolls draws no frame again ({cached} cached, {missed} drawn)"),
         );
+        let sized = n("sheet.size", roll, unroll);
+        t.check(sized == 1, &format!("its window takes its open size once, even with another tab pointed at on the way ({sized} times)"));
     })
 }
 
@@ -236,7 +242,7 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
     let hovered = (hovered, perf::now());
     support::menu::close();
     let r = rect(pic);
-    let icon = (r.left + s(pic, 56), r.top + s(pic, 36));
+    let icon = (r.left + s(pic, 56), r.top + s(pic, 56));
     point(icon);
     sleep(600);
     let clicked = perf::now();
@@ -280,18 +286,18 @@ fn ui(t: &mut Run, pid: u32, (data, pics): (&Path, &Path)) -> Checks {
     let idle = (idle.0, perf::now());
     Box::new(move |t: &mut Run, log: &[perf::Line]| {
         let n = |what: &str, h: HWND, span| perf::count(log, what, Some(h.0 as isize), span);
-        let fence_renders = n("render", wheel, at_bound);
+        let fence_renders = drawn(log, wheel, at_bound);
         t.check(fence_renders == 0, &format!("wheeling a fence that cannot scroll draws nothing ({fence_renders} renders for 6 notches)"));
         let thumbs = perf::count(log, "thumb", None, reload);
         t.check(thumbs <= 1, &format!("a new file in a fence of pictures makes no thumbnail again ({thumbs} made, 4 pictures)"));
         t.check(opened && rolled, &format!("a window over an opened rolled fence rolls it up (opened {opened}, rolled {rolled})"));
         if window.is_some() {
-            let others = n("render", other, custom) + n("render", pic, custom);
+            let others = drawn(log, other, custom) + drawn(log, pic, custom);
             t.check(others == 0, &format!("Customize… of one fence redraws no other fence ({others} renders)"));
         } else {
             t.check(false, "Customize… opens");
         }
-        let (moved, rest) = (n("render", pic, pressed), n("render", pic, after));
+        let (moved, rest) = (drawn(log, pic, pressed), drawn(log, pic, after));
         t.check(
             (3..=60).contains(&moved) && rest == 0,
             &format!("a click on an icon animates a few frames, then the fence stops drawing ({moved} renders, then {rest})"),

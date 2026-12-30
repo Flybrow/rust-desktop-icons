@@ -5,23 +5,14 @@ use std::{
     env, fs,
     time::{Duration, Instant},
 };
-use support::{app, ctrl_wheel, fences, point, quit, usage::usage, waited, work};
-use windows::Win32::{
-    Foundation::{CloseHandle, FILETIME},
-    System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+use support::{
+    app, ctrl_wheel, fences, point, quit,
+    usage::{cpu_ms, usage},
+    waited, work,
 };
 
 const BIG: usize = 3000;
 const SMALL: u64 = 40;
-
-fn cpu_ms(pid: u32) -> u64 {
-    let Ok(h) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return 0 };
-    let (mut a, mut b, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-    let _ = unsafe { GetProcessTimes(h, &mut a, &mut b, &mut k, &mut u) };
-    let _ = unsafe { CloseHandle(h) };
-    let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
-    t(k) + t(u)
-}
 
 fn main() {
     let w = work();

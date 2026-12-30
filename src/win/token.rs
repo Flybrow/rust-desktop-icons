@@ -34,10 +34,7 @@ pub fn elevated() -> bool {
 }
 
 pub fn elevated_pid(pid: u32) -> Option<bool> {
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
-    let b = info_of(process, TokenElevation);
-    let _ = unsafe { CloseHandle(process) };
+    let b = super::process::opened(pid, |p| info_of(p, TokenElevation));
     b.map(|b| unsafe { (*b.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated != 0 })
 }
 

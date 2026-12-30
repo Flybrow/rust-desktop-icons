@@ -1,5 +1,8 @@
 use super::reg::reg_bytes;
-use crate::domain::groups::{guid, guids, utf16z};
+use crate::domain::{
+    groups::{guid, guids},
+    text::utf16z,
+};
 use windows::Win32::System::{
     Registry::{RRF_RT_REG_BINARY, RRF_RT_REG_SZ},
     RemoteDesktop::ProcessIdToSessionId,

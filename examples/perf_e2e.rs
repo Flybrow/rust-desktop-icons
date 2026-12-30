@@ -144,6 +144,7 @@ fn main() {
             println!("  [{label}] {}", stats("tick draw ms", &of("tick.draw")));
             println!("  [{label}] {}", stats("tick present ms", &of("tick.present")));
             println!("  [{label}] {}", stats("render ms", &of("render")));
+            println!("  [{label}] {}", stats("part drawn again ms", &of("touch")));
             println!("  [{label}] {}", stats("prepare ms", &of("prepare")));
         }
     }

@@ -37,6 +37,10 @@ pub fn item(m: HMENU, id: usize, text: &str, checked: bool) {
     unsafe { AppendMenuW(m, MF_STRING, id, PCWSTR(wide(&label).as_ptr())).ok() };
 }
 
+pub fn choice(m: HMENU, id: usize, title: &str, note: &str) {
+    item(m, id, &format!("{title}\n{note}"), false);
+}
+
 pub fn grayed(m: HMENU, text: &str) {
     unsafe { AppendMenuW(m, MF_STRING | MF_GRAYED | MF_DISABLED, 0, PCWSTR(wide(&literal(text)).as_ptr())).ok() };
 }
@@ -67,16 +71,23 @@ pub fn submenu(m: HMENU, text: &str, child: HMENU) {
     unsafe { AppendMenuW(m, MF_POPUP, child.0 as usize, PCWSTR(wide(&literal(text)).as_ptr())).ok() };
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
     pub id: usize,
     pub text: String,
+    pub note: String,
     pub glyph: Option<char>,
     pub bitmap: Option<HBITMAP>,
     pub check: bool,
     pub sub: Option<HMENU>,
     pub sep: bool,
     pub off: bool,
+}
+
+impl Entry {
+    pub fn tall(&self) -> bool {
+        !self.note.is_empty()
+    }
 }
 
 pub fn shown(raw: &str) -> (String, bool) {
@@ -106,11 +117,13 @@ pub fn entries(m: HMENU) -> Vec<Entry> {
             };
             let _ = unsafe { GetMenuItemInfoW(m, i, true, &mut info) };
             let (text, ticked) = shown(&String::from_utf16_lossy(&buf[..(info.cch as usize).min(buf.len())]));
+            let (text, note) = text.split_once('\n').unwrap_or((&text, ""));
             let sub = (!info.hSubMenu.is_invalid()).then_some(info.hSubMenu);
             let empty = sub.is_some_and(|s| unsafe { GetMenuItemCount(Some(s)) } <= 0);
             Entry {
                 id: info.wID as usize,
-                text,
+                text: text.into(),
+                note: note.into(),
                 glyph: char::from_u32(info.dwItemData as u32).filter(|c| *c > ' '),
                 bitmap: Some(info.hbmpItem).filter(|b| super::bitmap::real(*b)),
                 check: ticked || info.fState.contains(MFS_CHECKED),
@@ -136,6 +149,17 @@ mod tests {
         assert_eq!(shown("Tom && Jerry\t\u{2713}"), ("Tom & Jerry".into(), true));
         assert_eq!(shown(&format!("{}\t\u{2713}", literal("A&B"))), ("A&B".into(), true), "what item() writes reads back");
         assert_eq!(shown("Plain"), ("Plain".into(), false));
+    }
+
+    #[test]
+    fn a_choice_carries_its_explanation() {
+        let m = menu();
+        choice(m, 3, "Cats & dogs", "Shown on the desktop");
+        item(m, 4, "Plain", false);
+        let e = entries(m);
+        assert_eq!((e[0].id, e[0].text.as_str(), e[0].note.as_str()), (3, "Cats & dogs", "Shown on the desktop"));
+        assert_eq!((e[1].text.as_str(), e[1].note.as_str()), ("Plain", ""));
+        unsafe { DestroyMenu(m).ok() };
     }
 
     #[test]

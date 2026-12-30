@@ -142,3 +142,12 @@ fn a_side_bar_gets_the_screen_corners_once_turned() {
         );
     }
 }
+
+#[test]
+fn the_bar_and_the_picture_under_it_share_the_corners() {
+    let r = [1, 2, 3, 4];
+    assert_eq!(Side::Top.split_radii(r), ([1, 2, 0, 0], [0, 0, 3, 4]));
+    assert_eq!(Side::Bottom.split_radii(r), ([0, 0, 3, 4], [1, 2, 0, 0]));
+    assert_eq!(Side::Left.split_radii(r), ([1, 0, 0, 4], [0, 2, 3, 0]));
+    assert_eq!(Side::Right.split_radii(r), ([0, 2, 3, 0], [1, 0, 0, 4]));
+}

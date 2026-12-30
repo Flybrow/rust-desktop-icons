@@ -56,6 +56,9 @@ pub(super) fn files(h: HWND, paths: Vec<PathBuf>, pt: (i32, i32), on_bin: bool) 
 }
 
 pub(super) fn put(h: HWND, fence: u64, tab: &Tab, paths: Vec<PathBuf>, force: bool) {
+    if tab.media.is_some() {
+        return super::media::bring(h, tab, paths);
+    }
     if tab.note.is_some() {
         return;
     }

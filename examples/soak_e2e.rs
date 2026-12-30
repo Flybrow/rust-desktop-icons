@@ -84,7 +84,7 @@ fn main() {
         pause(500);
         let n = fences(pid).len();
         tray(pid, WM_RBUTTONUP);
-        if menu::open() && menu::pick(&["New fence"]) && wait(3, || fences(pid).len() == n + 1) {
+        if menu::open() && menu::pick(&["New fence", "Icons and files"]) && wait(3, || fences(pid).len() == n + 1) {
             away();
             pause(500);
             let known = [x0, x0 + 500];

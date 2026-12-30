@@ -42,12 +42,14 @@ impl Config {
     }
 
     pub fn reface(&mut self, from: &Path, to: &Path) -> bool {
-        let (under, depth) = (under(from), from.components().count());
-        let (moved, mut faces): (Vec<Face>, Vec<Face>) = std::mem::take(&mut self.faces).into_iter().partition(|f| under(&f.path));
-        let moved: Vec<Face> = moved
-            .into_iter()
-            .map(|f| Face { path: f.path.components().skip(depth).fold(to.to_path_buf(), |p, c| p.join(c)), ..f })
-            .collect();
+        let carry = carried(from, to);
+        let (mut moved, mut faces) = (vec![], vec![]);
+        for f in std::mem::take(&mut self.faces) {
+            match carry(&f.path) {
+                Some(path) => moved.push(Face { path, ..f }),
+                None => faces.push(f),
+            }
+        }
         let taken: std::collections::HashSet<String> = moved.iter().map(|f| key(&f.path)).collect();
         faces.retain(|f| !taken.contains(&key(&f.path)));
         self.faces = faces;
@@ -71,6 +73,11 @@ impl Config {
 fn under(p: &Path) -> impl Fn(&Path) -> bool + use<> {
     let k = key(p);
     move |f| key(f).strip_prefix(&k).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+}
+
+pub fn carried(from: &Path, to: &Path) -> impl Fn(&Path) -> Option<PathBuf> + use<> {
+    let (under, depth, to) = (under(from), from.components().count(), to.to_path_buf());
+    move |p| under(p).then(|| p.components().skip(depth).fold(to.clone(), |p, c| p.join(c)))
 }
 
 pub fn expand(raw: &str, var: impl Fn(&str) -> Option<String>) -> String {

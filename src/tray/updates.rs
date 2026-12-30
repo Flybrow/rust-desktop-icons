@@ -117,9 +117,8 @@ fn away(state: i32) -> bool {
 }
 
 fn wait_for_user() {
-    use windows::Win32::UI::Shell::SHQueryUserNotificationState;
     for _ in 0..6 * 60 {
-        if !unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| away(s.0)) {
+        if !away(crate::shell::session()) {
             return;
         }
         thread::sleep(std::time::Duration::from_secs(60));

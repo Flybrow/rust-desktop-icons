@@ -113,19 +113,6 @@ pub fn pins_of_an_old_desktop(f: &mut Fails) {
     let _ = fs::remove_dir_all(old);
 }
 
-fn stop_explorer() {
-    let _ = Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
-}
-
-fn explorer_back() -> bool {
-    let up = || wait(20, || !desk::listview().is_invalid());
-    if up() {
-        return true;
-    }
-    let _ = Command::new("explorer.exe").spawn();
-    up()
-}
-
 fn listed() -> bool {
     unsafe { IsWindowVisible(desk::listview()) }.as_bool()
 }
@@ -148,10 +135,10 @@ pub fn hidden_while_explorer_restarts(f: &mut Fails) {
     let hidden = wait(3, || !listed() && fences(pid).is_empty());
     let after: Vec<(bool, bool, usize)> = (0..4)
         .map(|_| {
-            stop_explorer();
-            let up = explorer_back();
+            desk::stop_explorer();
+            let up = desk::explorer_back();
             sleep(1500);
-            wait(20, || !listed());
+            wait(60, || !listed());
             sleep(1500);
             (up, listed(), fences(pid).len())
         })
@@ -172,15 +159,16 @@ pub fn started_before_explorer(f: &mut Fails) {
     }
     let mut r = alone("late", json!({}), &[REAL[0], ("RDI_PERF", "1")]);
     let without = (0..8).any(|_| {
-        stop_explorer();
+        desk::stop_explorer();
         sleep(300);
         desk::listview().is_invalid()
     });
     let pid = r.start();
     let still = desk::listview().is_invalid();
+    let early = windows(pid, "RustDesktopIcons.Fence");
     let _ = Command::new("explorer.exe").spawn();
-    let up = explorer_back();
-    sleep(5000);
+    let up = desk::explorer_back() && wait(60, || windows(pid, "RustDesktopIcons.Fence").iter().any(|h| !early.contains(h)));
+    sleep(1000);
     let there = fences(pid).len() == 1;
     r.quit();
     sleep(300);

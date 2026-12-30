@@ -104,6 +104,11 @@ impl App {
         glyph(m, id as u32, false, ch);
     }
 
+    pub fn choice(&mut self, m: HMENU, id: usize, (title, note): (T, T), ch: char) {
+        choice(m, id, self.t(title), self.t(note));
+        glyph(m, id as u32, false, ch);
+    }
+
     pub fn sub(&mut self, m: HMENU, k: T, child: HMENU, ch: char) {
         submenu(m, self.t(k), child);
         glyph(m, unsafe { GetMenuItemCount(Some(m)) }.max(1) as u32 - 1, true, ch);

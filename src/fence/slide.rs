@@ -5,7 +5,6 @@ use crate::{
         motions::Motion,
         slide::{self, Live, Slide},
     },
-    win::now_ms,
 };
 use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
@@ -53,7 +52,7 @@ fn shuffle(h: HWND, order: impl FnOnce(&[PathBuf]) -> Option<Vec<usize>>) {
         let v = a.view(h)?;
         let paths: Vec<PathBuf> = v.items.iter().map(|i| i.path.clone()).collect();
         let order = order(&paths)?;
-        let now = now_ms();
+        let now = pacer::now();
         let from = v.items.iter().enumerate().map(|(i, it)| (it.path.clone(), at(v, i, flow.origin(i), now))).collect();
         let mut old: Vec<_> = std::mem::take(&mut v.items).into_iter().map(Some).collect();
         v.items = order.iter().filter_map(|&k| old.get_mut(k)?.take()).collect();
@@ -84,7 +83,7 @@ pub(super) fn active(h: HWND) -> bool {
 }
 
 pub(super) fn tick(h: HWND) {
-    let Some(done) = view(h, |v| v.slide.as_ref().map(|s| s.done(now_ms()))).flatten() else { return };
+    let Some(done) = view(h, |v| v.slide.as_ref().map(|s| s.done(pacer::now()))).flatten() else { return };
     if done {
         view(h, |v| v.slide = None);
         super::fx::settle(h);

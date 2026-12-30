@@ -1,0 +1,117 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html, body, #p { display: block; margin: 0; border: 0; width: 100%; height: 100%; overflow: hidden; background: #000 }</style>
+<div id="p"></div>
+<script>
+const job = {};
+let settled;
+const tell = (...a) => {
+  chrome.webview.postMessage(a.join(" "));
+  if (a[0] === "playing") settled ??= setTimeout(() => tell("settled"), 5000);
+};
+const all = { width: "100%", height: "100%" };
+const script = (src, onload) => document.head.append(Object.assign(document.createElement("script"), { src, onload, onerror: () => tell("error network") }));
+
+const makers = {
+  youtube(done) {
+    const states = { 1: "playing", 2: "paused", 3: "waiting" };
+    let over = false, skipped = 0;
+    const why = async id => {
+      const page = "https://www.youtube.com/" + (id === "videoseries" ? "playlist?list=" + job.vars.list : "watch?v=" + id);
+      const code = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent(page)).then(r => r.status, () => 0);
+      return { 400: "gone", 403: "private", 404: "gone" }[code] ?? "refused";
+    };
+    let y;
+    const list = () => y.getPlaylist() ?? [];
+    const last = () => y.getPlaylistIndex() >= list().length - 1;
+    const make = (videoId, start) => {
+      y = new YT.Player("p", {
+        ...all, videoId,
+        playerVars: { playsinline: 1, rel: 0, fs: 0, origin: location.origin, widget_referrer: location.href, ...job.vars, start },
+        events: {
+          onReady: () => done({
+            play: () => over && list().length > 1 ? y.playVideoAt(0) : y.playVideo(), pause: () => y.pauseVideo(),
+            seek: s => over && list().length > 1 ? y.playVideoAt(0) : y.seekTo(s, true),
+            sound: (v, m) => { y.setVolume(v * 100); m ? y.mute() : y.unMute(); },
+            at: () => [y.getCurrentTime(), y.getVideoData()?.isLive ? 0 : y.getDuration()],
+            level: () => [y.getVolume() / 100, y.isMuted()]
+          }),
+          onStateChange: ({ data }) => {
+            over = data === 0 && last();
+            if (data === 1) skipped = 0;
+            if (over) tell(y.getVideoData()?.isLive ? "error offline" : "ended"); else if (states[data]) tell(states[data]);
+          },
+          onError: async ({ data }) => {
+            const next = list()[y.getPlaylistIndex() + 1];
+            if (next && skipped++ < 10) return y.destroy(), make(next, 0);
+            tell("error", data === 101 || data === 150 ? await why(y.getVideoData()?.video_id || job.id) : data);
+          },
+          onAutoplayBlocked: () => tell("paused")
+        }
+      });
+    };
+    window.onYouTubeIframeAPIReady = () => make(job.id, job.vars.start);
+    script("https://www.youtube.com/iframe_api");
+  },
+  twitch(done) {
+    script("https://player.twitch.tv/js/embed/v1.js", () => {
+      const t = new Twitch.Player("p", { ...all, autoplay: false, muted: true, allowfullscreen: false, ...job.vars });
+      let fitting = 0, fitted;
+      const fit = () => {
+        if (t.isPaused() || !(t.getDuration() > 0) || Date.now() < fitting) return;
+        const best = t.getQualities().filter(q => q.height >= innerHeight * devicePixelRatio).sort((a, b) => a.height - b.height || a.framerate - b.framerate)[0];
+        if (!best || best.group === fitted) return;
+        fitting = Date.now() + 5000;
+        t.setQuality(fitted = best.group);
+      };
+      const calm = s => Date.now() > fitting && tell(s);
+      const events = {
+        ready: () => done({
+          play: () => t.play(), pause: () => t.pause(), seek: s => t.seek(s), sound: (v, m) => { t.setVolume(v); t.setMuted(m); },
+          at: () => [t.getCurrentTime(), t.getDuration()],
+          level: () => [t.getVolume(), t.getMuted()]
+        }),
+        playing: () => { fitting = 0; tell("playing"); },
+        play: () => calm("waiting"), pause: () => calm("paused"), playbackBlocked: () => tell("paused"),
+        ended: () => tell(job.vars.channel ? "error offline" : "ended"), offline: () => tell("error offline")
+      };
+      Object.entries(events).forEach(([e, f]) => t.addEventListener(e, f));
+      setInterval(fit, 3000);
+    });
+  },
+  clip(done) {
+    let muted = true, shown;
+    const put = node => document.getElementById("p").replaceWith(Object.assign(node, { id: "p" }));
+    const src = () => `https://clips.twitch.tv/embed?clip=${job.id}&parent=${location.hostname}&autoplay=true&muted=${muted}`;
+    const show = () => {
+      if (shown) return;
+      shown = true;
+      put(Object.assign(document.createElement("iframe"), { allow: "autoplay", src: src(), onload: () => shown && tell("playing") }));
+    };
+    const hide = () => {
+      shown = false;
+      put(document.createElement("div"));
+      tell("paused");
+    };
+    done({ play: show, pause: hide, sound: (v, m) => muted = m || !v, at: () => [0, 0] });
+  }
+};
+
+let player, before, rest, level, calm = Infinity;
+makers[job.kind](p => { player = p; tell("ready"); });
+setTimeout(() => player || tell("error timeout"), 30000);
+chrome.webview.addEventListener("message", ({ data: [name, ...a] }) => {
+  if (name === "play") clearTimeout(rest);
+  if (name === "sound") [level, calm] = [undefined, Date.now() + 3000];
+  if (name === "rest") rest = setTimeout(() => tell("paused"), 1000); else player?.[name]?.(...a);
+});
+setInterval(() => {
+  const now = player?.at().map(n => Number.isFinite(n) && n > 0 ? n.toFixed(2) : 0).join(" ");
+  if (now && now !== before) tell("time", before = now);
+  if (Date.now() < calm || !player?.level) return;
+  const heard = player.level().map(Number).join(" ");
+  if (level && heard !== level) tell("sound", heard);
+  level = heard;
+}, 500);
+</script>

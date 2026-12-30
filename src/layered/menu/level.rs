@@ -3,16 +3,31 @@ use super::{
     place::{beside, fit, root, wide},
 };
 use crate::{
-    layered::line_width,
+    layered::{line_width, popup::under},
     win::{Entry, entries, inst, scale, window_rect, work_area_at},
 };
 use std::cell::RefCell;
-use windows::Win32::{Foundation::HWND, Graphics::Gdi::FW_NORMAL, UI::WindowsAndMessaging::*};
+use windows::Win32::{
+    Foundation::{HWND, RECT},
+    Graphics::Gdi::FW_NORMAL,
+    UI::WindowsAndMessaging::*,
+};
 
 pub(super) const ROW: i32 = 26;
-pub(super) const SEP: i32 = 7;
+const TALL: i32 = 48;
+const SEP: i32 = 7;
 pub(super) const PAD: i32 = 4;
-pub(super) const TEXT_X: i32 = 36;
+
+pub(super) fn edges(items: &[Entry]) -> (i32, i32) {
+    let any = |f: fn(&Entry) -> bool| items.iter().any(f);
+    if any(Entry::tall) {
+        (54, 20)
+    } else if any(|e| e.glyph.is_some() || e.bitmap.is_some()) {
+        (36, 30)
+    } else {
+        (14, 30)
+    }
+}
 
 pub(super) struct Level {
     pub win: HWND,
@@ -29,10 +44,10 @@ pub(super) struct Level {
 }
 
 impl Level {
-    pub fn rect(&self) -> windows::Win32::Foundation::RECT {
+    pub fn rect(&self) -> RECT {
         let r = window_rect(self.win);
         let (x, y) = self.home;
-        windows::Win32::Foundation::RECT { left: x, top: y, right: x + r.right - r.left, bottom: y + r.bottom - r.top }
+        RECT { left: x, top: y, right: x + r.right - r.left, bottom: y + r.bottom - r.top }
     }
 }
 
@@ -50,6 +65,7 @@ thread_local! {
 
 pub(super) enum Spot {
     Point((i32, i32), bool),
+    Under(RECT, bool),
     Beside(usize, usize),
 }
 
@@ -58,7 +74,11 @@ pub(super) fn rows(items: &[Entry], s: impl Fn(i32) -> i32) -> Vec<(i32, i32)> {
     items
         .iter()
         .map(|e| {
-            let h = s(if e.sep { SEP } else { ROW });
+            let h = s(match e.sep {
+                true => SEP,
+                false if e.tall() => TALL,
+                false => ROW,
+            });
             y += h;
             (y - h, y)
         })
@@ -73,18 +93,21 @@ pub(super) fn open(owner: HWND, m: HMENU, at: Spot) -> Option<HWND> {
     let ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
     let probe = match at {
         Spot::Point(p, _) => p,
+        Spot::Under(r, _) => (r.left, r.top),
         Spot::Beside(l, _) => LEVELS.with_borrow(|s| s.levels.get(l).map(|lv| lv.rect())).map_or((0, 0), |r| (r.right, r.top)),
     };
     let win = unsafe { CreateWindowExW(ex, CLASS, None, WS_POPUP, probe.0, probe.1, 1, 1, Some(owner), None, Some(inst()), None) }.ok()?;
     let s = |v| scale(win, v);
-    let font = crate::app::with(|a| a.font(s(13), FW_NORMAL.0));
-    let widest = font.map_or(0, |f| items.iter().map(|e| line_width(f, &e.text.encode_utf16().collect::<Vec<u16>>())).max().unwrap_or(0));
-    let ys = rows(&items, s);
-    let (wanted, full) = ((widest + s(TEXT_X + 40)).max(s(180)), ys.last().map_or(0, |y| y.1) + s(PAD));
+    let fonts = crate::app::with(|a| (a.font(s(13), FW_NORMAL.0), a.font(s(12), FW_NORMAL.0))).unwrap_or_default();
+    let long = |f, text: &str| line_width(f, &text.encode_utf16().collect::<Vec<u16>>());
+    let widest = items.iter().map(|e| long(fonts.0, &e.text).max(long(fonts.1, &e.note))).max().unwrap_or(0);
+    let (ys, (left, right)) = (rows(&items, s), edges(&items));
+    let (wanted, full) = ((widest + s(left.max(36) + right + 10)).max(s(180)), ys.last().map_or(0, |y| y.1) + s(PAD));
     let area = work_area_at(probe);
     let (w, h) = (wide(wanted, area), fit(full, area));
     let (x, y) = match at {
         Spot::Point(p, rtl) => root(p, (w, h), area, rtl),
+        Spot::Under(r, rtl) => under(r, (w, h), area, rtl, s(PAD)),
         Spot::Beside(l, i) => {
             let (parent, top, rtl) = LEVELS.with_borrow(|s| {
                 let lv = &s.levels[l];
@@ -162,11 +185,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn separators_are_thin_rows() {
-        let e = |sep| Entry { id: 1, text: "a".into(), glyph: None, bitmap: None, check: false, sub: None, sep, off: false };
+    fn separators_are_thin_rows_and_choices_tall_ones() {
+        let e = |sep, note: &str| Entry { text: "a".into(), note: note.into(), sep, ..Entry::default() };
+        let heights = |items: &[Entry]| rows(items, |v| v).iter().map(|(a, b)| b - a).collect::<Vec<_>>();
         assert_eq!(
-            rows(&[e(false), e(true), e(false)], |v| v),
+            rows(&[e(false, ""), e(true, ""), e(false, "")], |v| v),
             [(PAD, PAD + ROW), (PAD + ROW, PAD + ROW + SEP), (PAD + ROW + SEP, PAD + 2 * ROW + SEP)]
         );
+        assert_eq!(heights(&[e(false, "why"), e(true, ""), e(false, "")]), [TALL, SEP, ROW]);
+    }
+
+    #[test]
+    fn every_text_of_a_menu_starts_at_the_same_place() {
+        let (plain, choice) = (Entry::default(), Entry { note: "why".into(), ..Entry::default() });
+        let marked = Entry { glyph: Some('x'), ..Entry::default() };
+        let starts = [vec![plain.clone()], vec![plain.clone(), marked], vec![plain, choice]].map(|m| edges(&m).0);
+        assert!(starts[0] < starts[1] && starts[1] < starts[2], "{starts:?}");
     }
 }

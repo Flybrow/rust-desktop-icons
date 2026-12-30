@@ -1,35 +1,17 @@
-use super::{blur::pass, lerp, premul};
+use super::{
+    blur::pass,
+    coarse::{Coarse, channels},
+    lerp, premul,
+};
 
 pub const MARGIN: i32 = 64;
-const SCALE: i32 = 4;
+const SHIFT: u32 = 2;
+const SCALE: i32 = 1 << SHIFT;
 const RADIUS: usize = 2;
 
 pub type Cached = ((u32, u8), (i32, i32, i32, i32), std::rc::Rc<Frost>);
 
-pub struct Frost {
-    w: i32,
-    h: i32,
-    px: Vec<u32>,
-}
-
-fn shrink(src: &[u32], (w, h): (i32, i32)) -> ([Vec<u8>; 3], i32, i32) {
-    let (dw, dh) = ((w + SCALE - 1) / SCALE, (h + SCALE - 1) / SCALE);
-    let mut out = [vec![0u8; (dw * dh) as usize], vec![0u8; (dw * dh) as usize], vec![0u8; (dw * dh) as usize]];
-    for dy in 0..dh {
-        for dx in 0..dw {
-            let (mut sum, mut n) = ([0u32; 3], 0u32);
-            for y in dy * SCALE..((dy + 1) * SCALE).min(h) {
-                for x in dx * SCALE..((dx + 1) * SCALE).min(w) {
-                    let p = src[(y * w + x) as usize];
-                    (0..3).for_each(|c| sum[c] += p >> (8 * c) & 0xFF);
-                    n += 1;
-                }
-            }
-            (0..3).for_each(|c| out[c][(dy * dw + dx) as usize] = (sum[c] / n.max(1)) as u8);
-        }
-    }
-    (out, dw, dh)
-}
+pub type Frost = Coarse;
 
 fn soften(ch: &mut [u8], (w, h): (i32, i32)) {
     let (w, h) = (w as usize, h as usize);
@@ -76,7 +58,7 @@ pub fn build(wallpaper: &[u32], size: (i32, i32), tint: u32, strength: u8) -> Fr
 
 fn frosted(wallpaper: &[u32], (w, h): (i32, i32), paint: impl Fn(u32) -> u32) -> Frost {
     let (sw, sh) = (w + 2 * MARGIN, h + 2 * MARGIN);
-    let (mut ch, dw, dh) = shrink(wallpaper, (sw, sh));
+    let (mut ch, dw, dh) = channels(wallpaper, (sw, sh), SHIFT, 1);
     ch.iter_mut().for_each(|c| soften(c, (dw, dh)));
     let (m, cw, chh) = (MARGIN / SCALE, (w + SCALE - 1) / SCALE + 1, (h + SCALE - 1) / SCALE + 1);
     let mut px = Vec::with_capacity((cw * chh) as usize);
@@ -86,30 +68,7 @@ fn frosted(wallpaper: &[u32], (w, h): (i32, i32), paint: impl Fn(u32) -> u32) ->
             px.push(paint(vivid([ch[0][i], ch[1][i], ch[2][i]])) | 0xFF00_0000);
         }
     }
-    Frost { w: cw, h: chh, px }
-}
-
-impl Frost {
-    pub fn at(&self, x: i32, y: i32) -> u32 {
-        let axis = |v: i32, n: i32| {
-            let f = ((v * 256 + 128) / SCALE - 128).max(0);
-            let i = (f >> 8).min(n - 1);
-            (i, (i + 1).min(n - 1), if i == n - 1 { 0 } else { (f & 0xFF) as u32 })
-        };
-        let ((x0, x1, kx), (y0, y1, ky)) = (axis(x, self.w), axis(y, self.h));
-        let p = |x: i32, y: i32| self.px[(y * self.w + x) as usize];
-        let (a, b, c, d) = (p(x0, y0), p(x1, y0), p(x0, y1), p(x1, y1));
-        let w = [(256 - kx) * (256 - ky), kx * (256 - ky), (256 - kx) * ky, kx * ky];
-        (0..3).fold(0xFF00_0000, |acc, i| {
-            let ch = |q: u32| q >> (8 * i) & 0xFF;
-            acc | ((ch(a) * w[0] + ch(b) * w[1] + ch(c) * w[2] + ch(d) * w[3] + 32768) >> 16) << (8 * i)
-        })
-    }
-
-    #[cfg(test)]
-    fn bytes(&self) -> usize {
-        self.px.len() * 4
-    }
+    Frost { w: cw, h: chh, shift: SHIFT, px }
 }
 
 #[cfg(test)]
@@ -160,7 +119,7 @@ mod tests {
         let m = frosted(&wall(320, 240, |x, _| if x < 64 + 160 { 0 } else { 0xFF_FFFF }), (320, 240), |p| p);
         let (left, mid, right) = (m.at(10, 120) & 0xFF, m.at(160, 120) & 0xFF, m.at(310, 120) & 0xFF);
         assert!(left < 10 && right > 245 && (40..215).contains(&mid), "{left} {mid} {right}");
-        assert!(m.bytes() < 320 * 240 * 4 / 12);
+        assert!(m.px.len() < 320 * 240 / 12);
     }
 
     #[test]

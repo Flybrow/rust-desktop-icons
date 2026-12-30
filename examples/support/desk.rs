@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, process::Command};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::Common::{ITEMIDLIST, STRRET};
@@ -25,11 +25,10 @@ pub fn view() -> Result<IFolderView2> {
     }
 }
 
-pub fn positions() -> Vec<(String, POINT)> {
-    let Ok(v) = view() else { return vec![] };
-    let mut out = vec![];
+fn each(mut f: impl FnMut(&IFolderView2, String, *mut ITEMIDLIST)) {
+    let Ok(v) = view() else { return };
     unsafe {
-        let (Ok(folder), Ok(list)) = (v.GetFolder::<IShellFolder>(), v.Items::<IEnumIDList>(SVGIO_ALLVIEW)) else { return out };
+        let (Ok(folder), Ok(list)) = (v.GetFolder::<IShellFolder>(), v.Items::<IEnumIDList>(SVGIO_ALLVIEW)) else { return };
         loop {
             let mut pidl: [*mut ITEMIDLIST; 1] = [std::ptr::null_mut()];
             if list.Next(&mut pidl, None).0 != 0 {
@@ -38,13 +37,48 @@ pub fn positions() -> Vec<(String, POINT)> {
             let mut sr = STRRET::default();
             let mut s = PWSTR::null();
             if folder.GetDisplayNameOf(pidl[0], SHGDN_FORPARSING, &mut sr).is_ok() && StrRetToStrW(&mut sr, Some(pidl[0]), &mut s).is_ok() {
-                out.push((s.to_string().unwrap_or_default(), v.GetItemPosition(pidl[0]).unwrap_or_default()));
+                f(&v, s.to_string().unwrap_or_default(), pidl[0]);
                 CoTaskMemFree(Some(s.0 as _));
             }
             CoTaskMemFree(Some(pidl[0] as _));
         }
     }
+}
+
+pub fn positions() -> Vec<(String, POINT)> {
+    let mut out = vec![];
+    each(|v, name, id| out.push((name, unsafe { v.GetItemPosition(id) }.unwrap_or_default())));
     out
+}
+
+pub fn put(spots: &[(String, (i32, i32))]) {
+    each(|v, name, id| {
+        if let Some((_, (x, y))) = spots.iter().find(|(n, _)| named(&name, n)) {
+            let mut p = POINT { x: *x, y: *y };
+            unsafe {
+                let _ = ScreenToClient(listview(), &mut p);
+                let _ = v.SelectAndPositionItems(1, &(id as *const _), Some(&p), SVSI_POSITIONITEM.0 as u32);
+            }
+        }
+    });
+}
+
+pub fn spots(names: &[String]) -> Vec<(i32, i32)> {
+    let shown = positions();
+    names.iter().filter_map(|n| shown.iter().find(|(p, _)| named(p, n)).map(|(_, pt)| screen(*pt))).collect()
+}
+
+pub fn stop_explorer() {
+    let _ = Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
+}
+
+pub fn explorer_back() -> bool {
+    let up = || super::wait(20, || !listview().is_invalid());
+    if up() {
+        return true;
+    }
+    let _ = Command::new("explorer.exe").spawn();
+    up()
 }
 
 pub fn listview() -> HWND {
@@ -83,6 +117,10 @@ pub fn cover() -> Option<RECT> {
 pub fn stacked(pt: POINT) -> bool {
     let (x, y) = screen(pt);
     cover().is_some_and(|r| (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y))
+}
+
+pub fn picked() -> i32 {
+    view().and_then(|v| unsafe { v.ItemCount(SVGIO_SELECTION) }).unwrap_or(-1)
 }
 
 fn named(p: &str, n: &str) -> bool {

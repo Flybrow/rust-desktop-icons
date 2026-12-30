@@ -24,6 +24,7 @@ pub const TIMER: usize = tray::timers::RULES;
 const OWN_SHORTCUT: &str = "Rust Desktop Icons.lnk";
 const CHANGED_MS: u32 = 2000;
 const TOUCHED_MS: u32 = 10_000;
+const CALM_MS: u32 = 600;
 const RETRY_MS: u32 = 3000;
 const RETRY_MAX: u32 = 60_000;
 
@@ -34,6 +35,7 @@ thread_local! {
     static WAITING: std::cell::RefCell<(HashSet<PathBuf>, u32)> = std::cell::RefCell::new((HashSet::new(), 0));
     static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static AGAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LET_BY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -193,9 +195,18 @@ pub fn uncover(paths: &[PathBuf]) -> bool {
     true
 }
 
+fn gives_way(moving: bool) -> bool {
+    let first = moving && !LET_BY.get();
+    LET_BY.set(first);
+    first
+}
+
 pub fn run(tray: bool, all: bool) {
     if deferred(all) || !all && buttons_down() {
         return tray::timers::set(TIMER, Some(RETRY_MS));
+    }
+    if !all && gives_way(fence::moving()) {
+        return tray::timers::set(TIMER, Some(CALM_MS));
     }
     ASKED.set(false);
     let all = all || AGAIN.take();
@@ -288,6 +299,11 @@ fn sort(tray: bool, all: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pass_lets_a_moving_fence_finish_once() {
+        assert_eq!([true, true, false, true, false, false].map(gives_way), [true, false, false, true, false, false]);
+    }
 
     #[test]
     fn a_desktop_that_cannot_be_read_does_not_stop_the_others() {

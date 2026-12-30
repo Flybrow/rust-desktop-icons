@@ -1,4 +1,4 @@
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.svg" alt="Rust Desktop Icons for Windows 10 and 11: desktop icons grouped into fences, Glass theme, tabs, folder portals, notes, peek and search (opens the download page)"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.svg" alt="Rust Desktop Icons for Windows 10 and 11: desktop icons grouped into fences, Glass theme, tabs, folder portals, notes, photos and videos, peek and search (opens the download page)"></a>
 
 <p align="center">
 <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/en/download.svg" height="42" alt="Download"></a>
@@ -56,8 +56,20 @@ Small and fast, with no account, no ads and no admin rights.
 <p></p>
 </td>
 <td width="50%" valign="top">
+<h3><a href="docs/features.md#fences"><img src="docs/readme/photo.svg" width="35" align="absmiddle" alt="Learn more"></a> Photos and videos</h3>
+<p>A photo in its <b>frame</b>, a slideshow, a video, a camera or a live stream, right on the desktop.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
 <h3><a href="docs/features.md#find-and-hide"><img src="docs/readme/peek.svg" width="35" align="absmiddle" alt="Learn more"></a> Peek and search</h3>
 <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> puts your fences <b>in front of your windows</b>. Type a name to find it.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.md#fences"><img src="docs/readme/lasso.svg" width="35" align="absmiddle" alt="Learn more"></a> Draw a box, get a fence</h3>
+<p>Right-click and drag a box around your icons: <b>one click</b> turns it into a fence.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -98,7 +110,7 @@ Also: a short right-click menu, system icons, virtual desktops, a privacy mode, 
 </td>
 <td width="33%" valign="top">
 <h3><a href="#install"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Tidy up</h3>
-<p>Right-click its icon near the clock: <b>New fence</b>. Then drag your icons into it.</p>
+<p>Right-click its icon near the clock: <b>New fence</b>, then <b>Icons and files</b>. Drag your icons into it.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -115,17 +127,17 @@ Can't see the icon? It is behind the <kbd>^</kbd> arrow next to the clock. The a
 
 <table>
 <tbody>
-<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Create a fence</b></td><td width="1000">Right-click the desktop → <b>Create an RDI fence</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Create a fence</b></td><td width="1000">Right-click the desktop → <b>Rust Desktop Icons</b>, then what it holds</td></tr>
 <tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Fill a fence</b></td><td width="1000">Drag icons onto it from the desktop, the Start menu or File Explorer</td></tr>
 <tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change its look</b></td><td width="1000">Right-click it → <b>Customize…</b></td></tr>
 <tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Change every fence</b></td><td width="1000">Right-click the icon near the clock → <b>Settings…</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Add a tab or a note</b></td><td width="1000">Right-click in a fence → <b>Add</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Add a tab</b></td><td width="1000">Right-click in a fence → <b>New tab</b>: icons, folder, note, photos, camera</td></tr>
 <tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Roll a fence up</b></td><td width="1000">Double-click its title</td></tr>
 <tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Find a file</b></td><td width="1000"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> then type its name</td></tr>
 </tbody>
 </table>
 
-On Windows 11, **Create an RDI fence** is under **Show more options**. Everything else is in the [user guide](docs/guide.md).
+On Windows 11, **Rust Desktop Icons** is under **Show more options**, and **New** → **Rust Desktop Icons fence** opens the same list. Everything else is in the [user guide](docs/guide.md).
 
 <br>
 
@@ -165,7 +177,9 @@ Nothing to do: your files stay on the Desktop, so OneDrive keeps backing them up
 <summary><b>Is it private?</b></summary>
 <p></p>
 
-No account, no telemetry, no ads. The only network call is the update check on GitHub. Updates are downloaded over HTTPS from this repository only, and checked against their SHA-256 before installing.
+No account, no telemetry, no ads. On its own, the app only contacts GitHub, to look for updates. They are downloaded over HTTPS from this repository only, and checked against their SHA-256 before installing.
+
+Otherwise, it only connects to what you ask it to show: a network folder, a camera, a live stream, YouTube or Twitch.
 
 </details>
 
@@ -173,7 +187,7 @@ No account, no telemetry, no ads. The only network call is the update check on G
 <summary><b>Does it slow down my PC?</b></summary>
 <p></p>
 
-No. The app is written in Rust and talks straight to Windows, with no web view and nothing else to install. It stays idle until you use it.
+No. The app is written in Rust and talks straight to Windows, with nothing else to install. It stays idle until you use it. A video plays in a separate player, which gives all its memory back when it closes.
 
 </details>
 
@@ -188,7 +202,7 @@ From the list of apps in Windows, like any other program. Every file in your fen
 <br>
 
 <p align="center">
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases">What's new</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Report a problem</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">MIT license</a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">What's new</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Report a problem</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">GPL-3.0 license</a>
 </p>
 
 <p align="center"><sub>

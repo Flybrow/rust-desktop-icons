@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum Entry {
     Open,
     OpenWith,
+    Show,
     Location,
     Cut,
     Copy,
@@ -17,9 +18,10 @@ pub enum Entry {
 }
 
 impl Entry {
-    pub const ALL: [Entry; 11] = [
+    pub const ALL: [Entry; 12] = [
         Entry::Open,
         Entry::OpenWith,
+        Entry::Show,
         Entry::Location,
         Entry::Cut,
         Entry::Copy,
@@ -85,9 +87,7 @@ impl Command {
     }
 
     pub fn key(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let id = if self.verb.is_empty() { self.path.join("\u{1f}") } else { self.verb.clone() };
-        Sha256::digest(id.to_lowercase()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+        super::names::brief(&if self.verb.is_empty() { self.path.join("\u{1f}") } else { self.verb.clone() })
     }
 
     pub fn label(&self) -> &str {
@@ -222,7 +222,7 @@ mod tests {
         s.toggle(Entry::Properties);
         assert!(s.shows(Entry::Properties, false) && s.hidden.is_empty());
         let kept: Vec<Entry> = Entry::ALL.into_iter().filter(|e| s.shows(*e, true)).collect();
-        assert_eq!(kept, [Entry::Open, Entry::OpenWith, Entry::Location, Entry::Copy, Entry::Icon, Entry::Properties]);
+        assert_eq!(kept, [Entry::Open, Entry::OpenWith, Entry::Show, Entry::Location, Entry::Copy, Entry::Icon, Entry::Properties]);
     }
 
     #[test]

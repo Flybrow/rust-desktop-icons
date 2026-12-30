@@ -1,4 +1,4 @@
-use super::{CLASS, items, layout, owner::owner, target};
+use super::{CLASS, items, layout, media, owner::owner, target};
 use crate::{domain::Fence, win::*};
 use windows::{
     Win32::{Foundation::*, UI::WindowsAndMessaging::*},
@@ -6,7 +6,7 @@ use windows::{
 };
 
 pub fn footprints() -> Vec<RECT> {
-    items::windows().into_iter().filter_map(layout::footprint).collect()
+    items::windows().into_iter().filter(|h| !media::afloat(*h)).filter_map(layout::footprint).collect()
 }
 
 pub fn around(id: u64) -> Option<(RECT, i32, i32)> {
@@ -18,6 +18,7 @@ pub(super) fn top() -> bool {
 }
 
 pub fn raise(h: HWND, up: bool) {
+    let up = up || media::afloat(h);
     let owner = owner(up).map_or(0, |o| o.0 as isize);
     let after = if up || top() { HWND_TOPMOST } else { HWND_BOTTOM };
     unsafe {
@@ -31,6 +32,8 @@ pub fn create(f: &Fence) -> Option<HWND> {
         let (x, y) = (f.x, f.y);
         let ex = WS_EX_TOOLWINDOW | WS_EX_LAYERED;
         let h = CreateWindowExW(ex, CLASS, PCWSTR::null(), WS_POPUP, x, y, f.w, f.h, owner(false), None, Some(inst()), None).ok()?;
+        #[cfg(debug_assertions)]
+        crate::perf::stall("RDI_SLOW_WINDOW");
         if f.rolled {
             layout::resize(h, f);
         }

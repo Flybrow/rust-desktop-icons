@@ -2,19 +2,15 @@ use super::{
     meanwhile::{aged, panel, tab, unmovable},
     *,
 };
-use support::{MESSAGE, ctrl_wheel, double_click, poll, right_click, saved, settings, type_text, windows_all};
+use support::{MESSAGE, ctrl_wheel, double_click, front, poll, right_click, saved, settings, type_text, windows_all};
 use windows::Win32::{
     Foundation::RECT,
-    UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible},
+    UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindowVisible},
 };
 
 const PEEK: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F11];
 pub const SEARCH: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F12];
 const HIDE: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F9];
-
-fn front() -> HWND {
-    unsafe { GetForegroundWindow() }
-}
 
 fn program() -> HWND {
     let w = work();

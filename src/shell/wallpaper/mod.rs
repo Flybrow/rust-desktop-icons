@@ -1,11 +1,20 @@
+mod follow;
+pub mod live;
 mod read;
 
 use crate::{
     app::screens,
-    domain::wallpaper::{Fit, beyond, drawn, overlap},
+    domain::{
+        part::overlap,
+        wallpaper::{Fit, beyond, drawn},
+    },
     fence,
+    keep::cover,
     tray::{hwnd, timers},
 };
+pub use follow::follow;
+use follow::{WM_PAPER, noticed};
+pub use live::Shot;
 use read::Walls;
 use std::{
     cell::{Cell, RefCell},
@@ -18,7 +27,7 @@ use windows::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-pub const WM_WALLS: u32 = WM_APP + 25;
+const WM_WALLS: u32 = WM_APP + 25;
 const WAIT: Duration = Duration::from_millis(400);
 const RETRY_MS: u32 = 10_000;
 const TRIES: u32 = 3;
@@ -65,7 +74,7 @@ fn walls() -> Option<Rc<Walls>> {
     }
 }
 
-pub fn arrived() {
+fn arrived() {
     let got = STATE.with_borrow(|s| match s {
         Some(State::Loading(rx)) => rx.try_recv().ok(),
         _ => None,
@@ -76,7 +85,7 @@ pub fn arrived() {
     }
 }
 
-pub fn expired() {
+fn expired() {
     let failed = STATE.with_borrow(|s| matches!(s, Some(State::Ready(None))));
     let again = failed && FAILED.get() < TRIES;
     forget();
@@ -88,6 +97,25 @@ pub fn expired() {
 pub fn forget() {
     STATE.set(None);
     timers::set(timers::WALLS, None);
+}
+
+fn settled() {
+    timers::set(timers::PAPER, None);
+    cover::refresh();
+    fence::wallpaper_changed();
+}
+
+pub fn message(m: u32, wp: WPARAM, lp: LPARAM) -> bool {
+    match m {
+        WM_WALLS => arrived(),
+        WM_PAPER => noticed(wp),
+        live::WM_LIVE => live::received(lp),
+        WM_TIMER if wp.0 == timers::LIVE => live::tick(),
+        WM_TIMER if wp.0 == timers::WALLS => expired(),
+        WM_TIMER if wp.0 == timers::PAPER => settled(),
+        _ => return false,
+    }
+    true
 }
 
 fn metric(m: SYSTEM_METRICS_INDEX) -> i32 {

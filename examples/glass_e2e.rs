@@ -1,7 +1,7 @@
 mod support;
 
 use serde_json::{Value, json};
-use std::{env, fs, thread, time::Duration};
+use std::{env, fs, path::Path, thread, time::Duration};
 use support::dump::{dump, keep};
 use support::{app, fences, point, quit, wait, work};
 
@@ -15,7 +15,7 @@ struct Case {
     against: &'static str,
 }
 
-fn cases() -> Vec<Case> {
+fn cases(picture: &Path) -> Vec<Case> {
     let look = |name, key: &str, v: Value| Case { name, look: json!({ key: v }), custom: &[], extra: json!({}), against: "base" };
     let custom = |c: Case, custom| Case { custom, ..c };
     let shape = |name, extra: Value| Case { name, look: json!({}), custom: &[], extra, against: "base" };
@@ -44,6 +44,14 @@ fn cases() -> Vec<Case> {
             extra: json!({}),
             against: "Bright",
         },
+        custom(look("Picture", "picture", json!(picture)), &["Picture"]),
+        Case {
+            name: "PictureAlpha",
+            look: json!({"picture": picture, "picture_alpha": 255}),
+            custom: &["Picture", "PictureAlpha"],
+            extra: json!({}),
+            against: "Picture",
+        },
         shape("View List", json!({"view": "List"})),
         shape("View Details", json!({"view": "Details"})),
         shape("View Tiles", json!({"view": "Tiles"})),
@@ -66,7 +74,9 @@ fn main() {
     let root = env::temp_dir().join(format!("rdi-glass-{}", std::process::id()));
     let (data, shots) = (root.join("RustDesktopIcons"), root.join("dumps"));
     fs::create_dir_all(&shots).unwrap();
-    let cases = cases();
+    let picture = root.join("picture.jpg");
+    support::film::photo(&picture, (640, 480), 0xC8_2828).unwrap();
+    let cases = cases(&picture);
     let ids: Vec<u64> = (BASE..=BASE + cases.len() as u64).collect();
     let (x, y) = (w.left + support::scale(40), w.top + support::scale(40));
     let fence = |id: u64, look: Value, extra: &Value, custom: Vec<&str>| {

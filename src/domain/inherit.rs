@@ -28,10 +28,12 @@ pub enum Field {
     Glass,
     Borderless,
     Click,
+    Picture,
+    PictureAlpha,
 }
 
 impl Field {
-    pub const ALL: [Field; 24] = [
+    pub const ALL: [Field; 26] = [
         Field::Color,
         Field::Alpha,
         Field::Icon,
@@ -56,6 +58,8 @@ impl Field {
         Field::Glass,
         Field::Borderless,
         Field::Click,
+        Field::Picture,
+        Field::PictureAlpha,
     ];
 
     fn copy(self, from: &Look, to: &mut Look) {
@@ -84,6 +88,8 @@ impl Field {
             Field::Glass => to.glass = from.glass,
             Field::Borderless => to.borderless = from.borderless,
             Field::Click => to.click = from.click,
+            Field::Picture => to.picture = from.picture.clone(),
+            Field::PictureAlpha => to.picture_alpha = from.picture_alpha,
         }
     }
 

@@ -2,9 +2,10 @@ mod support;
 
 use serde_json::json;
 use std::{env, fs, thread, time::Duration};
-use support::{app, chord, fence_cfg, menu, quit, rect, right_click, wait, windows, work};
+use support::{app, chord, click, fence_cfg, menu, quit, rect, right_click, wait, windows, work};
 use windows::{
     Win32::{
+        Foundation::HWND,
         System::{
             Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW},
             RemoteDesktop::ProcessIdToSessionId,
@@ -65,8 +66,21 @@ fn go(target: &str) -> bool {
     current().as_deref() == Some(target)
 }
 
+const CLOAKED: u32 = 14;
+
+#[link(name = "dwmapi", kind = "raw-dylib")]
+unsafe extern "system" {
+    fn DwmGetWindowAttribute(h: HWND, what: u32, out: *mut u32, size: u32) -> i32;
+}
+
+fn elsewhere(h: HWND) -> bool {
+    let mut on = 0;
+    unsafe { DwmGetWindowAttribute(h, CLOAKED, &mut on, 4) };
+    on != 0
+}
+
 fn visible(pid: u32) -> Vec<i32> {
-    windows(pid, "RustDesktopIcons.Fence").into_iter().map(|h| rect(h).left).collect()
+    windows(pid, "RustDesktopIcons.Fence").into_iter().filter(|h| !elsewhere(*h)).map(|h| rect(h).left).collect()
 }
 
 fn main() {
@@ -100,8 +114,16 @@ fn main() {
     check(wait(10, || visible(pid).len() == 2), "both fences show on the desktop they belong to");
     thread::sleep(Duration::from_millis(800));
 
+    let body = (xb + 150, w.top + 420);
+    click(body);
+    thread::sleep(Duration::from_millis(500));
     go(&extra);
-    check(wait(3, || visible(pid) == vec![xb]), "on another virtual desktop only the fence shown everywhere stays");
+    check(wait(3, || visible(pid) == vec![xb]), "on another virtual desktop only the fence shown everywhere stays, once clicked too");
+    click(body);
+    thread::sleep(Duration::from_millis(500));
+    go(&home);
+    check(wait(3, || visible(pid).len() == 2), "clicked there, it is still shown on the first desktop");
+    go(&extra);
     if let Some(h) = windows(pid, "RustDesktopIcons.Fence").first().copied() {
         let r = rect(h);
         right_click((r.right - 30, r.bottom - 30));

@@ -7,17 +7,16 @@ use std::{
 use windows::{
     Win32::{
         Foundation::*,
-        Graphics::Gdi::{GetMonitorInfoW, HBITMAP, HBRUSH, HFONT, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect},
+        Graphics::Gdi::{HBITMAP, HBRUSH, HFONT},
         System::{
             LibraryLoader::GetModuleHandleW,
             Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
         },
         UI::{
             Controls::{Dialogs::*, EM_LIMITTEXT, EM_SETSEL},
-            HiDpi::{GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow, MDT_EFFECTIVE_DPI},
             Input::KeyboardAndMouse::{
                 DragDetect, GetAsyncKeyState, GetKeyState, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS,
-                TrackMouseEvent, VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
+                TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
             },
             WindowsAndMessaging::*,
         },
@@ -27,18 +26,29 @@ use windows::{
 
 pub mod bitmap;
 mod dialogs;
+mod inject;
 mod input;
 mod memory;
 mod menus;
+mod process;
+mod refresh;
+mod screen;
 mod token;
 mod zorder;
 
 pub use dialogs::*;
-pub use input::{Click, drop_pos, message_pos, typed, wheel, wheel_px};
+pub use inject::{OURS, main_down, main_up, menu_click};
+pub use input::{Click, drop_pos, message_pos, typed, wheel, wheel_px, windows_11};
 pub use memory::trim;
 pub use menus::*;
+pub use process::{explorer_runs, process_of};
+pub use refresh::Refresh;
+pub use screen::*;
 pub use token::{elevated, elevated_pid, user_sid};
-pub use zorder::{activate, free_mouse, front, keep_bottom, ours, visible};
+pub use zorder::{
+    activate, active, follow_desktop, forget_last, free_mouse, front, keep_bottom, last_active, loose, maximized, mouse_held, on_desktop,
+    ours, tie, untie, visible,
+};
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -85,26 +95,8 @@ pub fn client_rect(h: HWND) -> RECT {
     r
 }
 
-pub fn work_area(r: &RECT) -> RECT {
-    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let _ = unsafe { GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut mi) };
-    mi.rcWork
-}
-
-pub fn work_area_at((x, y): (i32, i32)) -> RECT {
-    work_area(&RECT { left: x, top: y, right: x + 1, bottom: y + 1 })
-}
-
-pub fn scale(h: HWND, v: i32) -> i32 {
-    v * unsafe { GetDpiForWindow(h) }.max(96) as i32 / 96
-}
-
 pub fn until_nul(buf: &[u16]) -> &[u16] {
     &buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]
-}
-
-pub fn unscale(h: HWND, v: i32) -> i32 {
-    v * 96 / scale(h, 96)
 }
 
 pub const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -114,6 +106,9 @@ pub fn xy(lp: LPARAM) -> (i32, i32) {
 }
 
 fn track(h: HWND, flags: TRACKMOUSEEVENT_FLAGS) {
+    if pretended().is_some() {
+        return;
+    }
     let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: flags, hwndTrack: h, dwHoverTime: 0 };
     let _ = unsafe { TrackMouseEvent(&mut tme) };
 }
@@ -126,7 +121,19 @@ pub fn track_nc_leave(h: HWND) {
     track(h, TME_LEAVE | TME_NONCLIENT);
 }
 
+fn pretended() -> Option<(i32, i32)> {
+    static MOUSE: std::sync::LazyLock<Option<(i32, i32)>> = std::sync::LazyLock::new(|| {
+        let p = std::env::var("RDI_MOUSE").ok()?;
+        let (x, y) = p.split_once(',')?;
+        Some((x.parse().ok()?, y.parse().ok()?))
+    });
+    cfg!(debug_assertions).then(|| *MOUSE).flatten()
+}
+
 pub fn cursor_pos() -> (i32, i32) {
+    if let Some(p) = pretended() {
+        return p;
+    }
     let mut p = POINT::default();
     let _ = unsafe { GetCursorPos(&mut p) };
     (p.x, p.y)
@@ -142,6 +149,14 @@ pub fn held(k: VIRTUAL_KEY) -> bool {
 
 pub fn buttons_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON].into_iter().any(held)
+}
+
+pub fn keys_held() -> bool {
+    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(held)
+}
+
+pub fn main_held() -> bool {
+    held(if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } == 0 { VK_LBUTTON } else { VK_RBUTTON })
 }
 
 pub fn dragged(h: HWND, (x, y): (i32, i32)) -> bool {
@@ -207,24 +222,15 @@ pub fn desktop_at(p: (i32, i32)) -> bool {
     is_desktop(root_at(p))
 }
 
+pub fn bare_at((x, y): (i32, i32)) -> bool {
+    let h = unsafe { WindowFromPoint(POINT { x, y }) };
+    h.is_invalid() || h == unsafe { GetDesktopWindow() }
+}
+
 pub fn stamp(seconds: bool) -> String {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     let day = format!("{:04}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
     if seconds { format!("{day}:{:02}", t.wSecond) } else { day }
-}
-
-pub fn sys_scale(v: i32) -> i32 {
-    v * unsafe { GetDpiForSystem() }.max(96) as i32 / 96
-}
-
-pub fn scale_at((x, y): (i32, i32), v: i32) -> i32 {
-    let m = unsafe { MonitorFromRect(&RECT { left: x, top: y, right: x + 1, bottom: y + 1 }, MONITOR_DEFAULTTONEAREST) };
-    v * dpi_of(m).max(96) as i32 / 96
-}
-
-pub fn dpi_of(m: HMONITOR) -> u32 {
-    let (mut dx, mut dy) = (0, 0);
-    if unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) }.is_ok() { dx } else { unsafe { GetDpiForSystem() } }
 }
 
 pub fn register(class: PCWSTR, proc: WNDPROC) {

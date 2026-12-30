@@ -2,12 +2,15 @@ use crate::win::{until_nul, wide_path};
 use std::path::{Path, PathBuf};
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{E_ABORT, E_FAIL, HWND},
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
         UI::{Shell::*, WindowsAndMessaging::AllowSetForegroundWindow},
     },
     core::PCWSTR,
 };
+
+pub const LOCATE_VERB: &str = "opencontaining";
+pub const WITH_VERB: &str = "openas";
 
 pub fn face(file: &Path, index: i32) -> Option<i32> {
     let w = wide_path(file);
@@ -34,20 +37,20 @@ fn expand(raw: &str) -> PathBuf {
     PathBuf::from(crate::domain::faces::expand(raw, |v| std::env::var(v).ok()))
 }
 
-pub fn open_with(h: HWND, p: &Path) -> bool {
-    let w = wide_path(p);
-    let info = OPENASINFO { pcszFile: PCWSTR(w.as_ptr()), oaifInFlags: OAIF_EXEC | OAIF_ALLOW_REGISTRATION, ..Default::default() };
-    crate::undo::paused(|| unsafe { SHOpenWithDialog(Some(h), &info) }).is_ok()
-}
-
 pub fn locate(p: &Path) {
     let _ = unsafe { AllowSetForegroundWindow(u32::MAX) };
     let (p, tray) = (p.to_path_buf(), crate::tray::hwnd().map(|h| h.0 as isize));
     std::thread::spawn(move || {
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let target = super::link::located(&p);
-        if !show_in_folder(&target) {
-            crate::report::later(tray, crate::i18n::T::FolderUnavailable, target.parent().unwrap_or(&target).display().to_string());
+        let dir = target.parent().unwrap_or(&target);
+        match show_in_folder(&target) {
+            Ok(()) => {}
+            Err(_) if !dir.is_dir() => {
+                crate::report::later(tray, crate::i18n::T::FolderUnavailable, dir.display().to_string());
+            }
+            Err(e) if e.code() == E_ABORT => {}
+            Err(_) => super::open(dir),
         }
         if com {
             unsafe { CoUninitialize() };
@@ -55,16 +58,16 @@ pub fn locate(p: &Path) {
     });
 }
 
-fn show_in_folder(p: &Path) -> bool {
+fn show_in_folder(p: &Path) -> windows::core::Result<()> {
     let w = wide_path(p);
     unsafe {
         let pidl = ILCreateFromPathW(PCWSTR(w.as_ptr()));
         if pidl.is_null() {
-            return false;
+            return Err(E_FAIL.into());
         }
-        let ok = SHOpenFolderAndSelectItems(pidl, None, 0).is_ok();
+        let shown = SHOpenFolderAndSelectItems(pidl, None, 0);
         ILFree(Some(pidl));
-        ok
+        shown
     }
 }
 

@@ -1,0 +1,29 @@
+{
+  "lang": "fr",
+  "version": "1.7.0",
+  "lasso": false,
+  "hide_tray": true,
+  "windows_menus": false,
+  "cloud_asked": true,
+  "keep_on_desktop": true,
+  "auto_sort": false,
+  "still": ["Photos"],
+  "lively": ["Menus"],
+  "look": { "picture": "C:\\Photos\\sable.jpg", "picture_alpha": 77 },
+  "screens": [{ "full": [0, 0, 1920, 1080], "work": [0, 0, 1920, 1032], "dpi": 96 }],
+  "fences": [
+    { "id": 1, "x": 40, "y": 40, "w": 360, "h": 270, "borderless": true, "custom": ["Borderless", "Picture"], "tabs": [
+      { "id": 1, "title": "Été", "media": {
+        "from": [{ "File": "C:\\Photos\\Été 2026" }, { "File": "D:\\logo.svg" }, { "Hologram": "x" }],
+        "border": "Oak", "fill": "Whole", "back": true, "secs": 300, "shuffle": true, "once": false,
+        "play": { "at": "C:\\Photos\\Été 2026\\plage.jpg", "pos": 0.0, "paused": false, "volume": 100, "muted": false } } }] },
+    { "id": 2, "x": 1504, "y": 757, "w": 400, "h": 259, "custom": ["Color"], "color": 255,
+      "away": { "home": [60, 400, 480, 304], "rolled": true, "locked": true, "group": 7, "desktop": null, "full": false, "back": null },
+      "apart": [1400, 700, 400, 259], "tabs": [
+      { "id": 2, "title": "Direct", "media": {
+        "from": [{ "Link": { "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ" } }, { "Link": { "url": "rtsp://192.168.1.20/1", "login": "AQAAANCMnd8B" } }],
+        "border": "Gold", "fill": "Auto", "back": false, "secs": 0, "shuffle": false, "once": true,
+        "play": { "at": "rtsp://192.168.1.20/1", "pos": 12.5, "paused": true, "volume": 35, "muted": true } } },
+      { "id": 3, "title": "Fichiers" }] }
+  ]
+}

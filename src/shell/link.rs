@@ -25,12 +25,7 @@ pub fn link_info(p: &Path) -> Option<(String, Option<String>)> {
 }
 
 fn address(file: &[u8]) -> Option<String> {
-    let text = match file {
-        [0xFF, 0xFE, wide @ ..] => {
-            String::from_utf16_lossy(&wide.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect::<Vec<_>>())
-        }
-        _ => String::from_utf8_lossy(file).into_owned(),
-    };
+    let text = crate::domain::text::decoded(file);
     let found = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url"));
     found.map(|(_, u)| u.trim().to_string())
 }

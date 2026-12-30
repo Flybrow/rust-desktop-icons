@@ -6,8 +6,11 @@ use crate::{
         press::{locked_verb, may_move_files},
     },
     i18n::T,
-    shell::menu::{self, Pick},
-    win::key_down,
+    shell::{
+        self, LOCATE_VERB, MEDIA_VERB, WITH_VERB,
+        menu::{self, Pick},
+    },
+    win::{explorer_runs, key_down},
 };
 use std::{cell::Cell, path::PathBuf};
 use windows::Win32::{
@@ -34,9 +37,9 @@ pub(super) fn show(h: HWND, paths: &[PathBuf], at: (i32, i32), more: bool) {
             paths.iter().map(|p| crate::store::name(p)).collect::<Vec<_>>().join(", ")
         ));
     };
-    let locked = super::press::locked(h);
-    if locked {
-        native.drop_verbs(locked_verb);
+    let (locked, stray) = (super::press::locked(h), paths.iter().any(|p| super::media::stray(p)));
+    if locked || stray {
+        native.drop_verbs(|v| (locked && locked_verb(v)) || (stray && v.eq_ignore_ascii_case(MEDIA_VERB)));
     }
     let (sub, mut targets) = moveto::submenu(h);
     if let Some(label) = with(|a| a.t(T::MoveTo)).filter(|_| !locked) {
@@ -124,7 +127,17 @@ pub(super) fn forward(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESU
 
 pub(super) fn run_verb(native: &crate::shell::menu::Native, id: u32, h: HWND, at: (i32, i32), paths: &[PathBuf]) {
     let verb = native.verb(id);
-    if verb.eq_ignore_ascii_case("cut") {
+    let is = |v: &str| verb.eq_ignore_ascii_case(v);
+    if is(MEDIA_VERB) {
+        return super::media::present(paths.to_vec());
+    }
+    if is(LOCATE_VERB) {
+        return paths.iter().for_each(|p| shell::locate(p));
+    }
+    if is(WITH_VERB) && !explorer_runs() {
+        return paths.iter().take(1).for_each(|p| _ = shell::open_with(h, p));
+    }
+    if is("cut") {
         crate::rules::expect_on_desktop(paths);
     }
     native.invoke(id, h, at);

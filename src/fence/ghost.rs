@@ -41,7 +41,7 @@ fn image(h: HWND, index: usize, (cx, cy): (i32, i32)) -> Option<DragImage> {
     let (ix, iy) = cell::icon_at((0, 0), shape, icon, s);
     opaque_if_flat(icons.px(), w, (ix, iy, ix + icon, iy + icon));
     let px = icons.px().to_vec();
-    frame.canvas().layer(&px, (0, 0), None, (0, ht));
+    frame.canvas().layer(&px, (0, 0), (0, ht));
     frame.text_layers(WHITE, 0, s(2), (0, ht));
     let (x, y) = with(|a| layout::flow(a, h, g.grid_w(), shape)).flatten()?.origin(index);
     let (x, y) = g.cell((x, y - view(h, |v| v.scroll).unwrap_or(0)), (w, ht));

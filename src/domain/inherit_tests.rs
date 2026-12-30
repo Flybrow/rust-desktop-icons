@@ -61,6 +61,8 @@ fn every_field_is_inherited_and_can_be_overridden() {
         glass: true,
         borderless: true,
         click: crate::domain::press::Click::Single,
+        picture: Some("C:\\a.jpg".into()),
+        picture_alpha: 200,
     };
     let base = Look::default();
     assert!(Field::ALL.iter().all(|f| f.differs(&other, &base)), "a field is not copied by Field::copy");

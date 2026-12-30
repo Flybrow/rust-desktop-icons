@@ -15,6 +15,7 @@ use windows::Win32::{
 pub fn run() {
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     shell::set_autostart(false);
+    shell::withdraw();
     crate::visibility::recover();
     let (cfg, damaged) = store::load();
     crate::app::desk_icons::restore_all(&cfg);

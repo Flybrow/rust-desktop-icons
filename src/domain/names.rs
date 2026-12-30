@@ -1,3 +1,14 @@
+use super::codes::hex;
+use sha2::{Digest, Sha256};
+
+pub fn brief(text: &str) -> String {
+    hex(&Sha256::digest(text.to_lowercase())[..8])
+}
+
+pub fn is_brief(name: &str) -> bool {
+    name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn file_safe(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c)).collect()
 }

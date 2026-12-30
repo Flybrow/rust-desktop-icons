@@ -1,6 +1,14 @@
 use std::{fs, path::Path};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::*;
+use windows::core::BOOL;
+
+const WHOLE: u32 = 2;
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn PrintWindow(h: HWND, dc: HDC, flags: u32) -> BOOL;
+}
 
 pub fn capture(r: &RECT, path: &Path) {
     let (w, h, px) = grab(r);
@@ -21,14 +29,23 @@ pub fn capture(r: &RECT, path: &Path) {
 }
 
 pub fn grab(r: &RECT) -> (i32, i32, Vec<u8>) {
-    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let copy = |dc: HDC, screen: HDC, (w, h): (i32, i32)| unsafe { _ = BitBlt(dc, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY) };
+    drawn((r.right - r.left, r.bottom - r.top), copy)
+}
+
+pub fn painted(h: HWND) -> (i32, i32, Vec<u8>) {
+    let r = super::rect(h);
+    drawn((r.right - r.left, r.bottom - r.top), |dc, _, _| unsafe { _ = PrintWindow(h, dc, WHOLE) })
+}
+
+fn drawn((w, h): (i32, i32), draw: impl FnOnce(HDC, HDC, (i32, i32))) -> (i32, i32, Vec<u8>) {
     let mut px = vec![0u8; (w * h * 4) as usize];
     unsafe {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));
         let bmp = CreateCompatibleBitmap(screen, w, h);
         let old = SelectObject(dc, bmp.into());
-        let _ = BitBlt(dc, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY);
+        draw(dc, screen, (w, h));
         let mut bi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,

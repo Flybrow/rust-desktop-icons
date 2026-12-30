@@ -3,26 +3,44 @@
 Everything is also in the app: right-click a fence for its menu, or open **Settings** from the tray icon (every option has
 a short explanation; the pages scroll with the wheel or the arrow, Page Up/Down and Home/End keys; a value opens a list you
 can also drive with the arrow keys and Enter). Settings apply to every fence. The fence menu holds what you do with the fence
-(rename, filter, view, sort, **Add** a tab, an empty space or a system icon, roll up, lock, **Layout**, duplicate, delete);
-its look goes through **Customize…**, where **Reset to default** makes it follow Settings again. Right-click a fence →
+(rename, filter, view, sort, **Add** an empty space, a separator or a system icon, roll up, lock, **Layout**, **New tab**, duplicate,
+delete, **New fence**); its look goes through **Customize…**, where **Reset to default** makes it follow Settings again. Right-click a fence →
 **Customize…** opens the **Appearance** pages and **Behavior** → **Fences** /
 **Opening** for that fence alone, all its tabs included (with **Lock position** and **Lock icons**): a setting it changed shows
 a **Use the setting of all fences** link under it, which brings back the look of the other fences. A fence that only holds notes shows only the
 settings that change it (no icon settings).
 
+## Create a fence
+
+Five ways, with the same six choices:
+
+- drag a box with the right mouse button on an empty part of the desktop: the button that appears next to the mouse creates the fence there, with the icons inside the box; its arrow lists the
+  other choices (Settings → Behavior → Desktop → **Create a fence by drawing a box** turns it off). The left button only selects icons, as Windows does;
+- right-click the tray icon, near the clock → **New fence**;
+- right-click the desktop → **Rust Desktop Icons** (on Windows 11, under **Show more options**);
+- right-click the desktop or a folder → **New** → **Rust Desktop Icons fence**;
+- right-click a fence → **New fence**, or **New tab** to add it to that fence.
+
+| Choice | What you get |
+| --- | --- |
+| **Icons and files** | An empty fence: drag your shortcuts and files onto it |
+| **Folder contents…** | A folder of the PC, shown live (a portal): its files stay where they are. If the folder goes missing, the fence says **Folder unavailable** and reloads once it is back |
+| **Note** | Text, lists and tasks |
+| **Photos and videos…** | A photo frame, or a video player |
+| **Slideshow of a folder…** | The photos and videos of a folder, one after the other |
+| **Camera or online video…** | An IP camera, a live stream, a video, YouTube or Twitch, from its address |
+
 ## Fences
 
 | Action | How |
 | --- | --- |
-| Create a fence | Tray icon → **New fence**, right-click the desktop → **Create an RDI fence**, or right-click a fence |
-| Portal fence (shows a folder) | Tray icon → **New portal fence…**, or right-click the desktop → **Create an RDI portal fence…**; if the folder goes missing, the fence says **Folder unavailable** and reloads once it is back |
 | Rename | Right-click → **Rename** |
 | Move / resize | Drag the title bar (on a fence without a title area, rest the mouse on its top edge: the bar shows above the fence) / an edge; fences snap to each other and to whole rows of icons (hold **Alt** to move freely) |
 | Roll up / down | Double-click the title bar: a rolled fence shows only its title and opens on hover |
 | Vertical fence | Right-click → **Layout** → **Vertical title**, then park it on a screen edge |
 | Automatic height | Settings → Behavior → Fences, or right-click → **Customize…** → Behavior → Fences: the fence grows and shrinks with its icons; drag its side edges to set the width (on a vertical fence, the height follows its icons too) |
-| Note | Tray icon → **New note**, or right-click a fence → **Add → New note tab**: the fence holds text instead of icons; click it to write right in the fence, with a toolbar for bold, italic, underline, titles, bullet and numbered lists, tasks (click a box to check it), text colors, and font and size boxes like a word processor (with a selection they change that text, otherwise the whole note); **Escape** or a click elsewhere saves |
-| Tabs | Right-click → **Add** → **New tab** or **New portal tab…**; **Move tab left** / **right** and **Delete tab** are in the same menu; **Ctrl+Tab** switches; **Filter files…** shows only the files you want in a tab or a portal, such as `*.pdf; *.jpg` (the others are hidden, not moved) |
+| Note | Click it to write right in the fence, with a toolbar for bold, italic, underline, titles, bullet and numbered lists, tasks (click a box to check it), text colors, and font and size boxes like a word processor (with a selection they change that text, otherwise the whole note); **Escape** or a click elsewhere saves |
+| Tabs | Right-click → **New tab**, then what it holds; **Move tab left** / **right** and **Delete tab** are in the same menu; **Ctrl+Tab** switches; **Filter files…** shows only the files you want in a tab or a portal, such as `*.pdf; *.jpg` (the others are hidden, not moved) |
 | Duplicate | Right-click → **Duplicate**: same look, size and tabs, without the files |
 | Group fences | Right-click → **Layout** → **Group with**: they move together |
 | Virtual desktops | Right-click → **Layout** → **Show on** → all desktops or one |
@@ -51,16 +69,34 @@ settings that change it (no icon settings).
 | Views | Right-click → **View** → Icons, List, Details, Tiles or Content (per tab); in Details, click a column title to sort, drag its edge to resize |
 | System icons | Right-click → **Add** → **System icons** (Recycle Bin, This PC, Network…) |
 
+## Photos, videos and cameras
+
+The files stay where they are, nothing is copied.
+
+| Action | How |
+| --- | --- |
+| Add | Drop photos, videos, a folder or a link onto the fence, paste them (**Ctrl+V**), or right-click → **Photos and videos** |
+| From File Explorer | Right-click a photo, a video or the shortcut of a stream → **Open with Rust Desktop Icons** (on Windows 11, under **Show more options**, or under **Open with**) |
+| Move on | The arrows on the picture, the wheel or the arrow keys; right-click → **Slideshow** for the time each photo stays and the random order |
+| Frame and size | Right-click → **Frame** (light oak, dark walnut, white or black wood, frosted glass, white border, instant photo) and **Size of the picture** (fill the fence, show it whole, fit the fence to the picture) |
+| Play a video | Click it to play or pause; the controls show when the mouse is over it. **Space** pauses, the left and right arrows jump 5 seconds, the up and down arrows change the volume, **M** mutes, **F** or a double-click goes full screen. It resumes where it was after a restart |
+| Keep it in sight | Right-click → **Keep above other windows**: the fence leaves the desktop and stays on top, as small as you like; **Put back on the desktop** brings it home |
+| Camera | Its address starts with `rtsp://` or `http://` (see the manual or the app of the camera). If it asks for a login, click the lock: it is stored encrypted on this PC. If it does not answer, click the message to check the address, or right-click → **Photos and videos** → **Change the address…** |
+| YouTube and Twitch | They play in their own player, with their ads, only while the fence is in sight (their rules); a channel that is not live says so |
+| A video Windows cannot play | The app offers to download the full player (mpv, free, 28 MB), used only for these videos |
+
 ## Look
 
 | Action | How |
 | --- | --- |
 | Theme | Settings → Appearance → Fences → **Theme**: Default or **Glass** (frosted glass); per fence: right-click → **Customize…** |
 | Dark / light | Settings → Appearance → Fences → **Mode**: Dark, Light or Automatic (follows Windows) |
+| Animated wallpaper (Wallpaper Engine and the like) | Nothing to do: the Glass theme and **Color from the wallpaper** follow it softly, about once a second while you see it (every 10 seconds for a rolled-up fence or a color), not at all under a window. Settings → Appearance → Animations → **Animated wallpaper** slows this to once a minute |
 | Color, opacity (10 to 100 %), corners (all four, or each one on its own) | Settings → Appearance → Fences, or right-click → **Customize…**; **Color from the wallpaper** picks it for you |
+| Background picture | Settings → Appearance → Fences → **Background picture**, or right-click → **Customize…**: a photo behind the icons, as faint as you like |
 | Names, spacing, alignment | Settings → Appearance → Icons, or right-click → **Customize…** |
 | Title bar | Settings → Appearance → **Title bar** (alignment, size, color, show on hover, **No title area**: the icons start at the top edge; rest the mouse on that edge and the bar shows above the fence, never over the icons; a fence with no room above, or dragged by that bar against the top of the screen, shows it over the first row) |
-| Animations | Settings → Appearance → **Animations**: one switch per animation (icons, tabs, menus, rolling…), one for all of them, and the unroll speed |
+| Animations | Settings → Appearance → **Animations**: one switch per animation (icons, tabs, menus, rolling…), one for all of them, and the unroll speed. If the animation effects of Windows are off, most of these stay still too and their switches say so; turn them on here to see them anyway |
 | Thumbnails | Pictures, videos and PDFs show a preview; turn off in Settings → Appearance → Icons |
 
 ## Find and hide
@@ -68,7 +104,7 @@ settings that change it (no icon settings).
 | Action | How |
 | --- | --- |
 | Peek | **Ctrl+Alt+Space** brings every fence above your windows; **Esc** or a click outside ends it |
-| Search every fence | Type while peeking, **Ctrl+Alt+F**, or tray icon → **Search…**; **Enter** opens the item |
+| Search every fence | Type while peeking, **Ctrl+Alt+F**, or tray icon → **Search the fences…**; **Enter** opens the item |
 | Filter one fence | **Ctrl+F** in it, or just type with Settings → Behavior → Opening → **Search as you type**; **Esc** closes the filter |
 | Hide everything | Settings → Behavior → Desktop → **Hide all on desktop double-click**, then double-click an empty spot of the desktop |
 | Privacy mode | Tray icon → **Privacy mode**: names, icons and titles are masked; Settings → **Privacy** chooses what is masked and when it shows (hovering a fence, using the desktop, or never) |
@@ -89,6 +125,14 @@ settings that change it (no icon settings).
 | Screen changes | Each monitor setup keeps its own layout; a new setup is scaled automatically |
 | Layouts | Tray icon → **Layouts** → **Save current layout**, then restore, rename or delete (up to 10 layouts) |
 | Export / import | Settings → **General** → **Export the configuration…** / **Import a configuration…** (never your files) |
+
+## Keep it discreet
+
+| Action | How |
+| --- | --- |
+| Right-click menus of Windows | Settings → **General** → **Show in the right-click menus of Windows** (on by default): turn it off to take the app out of the menu of the desktop, of **New**, and of photos and videos |
+| Tray icon | Settings → **General** → **Hide the tray icon** (off by default). To open the settings without it: right-click a fence → **Settings…**, right-click the desktop → **Rust Desktop Icons** → **Settings…**, or start Rust Desktop Icons again from the Start menu |
+| Start with Windows, updates, language | Settings → **General** |
 
 ## Where your files are
 

@@ -1,10 +1,10 @@
 use crate::{
     domain::wallpaper::{Fit, Rect, source, thumb},
     shell::{
+        picture,
         reg::{reg_bytes, reg_dword},
         same_path,
     },
-    win::wide_path,
 };
 use std::{
     path::{Path, PathBuf},
@@ -12,8 +12,8 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::{COLORREF, GENERIC_READ, RECT},
-        Graphics::Imaging::*,
+        Foundation::{COLORREF, RECT},
+        Graphics::Imaging::{GUID_WICPixelFormat32bppBGR, WICBitmapInterpolationModeFant},
         System::{Com::*, Registry::RRF_RT_REG_BINARY},
         UI::Shell::*,
     },
@@ -21,7 +21,7 @@ use windows::{
 };
 
 const SMALL: u32 = 480;
-const DESKTOP: &str = r"Control Panel\Desktop";
+pub const DESKTOP: &str = r"Control Panel\Desktop";
 
 pub struct Picture {
     pub size: (i32, i32),
@@ -50,20 +50,11 @@ fn owned(p: PWSTR) -> Option<PathBuf> {
 }
 
 fn read(p: &Path) -> Result<Picture> {
-    unsafe {
-        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let file = wic.CreateDecoderFromFilename(PCWSTR(wide_path(p).as_ptr()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
-        let (frame, mut size) = (file.GetFrame(0)?, (0, 0));
-        frame.GetSize(&mut size.0, &mut size.1)?;
-        let (w, h) = thumb(size, SMALL);
-        let (scaler, out) = (wic.CreateBitmapScaler()?, wic.CreateFormatConverter()?);
-        scaler.Initialize(&frame, w, h, WICBitmapInterpolationModeFant)?;
-        out.Initialize(&scaler, &GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, None, 0., WICBitmapPaletteTypeCustom)?;
-        let mut bytes = vec![0u8; (w * h * 4) as usize];
-        out.CopyPixels(std::ptr::null(), w * 4, &mut bytes)?;
-        let px = bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
-        Ok(Picture { size: (size.0 as i32, size.1 as i32), small: (w as i32, h as i32), px })
-    }
+    let picture::Open { wic, frame, size, .. } = picture::open(p)?;
+    let small = thumb(size, SMALL);
+    let out = picture::scaled(&wic, &frame.cast()?, small, WICBitmapInterpolationModeFant)?;
+    let (small, out) = ((small.0 as i32, small.1 as i32), picture::converted(&wic, &out, &GUID_WICPixelFormat32bppBGR)?);
+    Ok(Picture { size: (size.0 as i32, size.1 as i32), small, px: picture::pixels(&out, (0, 0, small.0, small.1))? })
 }
 
 fn kept(p: &Path) -> Option<PathBuf> {

@@ -1,9 +1,11 @@
+mod briefs;
 mod copy;
 mod files;
 mod path;
 pub mod pins;
 
 use crate::domain::{Config, Tab};
+pub use briefs::{prune_stills, still};
 pub use copy::{PART, STAGED, copy_into, passing};
 #[cfg(test)]
 use copy::{copying, relocate};
@@ -233,7 +235,7 @@ fn ours(name: &str) -> bool {
         || name.ends_with(".log")
         || name.ends_with(".log.old")
         || name.starts_with("rdi_hook-")
-        || pins::ours(name)
+        || briefs::ours(name)
         || name.starts_with(crate::update::PACKAGE) && name.ends_with(".msi")
 }
 
@@ -261,6 +263,8 @@ pub fn remove_app_files() {
     clear(&r.join("hook"));
     clear(&r.join("installer"));
     clear(&r.join("pins"));
+    clear(&r.join(briefs::STILLS));
+    crate::player::FOLDERS.iter().for_each(|d| _ = fs::remove_dir_all(r.join(d)));
     clear(&r);
 }
 

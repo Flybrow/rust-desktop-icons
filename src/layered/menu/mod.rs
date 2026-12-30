@@ -43,11 +43,19 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
 }
 
 pub fn track(owner: HWND, m: HMENU, at: (i32, i32), rtl: bool) -> usize {
+    shown(owner, m, level::Spot::Point(at, rtl), rtl)
+}
+
+pub fn track_under(owner: HWND, m: HMENU, anchor: RECT, rtl: bool) -> usize {
+    shown(owner, m, level::Spot::Under(anchor, rtl), rtl)
+}
+
+fn shown(owner: HWND, m: HMENU, at: level::Spot, rtl: bool) -> usize {
     activate(owner);
     let front = front();
     LEVELS.with_borrow_mut(|s| s.rtl = rtl);
     REBUILT.set(None);
-    let out = open(owner, m, level::Spot::Point(at, rtl)).and_then(|root| {
+    let out = open(owner, m, at).and_then(|root| {
         unsafe { SetCapture(root) };
         run((owner, front), root)
     });

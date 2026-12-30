@@ -41,6 +41,18 @@ impl Side {
         if self.vertical() { [tr, br, bl, tl] } else { [tl, tr, br, bl] }
     }
 
+    pub fn split_radii(self, [tl, tr, br, bl]: [i32; 4]) -> ([i32; 4], [i32; 4]) {
+        let near = match self {
+            Side::Top => [true, true, false, false],
+            Side::Bottom => [false, false, true, true],
+            Side::Left => [true, false, false, true],
+            Side::Right => [false, true, true, false],
+        };
+        let all = [tl, tr, br, bl];
+        let part = |bar: bool| std::array::from_fn(|i| if near[i] == bar { all[i] } else { 0 });
+        (part(true), part(false))
+    }
+
     pub fn room(self, (x0, y0, x1, y1): Rect, bar: i32, (l, t, r, b): Rect) -> bool {
         match self {
             Side::Top => y0 - bar >= t,

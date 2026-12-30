@@ -33,13 +33,13 @@ pub fn submenu(a: &mut App, m: HMENU) {
 pub fn handle(id: usize) -> bool {
     match id {
         SAVE => {
-            if edit(|a| a.cfg.snapshot(stamp(false))) == Some(false) {
+            if edit(|a| a.cfg.landed(|c| c.snapshot(stamp(false)))) == Some(false) {
                 crate::report::tell(T::TooManyLayouts, "");
             }
         }
         k if (RESTORE..RESTORE + MAX).contains(&k) => {
             change(|c| {
-                c.restore(k - RESTORE);
+                c.landed(|c| c.restore(k - RESTORE));
             });
             rebuild();
         }

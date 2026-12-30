@@ -11,11 +11,6 @@ pub fn guids(b: &[u8]) -> Vec<String> {
     b.as_chunks::<16>().0.iter().filter_map(|c| guid(c)).collect()
 }
 
-pub fn utf16z(b: &[u8]) -> Option<String> {
-    let w: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
-    Some(String::from_utf16_lossy(&w).trim().to_string()).filter(|s| !s.is_empty())
-}
-
 impl Fence {
     pub fn shown_on(&self, current: Option<&str>, all: &[String]) -> bool {
         match (self.desktop.as_deref(), current) {
@@ -65,8 +60,6 @@ mod tests {
         b.extend([0u8; 16]);
         assert_eq!(guids(&b).len(), 2);
         assert_eq!(guid(&b[..10]), None);
-        let name: Vec<u8> = "Travail\0x".encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
-        assert_eq!((utf16z(&name).as_deref(), utf16z(&[0, 0]), utf16z(&[32, 0])), (Some("Travail"), None, None));
         let mut f = Fence::new(1, "A", (0, 0, 100, 100), Look::default());
         let all = ["{ABC}".to_string(), "{DEF}".to_string()];
         assert!(f.shown_on(Some("{X}"), &all) && f.shown_on(None, &all));

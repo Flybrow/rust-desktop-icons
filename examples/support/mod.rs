@@ -1,10 +1,13 @@
 #![allow(dead_code, unused_imports)]
 mod appbar;
 pub mod apps;
+pub mod camera;
 pub mod clip;
 mod cover;
 pub mod desk;
 pub mod dump;
+pub mod engine;
+pub mod film;
 mod grab;
 mod input;
 pub mod link;
@@ -12,17 +15,20 @@ pub mod menu;
 pub mod perf;
 pub mod run;
 pub mod settings;
+pub mod shown;
 pub mod source;
+mod tray;
 pub mod usage;
 
 pub use appbar::reserve;
-pub use cover::{cover, sheet, uncover, window};
-pub use grab::{brightness, capture, grab};
+pub use cover::{cover, lift, sheet, uncover, window};
+pub use grab::{brightness, capture, grab, painted};
 pub use input::{
-    chord, click, ctrl_wheel, cursor, double_click, drag, drag_with, fling, glide, hold, hop, point, press, right, right_click,
+    chord, click, ctrl_wheel, cursor, double_click, drag, drag_with, fling, glide, hold, hop, point, press, right, right_click, right_drag,
     right_flick, show_desktop, type_text, wheel, wheel_by, wheels,
 };
 pub use link::shortcut;
+pub use tray::{WM_TRAY, explorer_restarted, taskbar_while_opening, tray, tray_icon, trays};
 
 use std::{
     fs,
@@ -92,7 +98,12 @@ pub fn poll<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
 }
 
 pub fn animate() {
-    unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(1 as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap() };
+    windows_moves(true);
+}
+
+pub fn windows_moves(on: bool) {
+    let on = Some(on as usize as _);
+    unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, on, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap() };
 }
 
 pub fn work() -> RECT {
@@ -100,6 +111,10 @@ pub fn work() -> RECT {
     let mut r = RECT::default();
     unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap() };
     r
+}
+
+pub fn front() -> HWND {
+    unsafe { GetForegroundWindow() }
 }
 
 pub fn class(h: HWND) -> String {
@@ -132,10 +147,6 @@ pub fn windows_all(pid: u32, name: &str) -> Vec<HWND> {
     find(pid, name, true)
 }
 
-pub fn trays(pid: u32) -> Vec<HWND> {
-    ["RustDesktopIcons.Tray.dev", "RustDesktopIcons.Tray"].iter().flat_map(|c| windows_all(pid, c)).collect()
-}
-
 pub fn quit(app: &mut Child) {
     for h in trays(app.id()) {
         let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
@@ -153,7 +164,12 @@ pub fn quit(app: &mut Child) {
 pub fn rect(h: HWND) -> RECT {
     let mut r = RECT::default();
     let _ = unsafe { GetWindowRect(h, &mut r) };
-    r
+    let corner = |name| {
+        let both = unsafe { GetPropW(h, name) }.0 as i64;
+        (r.left + both as i32, r.top + (both >> 32) as i32)
+    };
+    let ((left, top), (right, bottom)) = (corner(windows::core::w!("RDI_FROM")), corner(windows::core::w!("RDI_TO")));
+    if (right, bottom) == (r.left, r.top) { r } else { RECT { left, top, right, bottom } }
 }
 
 pub fn drawn(h: HWND) -> bool {
@@ -181,7 +197,7 @@ pub fn free_desktop_spot(avoid: &[RECT]) -> Option<(i32, i32)> {
     let icons: Vec<(i32, i32)> = desk::positions().into_iter().map(|(_, p)| desk::screen(p)).collect();
     let w = work();
     let inside = |r: &RECT, (x, y): (i32, i32)| x > r.left - 150 && x < r.right + 150 && y > r.top - 150 && y < r.bottom + 150;
-    let on_icon = |p: &(i32, i32)| icons.iter().any(|q| (q.0 - 20..q.0 + 100).contains(&p.0) && (q.1 - 20..q.1 + 100).contains(&p.1));
+    let on_icon = |p: &(i32, i32)| icons.iter().any(|q| (q.0 - 20..q.0 + 130).contains(&p.0) && (q.1 - 20..q.1 + 130).contains(&p.1));
     let free = |p: &(i32, i32)| !avoid.iter().any(|r| inside(r, *p)) && on_desktop(*p);
     let spots: Vec<(i32, i32)> = (0..40)
         .flat_map(|i| {
@@ -189,23 +205,6 @@ pub fn free_desktop_spot(avoid: &[RECT]) -> Option<(i32, i32)> {
         })
         .collect();
     spots.iter().find(|p| !on_icon(p) && free(p)).or_else(|| spots.iter().find(|p| free(p))).copied()
-}
-
-pub const WM_TRAY: u32 = WM_APP + 1;
-
-pub fn tray(pid: u32, event: u32) {
-    for h in trays(pid) {
-        let _ = unsafe { PostMessageW(Some(h), WM_TRAY, WPARAM(0), LPARAM(event as isize)) };
-    }
-    thread::sleep(Duration::from_millis(400));
-}
-
-pub fn explorer_restarted(pid: u32) {
-    let msg = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
-    for h in trays(pid) {
-        let _ = unsafe { PostMessageW(Some(h), msg, WPARAM(0), LPARAM(0)) };
-    }
-    thread::sleep(Duration::from_millis(1500));
 }
 
 pub fn titled(part: &str) -> Vec<HWND> {

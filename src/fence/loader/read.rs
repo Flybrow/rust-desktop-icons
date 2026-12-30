@@ -60,7 +60,7 @@ fn thumb(p: &Path, m: &Meta, size: Option<i32>, prev: &Thumbs) -> Option<Arc<Thu
     shell::thumb::thumbnail(p, size).map(|t| Arc::new(Thumb { stamp, ..t }))
 }
 
-pub(super) fn load(tab: &Tab, how: How, faces: &Faces) -> Read {
+pub(super) fn load(tab: &Tab, px: i32, how: How, faces: &Faces) -> Read {
     if tab.note.is_some() {
         return Read::default();
     }
@@ -69,7 +69,10 @@ pub(super) fn load(tab: &Tab, how: How, faces: &Faces) -> Read {
     let dir = store::tab_dir(tab);
     let listed = store::list(&dir).ok();
     let root = if tab.portal.is_some() && listed.is_some() && !super::far(tab) { roots::of(&dir) } else { None };
-    Read { missing: listed.is_none(), items: items(tab, listed, how, faces), root }
+    let missing = listed.is_none();
+    let items = items(tab, listed, how, faces);
+    crate::perf::span("icons", 0, || shell::ready(items.iter().filter(|i| i.thumb.is_none()).map(|i| i.icon), px));
+    Read { missing, items, root }
 }
 
 fn items(tab: &Tab, listed: Option<Vec<PathBuf>>, (thumbs, rich, prev): How, faces: &Faces) -> Vec<Item> {
@@ -111,7 +114,7 @@ mod tests {
     }
 
     fn names(tab: &Tab) -> (Vec<String>, bool) {
-        let Read { items, missing, .. } = load(tab, (None, false, Thumbs::new()), &Faces::new());
+        let Read { items, missing, .. } = load(tab, 32, (None, false, Thumbs::new()), &Faces::new());
         (items.iter().map(|i| store::name(&i.path)).collect(), missing)
     }
 

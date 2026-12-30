@@ -93,7 +93,7 @@ impl Config {
         let mut fresh = || ids.take();
         let (x, y) = at.anchor(&src);
         let tabs = src.tabs.iter().map(|t| super::Tab { id: fresh(), order: vec![], pins: vec![], system: vec![], ..t.clone() }).collect();
-        let copy = Fence { id: fresh(), x, y, tabs, tab: 0, group: None, ..src };
+        let copy = Fence { id: fresh(), x, y, tabs, tab: 0, group: None, away: None, apart: None, ..src };
         self.fences.push(copy.clone());
         Some(copy)
     }

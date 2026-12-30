@@ -21,7 +21,11 @@ impl Kind {
     pub const ALL: [Kind; 9] =
         [Kind::Games, Kind::Apps, Kind::Images, Kind::Documents, Kind::Videos, Kind::Music, Kind::Archives, Kind::Folders, Kind::Other];
 
-    fn exts(self) -> &'static [&'static str] {
+    pub fn has(self, ext: &str) -> bool {
+        self.exts().contains(&ext)
+    }
+
+    pub fn exts(self) -> &'static [&'static str] {
         match self {
             Kind::Apps => &[
                 "exe",

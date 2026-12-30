@@ -8,7 +8,7 @@ use crate::{
         hide::{Desk, listview},
     },
     tray,
-    win::buttons_down,
+    win::{buttons_down, process_of},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -25,6 +25,7 @@ const TICK_MS: u32 = 3000;
 const SOON_MS: u32 = 30;
 const RETRY_MS: u32 = 250;
 const ABSENT_MS: u32 = 100;
+const ABSENT_TRIES: u8 = 50;
 
 const TRIES: u8 = 8;
 
@@ -39,6 +40,7 @@ thread_local! {
     static REVEAL: RefCell<Option<Reveal>> = const { RefCell::new(None) };
     static DONE: Cell<Option<u64>> = const { Cell::new(None) };
     static STACKED: Cell<Option<u64>> = const { Cell::new(None) };
+    static ABSENT: Cell<u8> = const { Cell::new(0) };
 }
 
 fn stacked_now() -> Option<u64> {
@@ -98,8 +100,7 @@ fn hook() {
         return;
     }
     unhook();
-    let mut pid = 0;
-    let tid = unsafe { GetWindowThreadProcessId(lv, Some(&mut pid)) };
+    let (pid, tid) = process_of(lv);
     if tid == 0 {
         return;
     }
@@ -155,7 +156,9 @@ pub fn apply() {
         return let_go();
     };
     timer(TICK, Some(TICK_MS));
-    let paths = match super::inject::push(&paths) {
+    let pushed = super::inject::push(&paths);
+    ABSENT.set(if matches!(pushed, Push::Absent) { ABSENT.get().saturating_add(1) } else { 0 });
+    let paths = match pushed {
         Push::Done(n) if n >= paths.len() => {
             DONE.set(pins());
             uncover_freed(paths);
@@ -164,7 +167,7 @@ pub fn apply() {
         }
         Push::Done(n) => paths[n..].to_vec(),
         Push::Pending => return,
-        Push::Absent => return timer(SOON, Some(ABSENT_MS)),
+        Push::Absent => return timer(SOON, (ABSENT.get() < ABSENT_TRIES).then_some(ABSENT_MS)),
         Push::Failed => paths,
     };
     hook();

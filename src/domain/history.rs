@@ -32,7 +32,22 @@ pub struct History {
     paused: Vec<Option<(Step, usize, bool)>>,
 }
 
+fn keep_play(before: &mut Config, now: &Config) {
+    let tabs = |c: &'_ Config| {
+        c.fences.iter().flat_map(|f| &f.tabs).filter_map(|t| Some((t.id, t.media.as_ref()?.play.clone()))).collect::<Vec<_>>()
+    };
+    let plays: std::collections::HashMap<_, _> = tabs(now).into_iter().collect();
+    for t in before.fences.iter_mut().flat_map(|f| &mut f.tabs) {
+        if let (Some(m), Some(play)) = (&mut t.media, plays.get(&t.id)) {
+            m.play = play.clone();
+        }
+    }
+}
+
 pub fn keep_tabs(mut before: Config, now: &Config) -> Config {
+    before.land_all();
+    before.refloat(now.afloat());
+    keep_play(&mut before, now);
     for f in &mut before.fences {
         let shown = now.fences.iter().find(|n| n.id == f.id).map(|n| n.active().id);
         if let Some(i) = shown.and_then(|id| f.tabs.iter().position(|t| t.id == id)) {
@@ -50,7 +65,12 @@ fn changed(before: &Config, now: &Config) -> bool {
     for (f, n) in same_tabs.fences.iter_mut().zip(&now.fences).filter(|(f, n)| f.id == n.id) {
         f.tab = n.tab;
     }
+    keep_play(&mut same_tabs, now);
     let mut now = now.clone();
+    for c in [&mut same_tabs, &mut now] {
+        c.land_all();
+        c.fences.iter_mut().for_each(|f| f.apart = None);
+    }
     let unnumbered = |c: &mut Config| c.fences.iter_mut().flat_map(|f| &mut f.tabs).flat_map(|t| &mut t.pins).for_each(|p| p.id = 0);
     unnumbered(&mut same_tabs);
     unnumbered(&mut now);

@@ -49,6 +49,7 @@ pub fn icons(u: &mut Ui) {
 }
 
 pub fn motions(u: &mut Ui) {
+    support::animate();
     u.page(4);
     let rows = [
         ("Mouse over an icon", "Hover"),
@@ -61,6 +62,8 @@ pub fn motions(u: &mut Ui) {
         ("Size when changing tabs", "Size"),
         ("Chameleon mode fade", "Fade"),
         ("Active tab mark", "Tabs"),
+        ("Photos and videos", "Photos"),
+        ("Animated wallpaper", "Live"),
         ("Opening menus", "Menus"),
     ];
     for (label, name) in rows {
@@ -129,6 +132,18 @@ pub fn look(u: &mut Ui) {
     );
     u.row("Color from the wallpaper");
     u.until(|c| c["look"]["wallpaper"] == false);
+    u.row("Background picture");
+    u.pick(&["Choose a picture…"]);
+    let chosen =
+        u.until(|c| c["look"]["picture"].as_str().is_some_and(|p| p.ends_with(".json")) && f(c, 1, "picture") == c["look"]["picture"]);
+    u.check(chosen, "Default appearance → Background picture applies to every fence");
+    u.row("Opacity of the picture");
+    u.pick(&["70%"]);
+    let near = |v: &serde_json::Value| v.as_u64().is_some_and(|a| a.abs_diff(178) <= 2);
+    u.check(u.until(|c| near(&c["look"]["picture_alpha"]) && near(&f(c, 1, "picture_alpha"))), "its opacity is saved on its own");
+    u.row("Background picture");
+    u.pick(&["None"]);
+    u.check(u.until(|c| c["look"]["picture"].is_null() && f(c, 1, "picture").is_null()), "None takes the picture away");
     u.row("Corners");
     u.pick(&["Square"]);
     u.check(

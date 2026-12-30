@@ -38,6 +38,19 @@ pub fn premultiplied(px: &mut [u32]) {
     }
 }
 
+pub fn full_range(px: &mut [u32]) {
+    let parts = |p: u32| [p >> 16 & 0xFF, p >> 8 & 0xFF, p & 0xFF];
+    let beyond = px.iter().flat_map(|p| parts(*p)).filter(|v| !(6..=249).contains(v)).count();
+    if beyond * 100 > px.len() * 3 {
+        return;
+    }
+    let k = |v: u32| ((v.max(16) - 16) * 255 / 219).min(255);
+    for p in px {
+        let [r, g, b] = parts(*p).map(k);
+        *p = *p & 0xFF00_0000 | r << 16 | g << 8 | b;
+    }
+}
+
 pub fn tint(px: &mut [u32], color: u32) {
     let t = premul(color, 255) & 0xFF_FFFF;
     for p in px.iter_mut().filter(|p| **p >> 24 != 0) {
@@ -50,6 +63,16 @@ pub fn tint(px: &mut [u32], color: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_of_a_film_gets_its_black_and_white_back() {
+        let mut px = [0xFF10_1010, 0xFFEB_EBEB, 0xFF7D_7D7D, 0xFF0C_10F0].repeat(50);
+        full_range(&mut px);
+        assert_eq!(px[..4], [0xFF00_0000, 0xFFFF_FFFF, 0xFF7E_7E7E, 0xFF00_00FF]);
+        let mut done = [0xFF00_0000, 0xFFFF_FFFF, 0xFF80_8080].repeat(50);
+        full_range(&mut done);
+        assert_eq!(done[..3], [0xFF00_0000, 0xFFFF_FFFF, 0xFF80_8080], "a full picture stays as it is");
+    }
 
     #[test]
     fn cleartype_to_gray() {

@@ -17,6 +17,9 @@ pub(super) fn copy(sel: &[std::path::PathBuf], cut: bool) {
 }
 
 fn paste(h: HWND) {
+    if super::media::active(h) {
+        return super::media::paste(h);
+    }
     let (Some((files, cut)), Some(f)) = (clip::get(), fence_of(h)) else { return };
     let t = &super::browse::tab(h, f.active().clone());
     if t.note.is_some() {
@@ -54,6 +57,9 @@ pub(super) fn delete(h: HWND, sel: &[std::path::PathBuf], shift: bool) {
 pub(super) fn handle(h: HWND, vk: u16) -> bool {
     super::press::cancel(h);
     let (ctrl, shift, k) = (key_down(VK_CONTROL) && !key_down(VK_MENU), key_down(VK_SHIFT), VIRTUAL_KEY(vk));
+    if super::media::key(h, k, (ctrl, shift)) {
+        return true;
+    }
     let all: Vec<_> = select::selection(h).into_iter().collect();
     let sel: Vec<_> = all.iter().filter(|p| crate::domain::system::Sys::of(p).is_none()).cloned().collect();
     match k {

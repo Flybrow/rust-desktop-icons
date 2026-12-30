@@ -88,6 +88,7 @@ pub fn adopt(make: impl FnOnce(&Config) -> Imported) {
     visibility::hotkeys::register();
     visibility::sync_dblclick();
     visibility::privacy::sync(true);
-    app::register_verb();
+    app::offer_menus();
+    crate::tray::show_icon();
     report::failures(T::ErrMove, &errors);
 }

@@ -1,8 +1,6 @@
 use super::*;
 use support::{answer, double_click, menu, saved, settings, type_text};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, HWND_TOPMOST, SWP_NOSIZE, SetWindowPos, WM_LBUTTONDBLCLK, WM_RBUTTONUP,
-};
+use windows::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOSIZE, SetWindowPos, WM_LBUTTONDBLCLK, WM_RBUTTONUP};
 
 const SEARCH: [VIRTUAL_KEY; 4] = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_F12];
 
@@ -111,7 +109,7 @@ pub fn outside(f: &mut Fails) {
     let opened = menu::open();
     sleep(700);
     focus(other);
-    let ahead = unsafe { GetForegroundWindow() } == other;
+    let ahead = support::front() == other;
     let ms = until(&|| menu::drawn_windows().is_empty());
     let text = format!("a program that comes to the front by itself closes the tray menu at once (in front {ahead}, {ms} ms)");
     check(f, opened && ahead && ms < 700, &text);
@@ -120,7 +118,7 @@ pub fn outside(f: &mut Fails) {
     let opened = settings::row(set, &r.data, "Title alignment", false) && wait(3, list);
     sleep(700);
     focus(other);
-    let ahead = unsafe { GetForegroundWindow() } == other;
+    let ahead = support::front() == other;
     let ms = until(&|| !list());
     let text = format!("a program that comes to the front by itself closes an open list at once (in front {ahead}, {ms} ms)");
     check(f, opened && ahead && ms < 700, &text);

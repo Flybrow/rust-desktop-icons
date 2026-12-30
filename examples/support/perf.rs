@@ -3,13 +3,16 @@ use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerforma
 
 pub type Line = (f64, isize, String, f64);
 
+pub fn ms(ticks: i64) -> f64 {
+    let mut f = 0i64;
+    let _ = unsafe { QueryPerformanceFrequency(&mut f) };
+    ticks as f64 * 1000. / f as f64
+}
+
 pub fn now() -> f64 {
-    let (mut t, mut f) = (0i64, 0i64);
-    unsafe {
-        let _ = QueryPerformanceCounter(&mut t);
-        let _ = QueryPerformanceFrequency(&mut f);
-    }
-    t as f64 * 1000. / f as f64
+    let mut t = 0i64;
+    let _ = unsafe { QueryPerformanceCounter(&mut t) };
+    ms(t)
 }
 
 pub fn log(data: &Path) -> Vec<Line> {

@@ -1,6 +1,7 @@
 mod dblclick;
 pub mod desks;
 pub mod hotkeys;
+pub mod mouse;
 mod overlay;
 pub mod privacy;
 
@@ -39,7 +40,7 @@ pub fn peeking() -> bool {
 
 fn show_all(show: bool) {
     let cmd = if show { SW_SHOWNOACTIVATE } else { SW_HIDE };
-    for h in fence::hwnds().into_iter().filter(|h| !show || desks::shown(*h)) {
+    for h in fence::hwnds().into_iter().filter(|h| if show { desks::shown(*h) } else { !fence::afloat(*h) }) {
         let _ = unsafe { ShowWindow(h, cmd) };
     }
     if show {
@@ -148,13 +149,13 @@ pub fn message(m: u32, wp: WPARAM, lp: LPARAM) -> bool {
         WM_HOTKEY => hotkeys::fired(wp.0 as i32),
         WM_TIMER if wp.0 == PEEK_TIMER => {
             let fg = front();
-            if !fg.is_invalid() && !ours(fg) {
+            if !fg.is_invalid() && !ours(fg) && !fence::film_window(fg) {
                 end_peek();
             }
         }
-        dblclick::WM_DESKDBL if wp.0 == 1 => dblclick::failed(lp),
+        dblclick::WM_DESKDBL if wp.0 == 1 => mouse::failed(lp),
         dblclick::WM_DESKDBL => dblclick::received(lp),
-        WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => dblclick::restart(),
+        WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => mouse::restart(),
         WM_TIMER if wp.0 == dblclick::TIMER => dblclick::check(),
         WM_TIMER if wp.0 == desks::TIMER => desks::poll(),
         desks::WM_DESKS => desks::woke(wp),
@@ -191,5 +192,5 @@ pub fn recover() {
 pub fn shutdown() {
     end_peek();
     reveal();
-    dblclick::stop();
+    mouse::stop();
 }

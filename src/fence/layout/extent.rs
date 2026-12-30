@@ -1,9 +1,9 @@
-use super::super::{cell, label_font, metrics, view};
+use super::super::{cell, label_font, metrics, modes, view};
 use super::{EDGE, GAP, MARGIN, bar, bare, outside};
 use crate::{
     app::{App, View, with},
     domain::{
-        Fence,
+        Fence, Look,
         columns::Mode,
         grid,
         side::{Geo, Side},
@@ -14,6 +14,11 @@ use windows::Win32::Foundation::*;
 
 pub(in crate::fence) fn chrome(h: HWND, vertical: bool) -> i32 {
     (if bare(h) || outside(h) > 0 { 0 } else { bar(h) }) + scale(h, GAP + if vertical { 4 } else { EDGE })
+}
+
+pub fn grid_of(look: &Look, s: impl Fn(i32) -> i32) -> Option<(i32, i32)> {
+    let bar = if look.borderless { 0 } else { look.bar_px() };
+    (!look.list).then(|| (s(modes::cell_of(look, Mode::Icons).0), s(bar) + s(GAP + EDGE)))
 }
 
 pub(in crate::fence) fn tail(a: &mut App, h: HWND, w: i32, (cell, icon): (i32, i32)) -> i32 {

@@ -7,7 +7,7 @@ use crate::{
     domain::{Fence, Look, Spot, hotkey::Slot, icons, motions::Motion, short::Entry},
     i18n::{self, T},
     layered::glyph as g,
-    prefs,
+    prefs, store,
 };
 
 const LOOK: usize = 1;
@@ -39,7 +39,7 @@ fn rules(a: &App) -> Vec<Row> {
     for (f, t, place) in c.targets() {
         let kinds: Vec<&str> = c.tab(f, t).map_or(vec![], |t| t.kinds.iter().map(|k| a.t(i18n::kind(*k))).collect());
         let value = if kinds.is_empty() { a.t(T::None).into() } else { kinds.join(", ") };
-        rows.push(row(&place, Ctl::Value(value), Act::Rule(f, t), g::FOLDER).about(a.t(T::DRule)));
+        rows.push(row(&place, Ctl::Value(value), Act::Rule(f, t), g::folder()).about(a.t(T::DRule)));
     }
     rows.push(header(a.t(T::RulesByName)));
     for (i, r) in c.name_rules.iter().enumerate() {
@@ -110,13 +110,13 @@ fn menu_page(a: &App) -> Vec<Row> {
     ]
 }
 
-fn motion_page(a: &App) -> Vec<Row> {
+fn motion_page(a: &App, windows: bool) -> Vec<Row> {
     let one = |m: &Motion| {
         let ((name, desc), glyph) = (i18n::motion(*m), super::rows::motion(*m));
-        row(a.t(name), Ctl::Toggle(a.cfg.moves(*m)), Act::Motion(*m), glyph).about(a.t(desc))
+        row(a.t(name), Ctl::Toggle(a.cfg.moves(*m, windows)), Act::Motion(*m), glyph).about(a.t(desc))
     };
-    let mut rows: Vec<Row> = (!crate::win::animations()).then(|| note(a.t(T::MotionsOff))).into_iter().collect();
-    rows.push(row(a.t(T::MAll), Ctl::Toggle(a.cfg.any_moves()), Act::Motions, g::BOLT).about(a.t(T::DMAll)));
+    let mut rows: Vec<Row> = (!windows).then(|| note(a.t(T::MotionsOff))).into_iter().collect();
+    rows.push(row(a.t(T::MAll), Ctl::Toggle(a.cfg.all_move(windows)), Act::Motions, g::BOLT).about(a.t(T::DMAll)));
     rows.push(header(a.t(T::IconsPage)));
     rows.extend(Motion::ICONS.iter().map(one));
     rows.push(header(a.t(T::Fences)));
@@ -137,12 +137,14 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
         0 => vec![
             row(a.t(T::Language), Ctl::Value(prefs::lang_name(a).into()), Act::Lang, g::GLOBE).about(a.t(T::DLanguage)),
             row(a.t(T::Autostart), Ctl::Toggle(c.autostart), Act::Autostart, g::POWER).about(a.t(T::DAutostart)),
+            row(a.t(T::ClickMenus), Ctl::Toggle(c.windows_menus), Act::ClickMenus, g::MOUSE).about(a.t(T::DClickMenus)),
+            row(a.t(T::HideTray), Ctl::Toggle(c.hide_tray), Act::HideTray, g::HIDE).about(a.t(T::DHideTray)),
             header(a.t(T::Updates)),
             row(a.t(T::AutoUpdate), Ctl::Toggle(c.auto_update), Act::AutoUpdate, g::DOWNLOAD).about(a.t(T::DAutoUpdate)),
             row(a.t(T::CheckUpdates), Ctl::Value(format!("v{}", env!("CARGO_PKG_VERSION"))), Act::Check, g::REFRESH).about(a.t(T::DCheck)),
             header(a.t(T::Backup)),
             row(a.t(T::Export), Ctl::Button, Act::Export, g::DOWNLOAD).about(a.t(T::DExport)),
-            row(a.t(T::Import), Ctl::Button, Act::Import, g::FOLDER).about(a.t(T::DImport)),
+            row(a.t(T::Import), Ctl::Button, Act::Import, g::folder()).about(a.t(T::DImport)),
         ],
         1 => vec![
             note(a.t(T::LookNote)),
@@ -151,6 +153,10 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             row(a.t(T::Theme), Ctl::Value(a.t(i18n::theme(c.theme)).into()), Act::Theme, g::COLOR).about(a.t(T::DTheme)),
             row(a.t(T::Color), Ctl::Swatch(Some(l.color)), Act::Color, g::COLOR).about(a.t(T::DColor)),
             row(a.t(T::Wallpaper), Ctl::Toggle(l.wallpaper), Act::Wallpaper, g::PICTURE).about(a.t(T::DWallpaper)),
+            row(a.t(T::Picture), Ctl::Value(l.picture.as_deref().map_or(a.t(T::None).into(), store::name)), Act::Picture, g::PICTURE)
+                .about(a.t(T::DPicture)),
+            row(a.t(T::PictureOpacity), Ctl::Value(Look::label(Look::percent_of(l.picture_alpha))), Act::PictureAlpha, g::OPACITY)
+                .about(a.t(T::DPictureOpacity)),
             header(a.t(T::GTransparency)),
             row(a.t(T::Opacity), Ctl::Value(Look::label(l.percent())), Act::Opacity, g::OPACITY).about(a.t(T::DOpacity)),
             row(a.t(T::Chameleon), Ctl::Toggle(l.chameleon), Act::Chameleon, g::EYE).about(a.t(T::DChameleon)),
@@ -196,7 +202,7 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             row(a.t(T::BarHover), Ctl::Toggle(l.bar_hover), Act::BarHover, g::HIDE).about(a.t(T::DBarHover)),
             row(a.t(T::Borderless), Ctl::Toggle(l.borderless), Act::Borderless, g::FULL).about(a.t(T::DBorderless)),
         ],
-        4 => motion_page(a),
+        4 => motion_page(a, crate::win::animations()),
         5 => vec![
             note(a.t(T::LookNote)),
             row(a.t(T::AutoHeight), Ctl::Toggle(l.auto_height), Act::AutoHeight, g::HEIGHT).about(a.t(T::DAutoHeight)),
@@ -206,7 +212,7 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             note(a.t(T::LookNote)),
             row(a.t(T::OpenItems), Ctl::Value(a.t(i18n::click(l.click)).into()), Act::Click, g::MOUSE).about(a.t(T::DOpenItems)),
             header(a.t(T::KFolders)),
-            row(a.t(T::Browse), Ctl::Toggle(l.browse), Act::Browse, g::FOLDER).about(a.t(T::DBrowse)),
+            row(a.t(T::Browse), Ctl::Toggle(l.browse), Act::Browse, g::folder()).about(a.t(T::DBrowse)),
             row(a.t(T::Home), Ctl::Toggle(l.home), Act::Home, g::UNDO).about(a.t(T::DHome)),
             header(a.t(T::Search).trim_end_matches('…')),
             row(a.t(T::TypeFilter), Ctl::Toggle(c.type_filter), Act::TypeFilter, g::SEARCH).about(a.t(T::DTypeFilter)),
@@ -214,7 +220,9 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
         7 => menu_page(a),
         8 => vec![
             header(a.t(T::GFiles)),
-            row(a.t(T::KeepOnDesktop), Ctl::Toggle(c.keep_on_desktop), Act::KeepOnDesktop, g::FOLDER).about(a.t(T::DKeep)),
+            row(a.t(T::KeepOnDesktop), Ctl::Toggle(c.keep_on_desktop), Act::KeepOnDesktop, g::folder()).about(a.t(T::DKeep)),
+            header(a.t(T::NewFence)),
+            row(a.t(T::Lasso), Ctl::Toggle(c.lasso), Act::Lasso, g::VIEW).about(a.t(T::DLasso)),
             header(a.t(T::GScreens)),
             row(a.t(T::ScreenChange), Ctl::Value(adapt_label(a, c.screen_adapt).into()), Act::Screens, g::PC).about(a.t(T::DScreens)),
             header(a.t(T::GHide)),
@@ -235,6 +243,7 @@ pub fn build(a: &App, page: usize) -> Vec<Row> {
             ]
         }
     });
+    rows.retain(|r| r.act != Some(Act::PictureAlpha) || l.picture.is_some());
     match fence {
         Some(f) => fenced(a, f, page, rows),
         None => rows,

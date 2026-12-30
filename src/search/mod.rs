@@ -134,7 +134,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             }
         }
         WM_LBUTTONUP => row_at(h, xy(lp)).iter().for_each(|&i| launch(i)),
-        WM_ACTIVATE if wp.0 & 0xFFFF == WA_INACTIVE as usize => {
+        WM_ACTIVATE if wp.0 & 0xFFFF == WA_INACTIVE as usize && !loose() => {
             let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         }
         WM_DPICHANGED => {

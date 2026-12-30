@@ -64,6 +64,15 @@ fn key() -> impl Strategy<Value = String> {
         "cloud_asked",
         "click",
         "note",
+        "media",
+        "from",
+        "play",
+        "pos",
+        "secs",
+        "away",
+        "apart",
+        "home",
+        "picture",
         "view",
         "corner",
         "glass",
@@ -83,6 +92,8 @@ fn key() -> impl Strategy<Value = String> {
         "lang",
         "roll_ms",
         "still",
+        "lively",
+        "lasso",
         "name_rules",
         "screens",
         "layouts",
@@ -272,7 +283,7 @@ proptest! {
     }
 
     #[test]
-    fn damaged_real_configs_load_safely(which in 0..super::upgrade::FIXTURES.len(), path in prop::collection::vec(0..12usize, 1..5), v in json()) {
+    fn damaged_real_configs_load_safely(which in 0..super::upgrade::FIXTURES.len(), path in prop::collection::vec(0..12usize, 1..8), v in json()) {
         let mut root: Value = serde_json::from_str(super::upgrade::FIXTURES[which].1).unwrap();
         let mut pointer = String::new();
         for k in path {

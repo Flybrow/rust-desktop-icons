@@ -5,6 +5,7 @@ use super::{
     inherit::Field,
     kind::Kind,
     matching::Expire,
+    media::{Media, away::Away},
     order::Sort,
     pins::Pin,
     screens::Rect,
@@ -47,6 +48,8 @@ pub struct Tab {
     pub columns: Option<Vec<Column>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "compat::or_default")]
+    pub media: Option<Media>,
 }
 
 impl Tab {
@@ -88,6 +91,10 @@ pub struct Fence {
     pub group: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub desktop: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "compat::or_default")]
+    pub away: Option<Away>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "compat::or_default")]
+    pub apart: Option<Rect>,
 }
 
 impl Default for Fence {
@@ -109,6 +116,8 @@ impl Default for Fence {
             custom: None,
             group: None,
             desktop: None,
+            away: None,
+            apart: None,
         }
     }
 }
@@ -123,7 +132,7 @@ impl Fence {
     pub const MIN: (i32, i32) = (120, 80);
 
     pub fn bar(&self) -> i32 {
-        if self.look.glass { 40 } else { 34 }
+        self.look.bar_px()
     }
 
     pub fn strip(&self, [x, y, w, h]: Rect, bar: i32) -> Rect {
@@ -165,15 +174,15 @@ impl Fence {
     }
 
     pub fn holds_items(&self) -> bool {
-        self.tabs.iter().any(|t| t.note.is_none())
+        self.tabs.iter().any(Tab::items)
     }
 
     pub fn zooms(&self) -> bool {
-        self.active().note.is_none() && matches!(self.mode(), Mode::Icons | Mode::List)
+        self.active().items() && matches!(self.mode(), Mode::Icons | Mode::List)
     }
 
     pub fn auto_height(&self) -> bool {
-        self.look.auto_height && (!self.vertical || self.mode() == Mode::Icons)
+        self.look.auto_height && self.active().media.is_none() && (!self.vertical || self.mode() == Mode::Icons)
     }
 
     pub fn active_mut(&mut self) -> &mut Tab {
@@ -183,6 +192,7 @@ impl Fence {
 
     pub(super) fn sanitized(mut self) -> Self {
         [self.x, self.y, self.w, self.h] = Self::bounded([self.x, self.y, self.w, self.h]);
+        self.apart = self.apart.map(Self::bounded);
         self.look = self.look.sanitized();
         if self.tabs.is_empty() {
             self.tabs.push(Tab { id: self.id, title: std::mem::take(&mut self.title), ..Tab::default() });

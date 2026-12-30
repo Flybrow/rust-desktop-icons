@@ -80,7 +80,7 @@ impl Config {
     pub fn move_targets(&self, here: Option<(u64, u64)>) -> Vec<(u64, Tab, String)> {
         self.fences
             .iter()
-            .flat_map(|f| f.tabs.iter().filter(|t| t.note.is_none()).map(move |t| (f.id, t.clone(), super::search::place(f, t.id))))
+            .flat_map(|f| f.tabs.iter().filter(|t| t.items()).map(move |t| (f.id, t.clone(), super::search::place(f, t.id))))
             .filter(|(f, t, _)| Some((*f, t.id)) != here)
             .collect()
     }

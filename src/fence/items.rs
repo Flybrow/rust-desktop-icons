@@ -1,4 +1,8 @@
-use super::{fence_of, layout, loader, render, update, view};
+use super::{
+    fence_of, layout, loader,
+    paint::{Due, touch},
+    update, view,
+};
 use crate::app::with;
 use crate::domain::grid::Flow;
 use crate::domain::inherit::Field;
@@ -73,7 +77,7 @@ fn shell_menu() -> bool {
 }
 
 pub(super) fn warm(h: HWND) {
-    if menu::warmed() || !shell_menu() {
+    if menu::warmed() || !shell_menu() || view(h, |v| v.inside) != Some(true) {
         return;
     }
     let first = view(h, |v| {
@@ -84,14 +88,16 @@ pub(super) fn warm(h: HWND) {
 }
 
 pub(super) fn hover(h: HWND, i: Option<usize>) {
-    let Some(Some(changed)) =
-        view(h, |v| (std::mem::replace(&mut v.hover, i) != i).then(|| i.and_then(|k| v.items.get(k)).map(|it| it.path.clone())))
-    else {
-        return;
-    };
-    if let Some(p) = changed.as_ref().filter(|p| shell_menu() && Sys::of(p).is_none() && !loader::gap(p)) {
+    let changed = view(h, |v| {
+        let was = std::mem::replace(&mut v.hover, i);
+        let path = |i: Option<usize>| i.and_then(|k| v.items.get(k)).map(|it| it.path.clone());
+        (was != i).then(|| (path(was), path(i)))
+    });
+    let Some((left, now)) = changed.flatten() else { return };
+    if let Some(p) = now.as_ref().filter(|p| shell_menu() && Sys::of(p).is_none() && !loader::gap(p)) {
         menu::warm(p);
     }
-    super::fx::start(h, changed, crate::domain::motion::Kind::Hover);
-    render(h);
+    super::fx::start(h, now.clone(), crate::domain::motion::Kind::Hover);
+    let bar = super::read(h, |f| !f.look.labels) == Some(true);
+    touch(h, Due { bar, items: left.into_iter().chain(now).collect() });
 }

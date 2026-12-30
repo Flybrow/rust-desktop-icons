@@ -2,7 +2,7 @@ use super::*;
 use support::perf;
 use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::WS_EX_TOOLWINDOW};
 
-const ALL: [&str; 11] = ["Hover", "Press", "Select", "Launch", "Arrive", "Reorder", "Roll", "Size", "Fade", "Tabs", "Menus"];
+const ALL: [&str; 12] = ["Hover", "Press", "Select", "Launch", "Arrive", "Reorder", "Roll", "Size", "Fade", "Tabs", "Menus", "Photos"];
 
 fn tab(id: u64, title: &str) -> Value {
     json!({"id": id, "title": title, "sort": "Custom"})
@@ -12,11 +12,14 @@ fn config(on: &[&str]) -> Value {
     let still: Vec<&str> = ALL.into_iter().filter(|m| !on.contains(m)).collect();
     let mut tall = fence(2, (560, 160), (360, 240), json!([tab(2, "Few"), tab(3, "Many")]), json!({}));
     tall["auto_height"] = json!(true);
+    let photo = |n: &str| json!({"File": std::env::temp_dir().join(n)});
+    let show = json!({"id": 7, "title": "Trip", "media": {"from": [photo("rdi-red.jpg"), photo("rdi-blue.jpg")], "secs": 0}});
     json!({"still": still, "fences": [
         fence(1, (120, 160), (400, 240), json!([tab(1, "One"), tab(6, "Two")]), json!({})),
         tall,
         fence(4, (120, 520), (340, 240), json!([tab(4, "Rolled")]), json!({"rolled": true})),
         fence(5, (560, 560), (340, 240), json!([tab(5, "Ghost")]), json!({"chameleon": true, "custom": ["AutoHeight", "Chameleon"]})),
+        fence(7, (960, 160), (320, 240), json!([show]), json!({"borderless": true, "custom": ["AutoHeight", "Borderless"]})),
     ]})
 }
 
@@ -32,6 +35,10 @@ fn act(r: &Run, motion: &str) -> (HWND, (f64, f64)) {
         "Size" => (two, Some(half(two, false))),
         "Roll" => (r.hwnd(4), None),
         "Fade" => (r.hwnd(5), None),
+        "Photos" => {
+            let (h, b) = (r.hwnd(7), rect(r.hwnd(7)));
+            (h, Some(((b.left + b.right) / 2, (b.top + b.bottom) / 2)))
+        }
         _ => (one, None),
     };
     match before {
@@ -52,6 +59,7 @@ fn act(r: &Run, motion: &str) -> (HWND, (f64, f64)) {
         "Tabs" => point(half(one, true)),
         "Size" => point(half(two, true)),
         "Roll" | "Fade" => point(title(h)),
+        "Photos" => support::wheel(false),
         _ => {
             let b = rect(one);
             support::right_click((b.right - scale(20), b.bottom - scale(20)));
@@ -128,11 +136,15 @@ pub fn taps(f: &mut Fails) {
 }
 
 fn seen(motion: &str, on: &[&str]) -> (usize, usize) {
+    seen_with(motion, config(on))
+}
+
+fn seen_with(motion: &str, cfg: Value) -> (usize, usize) {
     let few = [("1/a.cmd", "@exit"), ("1/b.txt", "x"), ("1/c.txt", "x"), ("6/z.txt", "x"), ("2/a.txt", "x")];
     let many: Vec<String> = (0..10).map(|i| format!("3/m{i}.txt")).collect();
     let more = [("4/r.txt", "x"), ("5/g.txt", "x")];
     let files: Vec<(&str, &str)> = few.into_iter().chain(many.iter().map(|p| (p.as_str(), "x"))).chain(more).collect();
-    let mut r = Run::new("motion", config(on), &files, &[("RDI_PERF", "1")]);
+    let mut r = Run::new("motion", cfg, &files, &[("RDI_PERF", "1")]);
     away();
     r.start();
     sleep(800);
@@ -148,15 +160,33 @@ fn seen(motion: &str, on: &[&str]) -> (usize, usize) {
     }
 }
 
+pub fn still_windows(f: &mut Fails) {
+    support::windows_moves(false);
+    let mut chosen = config(&ALL);
+    chosen["lively"] = json!(["Hover"]);
+    let (hover, asked) = (seen("Hover", &ALL).0, seen_with("Hover", chosen).0);
+    let roll = seen("Roll", &ALL).0;
+    support::animate();
+    let ok = hover == 0 && asked >= 1 && roll >= 5;
+    check(
+        f,
+        ok,
+        &format!("Windows without animations stills ours, unless turned on here (hover {hover}, asked for {asked}, roll {roll} frames)"),
+    );
+}
+
 pub fn switches(f: &mut Fails) {
     support::animate();
+    for (name, color) in [("rdi-red.jpg", 0xC8_2828), ("rdi-blue.jpg", 0x28_46C8)] {
+        support::film::photo(&std::env::temp_dir().join(name), (320, 240), color).unwrap();
+    }
     for m in ALL {
         let (alone, drawn) = (0..3).map(|_| seen(m, &[m])).find(|s| s.1 > 0).unwrap_or_default();
         let (off, _) = seen(m, &ALL.into_iter().filter(|x| *x != m).collect::<Vec<_>>());
         let (none, still) = seen(m, &[]);
         let ok = match m {
             "Menus" => alone > off && alone > none,
-            "Roll" | "Size" | "Fade" => alone >= 5 && off <= 3 && none <= 3,
+            "Roll" | "Size" | "Fade" => alone >= 5 && off * 2 < alone && none <= 3,
             _ => alone >= 1 && drawn >= 1 && off == 0 && none == 0 && still == 0,
         };
         check(

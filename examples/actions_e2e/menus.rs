@@ -31,8 +31,8 @@ pub fn run(t: &mut Run, main: HWND, other: HWND) {
         thread::sleep(Duration::from_millis(600));
     }
 
-    fence_menu(main, &["Add", "New tab"]);
-    t.check(t.until(|_| t.fence(1)["tabs"].as_array().is_some_and(|a| a.len() == 2)), "New tab adds a tab");
+    fence_menu(main, &["New tab", "Icons and files"]);
+    t.check(t.until(|_| t.fence(1)["tabs"].as_array().is_some_and(|a| a.len() == 2)), "New tab → Icons and files adds a tab");
     thread::sleep(Duration::from_millis(400));
     let order = |t: &Run| t.fence(1)["tabs"].as_array().map(|a| a.iter().map(|x| x["id"].as_u64().unwrap_or(0)).collect::<Vec<_>>());
     let first = order(t).and_then(|o| o.first().copied()).unwrap_or(0);
@@ -51,11 +51,11 @@ pub fn run(t: &mut Run, main: HWND, other: HWND) {
     fence_menu(main, &["Delete tab"]);
     let asked = support::answer(t.pid, &[VK_RETURN]);
     t.check(asked && t.until(|_| t.fence(1)["tabs"].as_array().is_some_and(|a| a.len() == 1)), "Delete tab asks, then removes the tab");
-    fence_menu(main, &["Add", "New portal tab"]);
+    fence_menu(main, &["New tab", "Folder contents"]);
     let picker = support::answer(t.pid, &[VK_ESCAPE]);
     t.check(
         picker && t.fence(1)["tabs"].as_array().is_some_and(|a| a.len() == 1),
-        "New portal tab opens a folder picker; cancel adds nothing",
+        "New tab → Folder contents… opens a folder picker; cancel adds nothing",
     );
 
     let before = t.fence(1)["icon"].as_i64();
@@ -71,8 +71,8 @@ pub fn run(t: &mut Run, main: HWND, other: HWND) {
     thread::sleep(Duration::from_millis(400));
 
     let n = support::fences(t.pid).len();
-    fence_menu(main, &["New fence"]);
-    t.check(wait(3, || support::fences(t.pid).len() == n + 1), "New fence creates a fence");
+    fence_menu(main, &["New fence", "Icons and files"]);
+    t.check(wait(3, || support::fences(t.pid).len() == n + 1), "New fence → Icons and files creates a fence");
     thread::sleep(Duration::from_millis(600));
     let fresh = windows(t.pid, "RustDesktopIcons.Fence").into_iter().find(|h| ![main, other].contains(h) && t.hwnd("Fence") == Some(*h));
     if let Some(h) = fresh {

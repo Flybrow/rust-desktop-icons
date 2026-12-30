@@ -1,10 +1,18 @@
-use super::super::{bar_font, cell, columns, detail, header, label_font, layout, metrics, note, title_font, wallpaper::Glass};
-use super::{Sizes, marks};
+use super::super::{
+    backdrop::Back, bar_font, cell, columns, detail, header, label_font, layout, metrics, note, title_font, wallpaper::Glass,
+};
+use super::{Sizes, blank, ground::Ground, marks, touch::Kept};
 use crate::{
     app::with,
-    domain::{self, color, columns::Mode, grid, motion::Look},
-    layered::{Dib, Frame},
-    render::{Radii, blit_fit, fade, flat, frost, opaque_if_flat, premul, tint},
+    domain::{
+        self, color,
+        columns::Mode,
+        grid,
+        motion::Look,
+        part::{overlap, wider},
+    },
+    layered::{Dib, Frame, glyph::SEARCH},
+    render::{blit_fit, opaque_if_flat, tint},
     shell,
     win::*,
 };
@@ -27,16 +35,18 @@ fn labels_key(cells: &[(usize, i32, i32)], v: &crate::app::View, frame: Shape, e
     k.finish()
 }
 
-pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open: bool, frost: Option<&Glass>) -> Option<(Frame, u8)> {
+pub(super) fn compose(
+    h: HWND,
+    f: &domain::Fence,
+    ((w, ht), opened): Sizes,
+    open: bool,
+    (frost, back): (Option<&Glass>, Option<Back>),
+    kept: Kept,
+) -> Option<(Frame, u8)> {
     let s = |v| scale(h, v);
     let (cell, icon) = metrics(h);
-    let Some((mut frame, mut icons)) = Frame::new(w, ht).zip(Dib::new(w, ht)) else {
-        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            crate::report::log(&format!("cannot allocate a {w}x{ht} fence frame (out of GDI memory?)"));
-        }
-        return None;
-    };
+    let (kept, due) = kept.unzip();
+    let (mut frame, mut icons) = blank(kept.or_else(|| Frame::new(w, ht)).zip(Dib::new(w, ht)), (w, ht))?;
     let g = layout::geo(h, (w, ht));
     let opened = layout::geo(h, opened);
     let (bx0, by0, bx1, by1) = g.body();
@@ -44,7 +54,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
     let shape = super::super::shape(h, gw);
     let spans = if shape.mode == Mode::Details { super::super::modes::spans(h, gw) } else { vec![] };
     let (rows, head, sort) = (g.rows(), g.head_rect(), (f.active().sort, f.active().desc));
-    let (rx0, ry0, rx1, ry1) = rows;
+    let ((rx0, ry0, rx1, ry1), all) = (rows, (0, ht));
     let alpha = with(|a| {
         frame.rtl = a.rtl();
         let pre = detail::Prefix { modified: a.t(crate::i18n::T::SortDate).into(), size: a.t(crate::i18n::T::SortSize).into() };
@@ -74,14 +84,13 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         if !rolled {
             v.max_scroll = max;
         }
-        let now = crate::win::now_ms();
+        let now = super::super::pacer::now();
         let cells: Vec<(usize, i32, i32)> = (0..if rolled { 0 } else { v.items.len() })
             .map(|i| (i, super::super::slide::at(v, i, flow.origin(i), now)))
             .map(|(i, (x, y))| (i, g.cell((x, y - v.scroll), (shape.w, shape.h))))
             .map(|(i, (x, y))| (i, x, y))
             .filter(|&(_, x, y)| y + shape.h > ry0 && y < ry1 && x + shape.w > rx0 && x < rx1)
             .collect();
-        frame.clip(rows);
         let named = f.look.labels || !shape.icons();
         let blank = note.as_ref().is_some_and(|b| b.doc.is_empty() && !b.editing);
         let gone = (v.missing && v.items.is_empty() && !rolled).then(|| unavailable.encode_utf16().collect::<Vec<u16>>());
@@ -90,6 +99,24 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         let key = (named && (!mask.names || g.head > 0) || gone.is_some() || note.is_some())
             .then(|| labels_key(&cells, v, ((w, ht, cell, icon, s(100), fi.0 as isize), (bx0, by0, bx1, by1)), extra));
         let cached = key.and_then(|k| v.labels.take().filter(|l| l.key == k));
+        let near = |c: &(usize, i32, i32)| wider((c.1, c.2, c.1 + shape.w, c.2 + shape.h), icon / 2);
+        let part = due.map(|d| d.area(g.bar_rect(), cells.iter().map(|c| (&v.items[c.0].path, near(c)))));
+        if part.is_some_and(|p| key.is_some() && cached.is_none() || note.is_some() && overlap(p, g.body()).is_some()) {
+            return None;
+        }
+        part.iter().for_each(|p| frame.again(*p));
+        let cells: Vec<_> = cells.into_iter().filter(|c| part.is_none_or(|p| overlap(near(c), p).is_some())).collect();
+        frame.clip(rows);
+        let held = |pad: i32, (top, end): (i32, i32)| {
+            let (a, b) = cells.iter().fold((end, top), |(a, b), c| (a.min(c.2), b.max(c.2 + shape.h)));
+            ((a - pad).max(top), (b + pad).min(end))
+        };
+        let (drawn, spread) = (held(icon, (ry0, ry1)), s(6));
+        let texts = match held(spread, all) {
+            _ if gone.is_some() || note.is_some() => all,
+            (a, b) if g.head > 0 => (a.min(head.1 - spread).max(0), b.max(head.3 + spread).min(ht)),
+            few => few,
+        };
         let mut dims = vec![];
         for &(i, x, y) in cells.iter().filter(|_| key.is_some() && cached.is_none() && !mask.names) {
             frame.text_w(fi, &mut v.items[i].name, &mut cell::label_at((x, y), shape, icon, s), shape.flags());
@@ -138,7 +165,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         if cached.is_some() || key.is_none() {
             frame.sync()
         } else {
-            frame.flush()
+            frame.flush_rows(texts)
         }
         dims.iter().for_each(|r| frame.dim(*r, 150));
         for &(i, x, y) in solid.iter().filter(|_| !mask.icons) {
@@ -149,7 +176,7 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
             }
         }
         if let Some(c) = f.look.tint {
-            tint(icons.px(), c);
+            tint(icons.rows(w, drawn), c);
         }
         for &(i, x, y) in solid.iter().filter(|c| !mask.icons && looks.contains_key(&c.0)) {
             if let Some(glow) = look(i).halo {
@@ -157,25 +184,13 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
             }
         }
         let under = f.look.color;
-        let (body, (fg, shade), ink) = (f.look.alpha, color::text_on(under), color::ink(under));
-        let bar = if g.over { g.bar > 0 } else { !(f.look.bar_hover && !f.rolled && !v.inside) };
-        let (full, rad, all) = (if bar { (0, 0, w, ht) } else { (bx0, by0, bx1, by1) }, s(f.look.radius()) as f32, (0, ht));
-        let round = Radii::px(f.look.radii(), s);
-        let tone = |k, a: u8| premul(color::shade(f.look.color, k), a);
+        let ((fg, shade), rad) = (color::text_on(under), s(f.look.radius()) as f32);
+        let ground = Ground::new(f, &g, v.inside, frost, s);
+        let (ink, bar) = (ground.ink, ground.bar);
         let mut c = frame.canvas();
-        if f.look.glass {
-            match frost {
-                Some((fr, (ox, oy))) => {
-                    let k = frost::veil(body);
-                    c.rrect_with(full, round, all, false, |x, y| fade(fr.at(x + ox, y + oy), k))
-                }
-                None => c.rrect(full, round, (tone(16, body), tone(0, (body as u32 * 3 / 5) as u8)), all, false),
-            }
-            if ink != 0 {
-                c.rrect(full, round, flat(premul(0xFF_FFFF, 14)), all, false);
-            }
-        } else {
-            c.rrect(full, round, (tone(10, body), tone(-14, body.saturating_add(20))), all, false);
+        ground.fill(&mut c, ground.full, ground.round);
+        if let Some(b) = &back {
+            ground.picture(&mut c, b, mask.icons || mask.names);
         }
         if g.head > 0 && !rolled && note.is_none() {
             columns::shapes(&mut c, head, &spans, ink, s);
@@ -189,10 +204,10 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         if let Some(b) = &note {
             note::under(&mut c, b, v.scroll, v.note.as_ref(), (ink, f.look.glass), (ry0, ry1));
         }
-        c.layer(icons.px(), (0, 0), None, (ry0, ry1));
+        c.layer(icons.px(), (0, 0), drawn);
         let shown = if g.side.scrolls_up(false) && note.is_some() { max - v.scroll } else { v.scroll };
         marks::scrollbar(&mut c, &g, (shown, max, gw), &k);
-        let labels = cached.or_else(|| key.map(|k| frame.labels(k, s(2))));
+        let labels = cached.or_else(|| key.map(|k| frame.labels_in(k, s(2), texts)));
         let (lfg, lshade) = match f.look.glass {
             true => color::glass_text(under),
             false => (fg, (shade, 190)),
@@ -201,10 +216,10 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
         if let Some(l) = &labels {
             frame.layers_with(l, lfg, lshade, all);
         }
-        if let Some(b) = note.as_ref().filter(|_| !mask.names) {
+        if let Some(b) = note.as_ref().filter(|_| !mask.names && part.is_none()) {
             super::notes(&mut frame, b, v, (lfg, lshade, ink), (head, (ry0, ry1)), tools.as_ref(), &s);
         }
-        v.labels = labels.filter(|_| v.inside || v.filter.is_some() || v.note.is_some());
+        v.labels = labels.filter(|_| v.inside || v.filter.is_some() || v.note.is_some() || v.fx.running());
         let field = super::super::filter::field(h, v, empty);
         let hint = v
             .hover
@@ -214,34 +229,16 @@ pub(super) fn compose(h: HWND, f: &domain::Fence, ((w, ht), opened): Sizes, open
             .filter(|n| !n.is_empty());
         let hint =
             hint.or_else(|| v.browse.last().map(|p| format!("←  {}", if mask.names { "•••".into() } else { crate::store::name(p) })));
-        if bar
-            && g.over
-            && let Some((fr, (ox, oy))) = frost
-        {
-            frame.canvas().rrect_with(g.bar_rect(), round, all, false, |x, y| fr.at(x + ox, y + oy));
-        }
-        if bar {
-            let loupe = (v.inside && !rolled && f.active().portal.is_some()).then_some(!v.browse.is_empty());
-            let hidden = mask.titles.then(|| {
-                let mut m = f.clone();
-                m.tabs.iter_mut().for_each(|t| t.title = "•••".into());
-                m
-            });
+        ground.under_bar(&mut frame.canvas(), &g);
+        if bar && part.is_none_or(|p| overlap(p, g.bar_rect()).is_some()) {
+            let loupe = v.inside && !rolled && f.active().portal.is_some();
+            let tail = header::Tail { single: !v.browse.is_empty(), keys: if loupe { &[SEARCH] } else { &[] } };
+            let hidden = mask.titles.then(|| header::untitled(f));
             let (hf, hint) = (hidden.as_ref().unwrap_or(f), hint.filter(|_| !mask.titles));
             let tabs = (!rolled).then(|| v.fx.tab_at(f.tab, now));
-            header::paint(&mut frame, &g, (ft, fq, glyphs, loupe), (hf, hint.as_deref()), tabs, field.as_ref(), s);
+            header::paint(&mut frame, &g, (ft, fq, glyphs, tail), (hf, hint.as_deref()), tabs, field.as_ref(), s);
         }
-        let mut c = frame.canvas();
-        if f.look.glass {
-            let light = ink == 0;
-            if light {
-                c.rrect(full, round, flat(premul(0, 14)), all, true);
-            }
-            let top = (full.0 + round.0[0] as i32, full.1 + 1, full.2 - round.0[1] as i32, full.1 + 2);
-            c.rrect(top, 0., flat(premul(0xFF_FFFF, if light { 150 } else { 18 })), all, false);
-        } else {
-            c.rrect(full, round, flat(premul(ink, 48)), all, true);
-        }
+        ground.outline(&mut frame.canvas(), ground.full, ground.round);
         #[cfg(debug_assertions)]
         if !open {
             frame.dump(&f.id.to_string());

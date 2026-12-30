@@ -12,12 +12,16 @@ pub fn message_pos() -> (i32, i32) {
     super::xy(LPARAM(unsafe { GetMessagePos() } as isize))
 }
 
-pub fn drop_pos() -> (i32, i32) {
-    static WINDOWS_11: LazyLock<bool> = LazyLock::new(|| {
+pub fn windows_11() -> bool {
+    static YES: LazyLock<bool> = LazyLock::new(|| {
         let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
         unsafe { GetVersionExW(&mut v) }.is_ok() && v.dwBuildNumber >= 22000
     });
-    if *WINDOWS_11 { message_pos() } else { super::cursor_pos() }
+    *YES
+}
+
+pub fn drop_pos() -> (i32, i32) {
+    if windows_11() { message_pos() } else { super::cursor_pos() }
 }
 
 pub struct Click(u32, (i32, i32));

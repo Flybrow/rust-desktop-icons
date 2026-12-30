@@ -300,7 +300,7 @@ fn slow_apps(t: &mut Run, h: HWND) {
 }
 
 fn open_with(t: &mut Run, h: HWND, fake: &support::apps::Apps) {
-    let _ = std::process::Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
+    support::desk::stop_explorer();
     sleep(2000);
     right_click(cell(h, 0, 0));
     let open = menu::open();

@@ -1,8 +1,11 @@
-use super::{anim, pacer, render, slide, view};
+use super::{
+    anim, pacer,
+    paint::{Due, touch},
+    render, slide, view,
+};
 use crate::{
     app::moves,
     domain::{motion::Kind, motions::Motion},
-    win::now_ms,
 };
 use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
@@ -11,7 +14,7 @@ pub(super) fn start(h: HWND, paths: impl IntoIterator<Item = PathBuf>, kind: Kin
     if !moves(kind.into()) {
         return;
     }
-    let now = now_ms();
+    let now = pacer::now();
     let any = view(h, |v| paths.into_iter().map(|p| v.fx.start(p, kind, now)).count() > 0);
     if any == Some(true) {
         crate::perf::mark(Motion::from(kind).mark(), h.0 as isize, 0.);
@@ -32,7 +35,7 @@ pub(super) fn clear(h: HWND) {
 }
 
 pub(super) fn tab(h: HWND, from: f32) {
-    if moves(Motion::Tabs) && view(h, |v| v.fx.tab(from, now_ms())).is_some() {
+    if moves(Motion::Tabs) && view(h, |v| v.fx.tab(from, pacer::now())).is_some() {
         crate::perf::mark(Motion::Tabs.mark(), h.0 as isize, 0.);
         pacer::join(h);
     } else {
@@ -40,26 +43,28 @@ pub(super) fn tab(h: HWND, from: f32) {
     }
 }
 
-pub(super) fn gliding(h: HWND) -> bool {
-    view(h, |v| v.fx.gliding()) == Some(true)
-}
-
 fn active(h: HWND) -> bool {
     view(h, |v| v.fx.running()) == Some(true)
 }
 
 pub(super) fn settle(h: HWND) {
-    if !anim::animating(h) && !slide::active(h) && !active(h) && pacer::leave(h) {
+    if !anim::animating(h) && !slide::active(h) && !active(h) && !super::fade::running(h) && !super::media::fading(h) && pacer::leave(h) {
         crate::shell::forget_moving();
     }
 }
 
 pub(super) fn tick(h: HWND) {
-    let Some(running) = view(h, |v| v.fx.running().then(|| v.fx.tick(now_ms()))).flatten() else { return };
+    let moving = view(h, |v| {
+        v.fx.running().then(|| {
+            let (bar, items) = v.fx.moving();
+            (Due { bar, items: items.cloned().collect() }, v.fx.tick(pacer::now()))
+        })
+    });
+    let Some((due, running)) = moving.flatten() else { return };
     if !running {
         settle(h);
     }
     if !slide::active(h) {
-        render(h);
+        touch(h, due);
     }
 }

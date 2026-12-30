@@ -1,7 +1,7 @@
 use super::{fence_of, view};
 use crate::{i18n::T, keep, report, rules, shell, store};
 use std::path::Path;
-use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+use windows::Win32::Foundation::HWND;
 
 pub fn evacuate(dir: &Path) -> Vec<String> {
     let Some(desk) = shell::desktop() else { return vec![String::from("Desktop")] };
@@ -51,12 +51,12 @@ pub(super) fn delete(h: HWND) {
     if !empty(h, &f.tabs) {
         return;
     }
-    crate::app::edit(|a| {
-        a.views.retain(|v| v.hwnd != h);
+    let gone = crate::app::edit(|a| {
         a.cfg.remove_fence(f.id);
+        a.release(f.id)
     });
     keep::soon();
     super::system::released(&f.tabs);
-    unsafe { DestroyWindow(h).ok() };
+    gone.flatten().into_iter().for_each(crate::app::close);
     crate::settings::refresh();
 }

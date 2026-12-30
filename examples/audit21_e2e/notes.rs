@@ -103,7 +103,7 @@ pub fn new_note_undone(f: &mut Fails) {
     let mut r = pair("notenew", json!({"id": 1, "title": "N"}));
     let tabs = |r: &Run| r.cfg(1)["tabs"].as_array().map_or(0, |t| t.len());
     let before = body_menu(r.hwnd(2), &["Lock position"]) && wait(4, || locked(&r));
-    let made = body_menu(r.hwnd(1), &["Add", "New note tab"]) && wait(4, || tabs(&r) == 2);
+    let made = body_menu(r.hwnd(1), &["New tab", "Note"]) && wait(4, || tabs(&r) == 2);
     sleep(500);
     let first = body_menu(r.hwnd(2), &["Undo"]) && wait(4, || tabs(&r) == 1);
     let second = body_menu(r.hwnd(2), &["Undo"]) && wait(4, || !locked(&r));

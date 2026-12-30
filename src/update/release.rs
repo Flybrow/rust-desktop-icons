@@ -2,6 +2,7 @@ use super::{
     REPO,
     notes::{Notes, parse as notes},
 };
+use crate::domain::codes::hex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -59,7 +60,15 @@ pub fn from_json(rel: &Value) -> Option<Release> {
     })
 }
 
+pub const PLAYER: (&str, &str) = (
+    "https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-pc-windows-msvc.zip",
+    "8dd69cbab079086765fa5d873c09513b2834b85d146c1301718a757e8c0595ef",
+);
+
 pub fn trusted(url: &str) -> bool {
+    if url == PLAYER.0 {
+        return true;
+    }
     let Some((host, path)) = url.strip_prefix("https://").and_then(|r| r.split_once('/')) else { return false };
     let plain = path.chars().all(|c| c.is_ascii_alphanumeric() || "-._/~+".contains(c));
     let segments = path.split('/').all(|s| !s.is_empty() && s != "." && s != "..");
@@ -75,8 +84,7 @@ pub fn trusted(url: &str) -> bool {
 }
 
 pub fn verify(data: &[u8], sum: &str) -> bool {
-    let hex: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
-    sum.split_whitespace().next().is_some_and(|s| s.eq_ignore_ascii_case(&hex))
+    sum.split_whitespace().next().is_some_and(|s| s.eq_ignore_ascii_case(&hex(&Sha256::digest(data))))
 }
 
 pub const PACKAGE: &str = "rust-desktop-icons-";

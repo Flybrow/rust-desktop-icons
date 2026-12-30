@@ -22,7 +22,7 @@ pub fn undo_with_an_alert(f: &mut Fails) {
     let pid = r.start();
     let all =
         |r: &Run| support::saved(&r.data)["fences"].as_array().map_or(vec![], |v| v.iter().filter_map(|f| f["id"].as_u64()).collect());
-    let made = body_menu(r.hwnd(1), &["New fence"]) && wait(4, || all(&r).len() == 2);
+    let made = body_menu(r.hwnd(1), &["New fence", "Icons and files"]) && wait(4, || all(&r).len() == 2);
     let id = all(&r).into_iter().find(|i| *i != 1).unwrap_or_default();
     let new = support::saved(&r.data)["fences"][1]["tabs"][0]["id"].as_u64().unwrap_or_default();
     let dir = r.data.join("fences").join(new.to_string());

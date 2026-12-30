@@ -1,10 +1,11 @@
 use super::*;
 use std::{os::windows::fs::OpenOptionsExt, path::Path, process::Command, time::Duration};
-use support::{answer, desk, dialogs, fences as visible};
+use support::{answer, desk, dialogs, fences as visible, film};
 use windows::{
     Win32::{
+        Foundation::COLORREF,
         System::Com::{CLSCTX_ALL, CoCreateInstance},
-        UI::Shell::{FOLDERID_Desktop, IKnownFolderManager, KnownFolderManager},
+        UI::Shell::*,
     },
     core::{HSTRING, PWSTR},
 };
@@ -37,27 +38,14 @@ pub fn migration_error(f: &mut Fails) {
     [a, b].iter().for_each(|n| _ = fs::remove_file(desk::desktop().join(n)));
 }
 
-fn kill_explorer() {
-    let _ = Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
-}
-
-fn desktop_back() -> bool {
-    let up = || wait(20, || !desk::listview().is_invalid());
-    if up() {
-        return true;
-    }
-    let _ = Command::new("explorer.exe").spawn();
-    up()
-}
-
 pub fn blind(f: &mut Fails) {
     let mark = env::temp_dir().join(format!("rdi-mark-{}", std::process::id()));
     let cfg = real(json!({"auto_sort": true, "keep_on_desktop": false}), json!([{"id": 1, "title": "F"}]));
     let mut r = Run::new("blind", cfg, &[("1/a.txt", "x")], &[REAL[0], ("RDI_BLIND", mark.to_str().unwrap())]);
     let pid = r.start();
     fs::write(&mark, "x").unwrap();
-    kill_explorer();
-    let up = desktop_back();
+    desk::stop_explorer();
+    let up = desk::explorer_back();
     let told = wait(20, || !dialogs(pid).is_empty());
     let back = wait(4, || visible(pid).len() == 1);
     check(f, up && told && back, &format!("the fences are back before a message about the desktop (message {told}, fence {back})"));
@@ -77,10 +65,10 @@ pub fn explorer_dies(f: &mut Fails) {
     sleep(200);
     support::press(true);
     support::glide(from, (from.0 + scale(40), from.1 + scale(60)));
-    kill_explorer();
+    desk::stop_explorer();
     sleep(1500);
     support::press(false);
-    let up = desktop_back();
+    let up = desk::explorer_back();
     let shown = wait(20, || visible(pid).len() == 2);
     sleep(2500);
     let len = |id: u64, k: &str| r.cfg(id)[k].as_i64().unwrap_or(0) as i32;
@@ -189,4 +177,52 @@ pub fn other_drive(f: &mut Fails) {
     redirect(&old);
     subst(&["R:", "/d"]);
     let _ = fs::remove_dir_all(&dir);
+}
+
+pub fn tint(r: &Run) -> [i32; 3] {
+    let Some((w, h, px)) = dump(&r.dumps, 1) else { return [0; 3] };
+    let body: Vec<u32> =
+        (h / 2..h - 12).flat_map(|y| (w / 2..w - 12).map(move |x| (y * w + x) as usize)).filter_map(|i| px.get(i).copied()).collect();
+    [16, 8, 0].map(|s| body.iter().map(|p| (p >> s & 255) as i32).sum::<i32>() / body.len().max(1) as i32)
+}
+
+pub fn mostly(r: &Run, part: usize) -> bool {
+    let t = tint(r);
+    (0..3).all(|i| i == part || t[part] > t[i] + 15)
+}
+
+pub fn new_papers(f: &mut Fails) {
+    if env::var("USERNAME").as_deref() != Ok("WDAGUtilityAccount") && env::var_os("RDI_PAPER").is_none() {
+        return println!("      skipped: it would change the wallpaper of this PC (RDI_PAPER=1 allows it)");
+    }
+    let mut look = fence(1, (700, 200), (340, 240), json!([{"id": 1, "title": "Glass"}]), json!({"glass": true, "opacity": 40}));
+    look["custom"] = json!(["AutoHeight", "Glass", "Opacity"]);
+    let mut r = Run::new("paper", json!({"fences": [look]}), &[("1/a.txt", "x")], &[]);
+    let dir = r.root.join("papers");
+    fs::create_dir_all(&dir).unwrap();
+    let [red, blue] = [("a.jpg", 0xD0_2020), ("b.jpg", 0x20_20D0)].map(|(name, color)| {
+        let p = dir.join(name);
+        film::photo(&p, (1920, 1080), color).unwrap();
+        HSTRING::from(p.as_path())
+    });
+    let desk: IDesktopWallpaper = unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }.unwrap();
+    let was = unsafe { desk.GetWallpaper(None).ok().and_then(|p| p.to_hstring().into()) };
+    unsafe { desk.SetWallpaper(None, &red) }.unwrap();
+    sleep(2000);
+    r.start();
+    check(f, mostly(&r, 0), &format!("a glass fence shows the wallpaper ({:?})", tint(&r)));
+    unsafe { desk.SetWallpaper(None, &blue) }.unwrap();
+    check(f, wait(5, || mostly(&r, 2)), &format!("and follows a new one ({:?})", tint(&r)));
+    unsafe { desk.SetBackgroundColor(COLORREF(0x20_D020)).and_then(|_| desk.Enable(false)) }.unwrap();
+    check(f, wait(5, || mostly(&r, 1)), &format!("and a plain color ({:?})", tint(&r)));
+    unsafe { desk.SetBackgroundColor(COLORREF(0x20_20D0)) }.unwrap();
+    check(f, wait(5, || mostly(&r, 0)), &format!("and another one ({:?})", tint(&r)));
+    let all = unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(dir.as_path()), None) }.unwrap();
+    let all: IShellItemArray = unsafe { SHCreateShellItemArrayFromShellItem(&all) }.unwrap();
+    unsafe { desk.Enable(true).and_then(|_| desk.SetSlideshow(&all)).and_then(|_| desk.SetSlideshowOptions(Default::default(), 10_000)) }
+        .unwrap();
+    let turns = wait(30, || mostly(&r, 2)) && wait(30, || mostly(&r, 0)) && wait(30, || mostly(&r, 2));
+    check(f, turns, "and a slideshow, picture after picture");
+    r.quit();
+    let _ = was.map(|p: HSTRING| unsafe { desk.SetWallpaper(None, &p) });
 }

@@ -26,6 +26,10 @@ pub fn uncover(h: HWND) {
     let _ = unsafe { PostMessageW(Some(h), WM_APP, WPARAM(0), LPARAM(0)) };
 }
 
+pub fn lift(h: HWND) {
+    let _ = unsafe { SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
 pub fn cover(r: RECT) -> HWND {
     window(r, WS_EX_TOPMOST, vec![])
 }

@@ -1,14 +1,12 @@
+use super::lru::{Lru, Scaled};
 use crate::{
     layered::Dib,
     render::{opaque_if_flat, shrink},
 };
 use std::{
-    cell::RefCell,
-    collections::HashMap,
-    hash::Hash,
-    rc::Rc,
+    collections::HashSet,
     sync::{
-        OnceLock,
+        Arc, LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -20,7 +18,7 @@ use windows::{
             SetDIBitsToDevice,
         },
         UI::{
-            Controls::{CLR_NONE, HIMAGELIST, IImageList, ILD_TRANSPARENT, IMAGELISTDRAWPARAMS},
+            Controls::{CLR_NONE, HIMAGELIST, IImageList, IImageList2, ILD_TRANSPARENT, IMAGELISTDRAWPARAMS},
             Shell::{SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO, SHIL_LARGE, SHIL_SMALL},
         },
     },
@@ -29,66 +27,20 @@ use windows::{
 
 const BUDGET: usize = 6 << 20;
 const MOVING_BUDGET: usize = 1 << 20;
-const ROOM: usize = 160;
+const READY: usize = 1 << 20;
 
-type Scaled = Rc<Vec<u32>>;
+type Key = (i32, i32, i32);
+type Shared = LazyLock<Mutex<Lru<Key>>>;
 
-struct Lru<K> {
-    map: HashMap<K, (Scaled, u64)>,
-    used: usize,
-    clock: u64,
-    floor: usize,
-    budget: usize,
-}
+static CACHE: Shared = LazyLock::new(|| Mutex::new(Lru::new(BUDGET)));
+static MOVING: Shared = LazyLock::new(|| Mutex::new(Lru::new(MOVING_BUDGET)));
 
-impl<K: Hash + Eq + Copy> Lru<K> {
-    fn new(budget: usize) -> Self {
-        Lru { map: HashMap::new(), used: 0, clock: 0, floor: budget, budget }
-    }
-
-    fn get(&mut self, k: &K) -> Option<Scaled> {
-        self.clock += 1;
-        let (v, t) = self.map.get_mut(k)?;
-        *t = self.clock;
-        Some(v.clone())
-    }
-
-    fn room_for(&mut self, bytes: usize) {
-        self.budget = self.floor.max(bytes.saturating_mul(ROOM));
-    }
-
-    fn keep(&mut self, k: K, v: Scaled) {
-        self.room_for(v.len() * 4);
-        self.put(k, v);
-    }
-
-    fn put(&mut self, k: K, v: Scaled) {
-        self.clock += 1;
-        self.used += v.len() * 4;
-        if let Some((old, _)) = self.map.insert(k, (v, self.clock)) {
-            self.used -= old.len() * 4;
-        }
-        if self.used <= self.budget {
-            return;
-        }
-        let mut ages: Vec<(u64, K)> = self.map.iter().map(|(k, (_, t))| (*t, *k)).collect();
-        ages.sort_unstable_by_key(|a| a.0);
-        for (_, k) in ages {
-            if self.used <= self.budget * 3 / 4 {
-                break;
-            }
-            self.used -= self.map.remove(&k).map_or(0, |(v, _)| v.len() * 4);
-        }
-    }
-}
-
-thread_local! {
-    static CACHE: RefCell<Lru<(i32, i32, i32)>> = RefCell::new(Lru::new(BUDGET));
-    static MOVING: RefCell<Lru<(i32, i32, i32)>> = RefCell::new(Lru::new(MOVING_BUDGET));
+fn with<T>(cache: &Shared, f: impl FnOnce(&mut Lru<Key>) -> T) -> Option<T> {
+    cache.lock().ok().map(|mut c| f(&mut c))
 }
 
 pub fn forget_moving() {
-    MOVING.with(|c| *c.borrow_mut() = Lru::new(MOVING_BUDGET));
+    with(&MOVING, |c| *c = Lru::new(MOVING_BUDGET));
 }
 
 fn query() -> Vec<(i32, i32)> {
@@ -162,15 +114,27 @@ fn native(list: i32, index: i32, n: i32) -> Option<Dib> {
 
 fn scaled(list: i32, index: i32, n: i32, (px, rest): (i32, i32)) -> Option<Scaled> {
     let key = (list, index, px);
-    if let Some(hit) = CACHE.with(|c| c.borrow_mut().get(&key)).or_else(|| MOVING.with(|c| c.borrow_mut().get(&key))) {
+    if let Some(hit) = [&CACHE, &MOVING].into_iter().find_map(|c| with(c, |c| c.get(&key)).flatten()) {
         return Some(hit);
     }
-    let small = Rc::new(shrink(native(list, index, n)?.px(), (n, n), (px, px)));
+    let small = Arc::new(shrink(native(list, index, n)?.px(), (n, n), (px, px)));
     match px == rest {
-        true => CACHE.with(|c| c.borrow_mut().keep(key, small.clone())),
-        false => MOVING.with(|c| c.borrow_mut().put(key, small.clone())),
-    }
+        true => with(&CACHE, |c| c.keep(key, small.clone())),
+        false => with(&MOVING, |c| c.put(key, small.clone())),
+    };
     Some(small)
+}
+
+pub fn ready(icons: impl Iterator<Item = i32>, px: i32) {
+    let Some((list, n)) = lists().and_then(|l| pick(l, px)) else { return };
+    let Ok(all) = (unsafe { SHGetImageList::<IImageList2>(list) }) else { return };
+    let (mut seen, room) = (HashSet::new(), READY / (px * px * 4).max(1) as usize);
+    for i in icons.filter(|i| *i >= 0 && seen.insert(*i)).take(room) {
+        match n == px {
+            true => _ = unsafe { all.ForceImagePresent(i, 0) },
+            false => _ = scaled(list, i, n, (px, px)),
+        }
+    }
 }
 
 pub fn draw_icon(dc: HDC, index: i32, (x, y): (i32, i32), (px, rest): (i32, i32)) {
@@ -208,36 +172,23 @@ mod tests {
 
     #[test]
     fn an_animated_icon_is_decoded_once_per_size() {
-        MOVING.with(|c| c.borrow_mut().put((4, 7, 50), Rc::new(vec![9; 50 * 50])));
+        with(&MOVING, |c| c.put((4, 7, 50), Arc::new(vec![9; 50 * 50])));
         assert_eq!(scaled(4, 7, 256, (50, 48)).unwrap()[0], 9, "the second icon of a bounce comes from the cache");
         forget_moving();
-        assert_eq!(MOVING.with(|c| c.borrow().used), 0, "and nothing is kept once the icons rest");
+        assert_eq!(with(&MOVING, |c| c.used), Some(0), "and nothing is kept once the icons rest");
     }
 
     #[test]
-    fn the_least_recently_used_icons_go_first_and_the_budget_holds() {
-        let mut c = Lru::new(40);
-        let px = |n: usize| Rc::new(vec![0u32; n]);
-        (0..5).for_each(|i| c.put(i, px(2)));
-        assert!(c.get(&0).is_some() && c.used == 40);
-        c.put(5, px(2));
-        assert_eq!(c.used, 24);
-        assert!([0, 4, 5].iter().all(|k| c.get(k).is_some()) && [1, 2, 3].iter().all(|k| c.get(k).is_none()));
-        c.put(5, px(3));
-        assert_eq!(c.used, 28);
-        c.room_for(1);
-        assert_eq!(c.budget, ROOM);
-        c.room_for(0);
-        assert_eq!(c.budget, 40, "back to small icons, back to a small cache");
-    }
-
-    #[test]
-    fn a_zoom_to_huge_icons_does_not_keep_their_memory_after_zooming_back() {
-        let mut c = Lru::new(4000);
-        let px = |n: usize| Rc::new(vec![0u32; n]);
-        (0..20).for_each(|i| c.keep(i, px(1000)));
-        assert_eq!(c.used, 80_000);
-        c.keep(99, px(4));
-        assert!(c.used <= 4000 && c.get(&99).is_some());
+    fn the_icons_of_a_tab_are_ready_before_it_is_shown() {
+        let index = crate::shell::info(std::path::Path::new(r"C:\Windows\explorer.exe")).0;
+        let Some((list, n)) = lists().and_then(|l| pick(l, 40)) else { return };
+        ready([-1, index, index].into_iter(), n);
+        assert_eq!(
+            with(&CACHE, |c| c.get(&(list, index, n)).is_some()),
+            Some(false),
+            "an icon of a size Windows has stays in its own list"
+        );
+        ready([-1, index].into_iter(), 37);
+        assert_eq!(with(&CACHE, |c| c.get(&(list, index, 37)).map(|v| v.len())), Some(Some(37 * 37)), "the others are made here");
     }
 }

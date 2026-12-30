@@ -37,7 +37,10 @@ pub(super) fn probe(h: HWND) {
 }
 
 pub fn probe_all() {
-    super::hwnds().into_iter().for_each(probe);
+    for h in super::hwnds() {
+        probe(h);
+        super::backdrop::due(h);
+    }
 }
 
 #[cfg(test)]

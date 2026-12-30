@@ -6,7 +6,7 @@ use crate::{
     app::{change, text, with},
     domain::{Corner as Round, Kind, Look, anim, grid, icons, screens::Adapt},
     i18n::{self, T},
-    keep, prefs, rules,
+    keep, prefs, rules, shell,
     tray::{self, updates},
     visibility,
     win::*,
@@ -53,7 +53,7 @@ fn perform(h: HWND, act: rows::Act) {
     match act {
         Color => {
             if let Some(c) = choose_color(h, l.color) {
-                restyle(|l| l.color = c);
+                restyle(|l| l.recolor(c));
             }
         }
         Opacity => {
@@ -113,13 +113,26 @@ fn perform(h: HWND, act: rows::Act) {
             super::style::reload();
         }
         Wallpaper => restyle(|l| l.wallpaper ^= true),
+        Picture => {
+            let options = vec![(text(T::None), l.picture.is_none()), (text(T::PictureChoose), l.picture.is_some())];
+            match choose(h, options) {
+                Some(0) => restyle(|l| l.picture = None),
+                Some(_) => _ = shell::pick::picture(h).map(|p| restyle(|l| l.picture = Some(p))),
+                None => {}
+            }
+        }
+        PictureAlpha => {
+            if let Some(p) = pick(h, &Look::PERCENTS, Look::percent_of(l.picture_alpha), Look::label) {
+                restyle(|l| l.picture_alpha = Look::alpha_for(p));
+            }
+        }
         Glass => {
             if let Some(on) = pick(h, &[false, true], l.glass, |g| text(i18n::style(g))) {
                 restyle(|l| l.glass = on);
             }
         }
-        BarHover => restyle(|l| l.bar_hover ^= true),
-        Borderless => restyle(|l| l.borderless ^= true),
+        BarHover => restyle(Look::flip_bar_hover),
+        Borderless => restyle(Look::flip_borderless),
         TitleAlign => {
             if let Some(m) = pick(h, &grid::Align::ALL, l.title_align, |m| text(i18n::align(m))) {
                 restyle(|l| l.title_align = m);
@@ -147,8 +160,8 @@ fn perform(h: HWND, act: rows::Act) {
                 change(|c| c.roll_ms = ms);
             }
         }
-        Motion(m) => change(|c| c.toggle_motion(m)),
-        Motions => change(|c| c.toggle_motions()),
+        Motion(m) => change(|c| c.toggle_motion(m, crate::win::animations())),
+        Motions => change(|c| c.toggle_motions(crate::win::animations())),
         ApplyAll => {
             if crate::report::confirm(h, T::ConfirmApplyAll) {
                 change(|c| c.reset_look(None));
@@ -157,6 +170,10 @@ fn perform(h: HWND, act: rows::Act) {
             }
         }
         KeepOnDesktop => keep::toggle(),
+        Lasso => {
+            change(|c| c.lasso ^= true);
+            crate::lasso::sync();
+        }
         Privacy => private(|p| p.on ^= true),
         PrivNames => private(|p| p.names ^= true),
         PrivIcons => private(|p| p.icons ^= true),
@@ -217,10 +234,12 @@ fn perform(h: HWND, act: rows::Act) {
                 std::iter::once(auto).chain(all).collect::<Vec<_>>()
             });
             if let Some(i) = langs.and_then(|l| choose(h, l)) {
-                prefs::set_lang(prefs::LANG_BASE + i);
+                prefs::set_lang(i);
             }
         }
         Autostart => prefs::toggle_autostart(),
+        ClickMenus => prefs::toggle_windows_menus(),
+        HideTray => prefs::toggle_tray(),
         AutoUpdate => prefs::toggle_auto_update(),
         Check => {
             if let Some(t) = tray::hwnd() {

@@ -14,6 +14,7 @@ mod panels;
 mod release;
 mod returned;
 mod sorting;
+mod startup;
 mod timing;
 mod zones;
 
@@ -22,7 +23,7 @@ use std::{env, fs};
 use support::{chord, click, clip, glide, menu, point, press, rect, run::*, scale, wait, windows, work};
 use windows::Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::*};
 
-const SCENES: [Scene; 91] = [
+const SCENES: [Scene; 93] = [
     ("docked", zones::docked),
     ("copies", zones::copy_beside),
     ("above", zones::copy_from_the_bar),
@@ -38,6 +39,7 @@ const SCENES: [Scene; 91] = [
     ("clicks", motion::clicks),
     ("taps", motion::taps),
     ("motion", motion::switches),
+    ("lively", motion::still_windows),
     ("share", desktop::mixed_from_a_portal),
     ("quiet", files::unrelated_changes),
     ("log", files::busy_log),
@@ -56,6 +58,7 @@ const SCENES: [Scene; 91] = [
     ("moved", outside::pins_of_an_old_desktop),
     ("hidden", outside::hidden_while_explorer_restarts),
     ("late", outside::started_before_explorer),
+    ("dawn", startup::announced_while_opening),
     ("taskbar", outside::taskbar_hides),
     ("follow", panels::settings_follow),
     ("dusk", outside::theme_under_a_question),

@@ -19,7 +19,7 @@ use std::{
 use windows::Win32::{
     Foundation::{HWND, LPARAM},
     System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-    UI::WindowsAndMessaging::{KillTimer, MSG, PM_REMOVE, PeekMessageW, SetTimer},
+    UI::WindowsAndMessaging::{KillTimer, SetTimer},
 };
 
 pub(super) const WM_LOADED: u32 = WM_CHANGED + TABS as u32;
@@ -63,8 +63,13 @@ pub(super) fn fill(h: HWND) {
     ask(h, fence(h, |f| f.active().clone()).into_iter().collect(), Why::Shown);
 }
 
-fn ask(h: HWND, tabs: Vec<Tab>, why: Why) {
+fn ask(h: HWND, mut tabs: Vec<Tab>, why: Why) {
     let Some(active) = fence(h, |f| f.active().id) else { return };
+    let shows = tabs.iter().any(|t| t.media.is_some() && t.id == active);
+    tabs.retain(|t| t.media.is_none());
+    if shows {
+        super::media::refresh(h);
+    }
     let open = super::browse::current(h).is_some();
     let mut lanes: [Vec<(Key, Tab)>; 2] = Default::default();
     for t in tabs {
@@ -89,14 +94,15 @@ fn start(h: HWND, (lane, active): (usize, u64), jobs: Vec<(Key, Tab)>, why: Why)
     let faces = with(|a| a.cfg.faces()).unwrap_or_default();
     let shown = (active, false);
     let prev = |v: &mut View| v.all().iter().filter_map(|i| Some((i.path.clone(), i.thumb.clone()?))).collect::<Thumbs>();
-    let mut jobs: Vec<(Key, u64, Tab, How)> = jobs
+    let mut jobs: Vec<(Key, u64, (Tab, i32), How)> = jobs
         .into_iter()
         .zip(gens)
         .map(|((key, t), g)| {
             let mode = t.mode(look.list);
-            let thumbs = (look.thumbs && key == shown).then(|| super::modes::metrics_of(h, &look, mode).1);
+            let px = super::modes::metrics_of(h, &look, mode).1;
+            let thumbs = (look.thumbs && key == shown).then_some(px);
             let prev = thumbs.and_then(|_| view(h, prev)).unwrap_or_default();
-            (key, g, t, (thumbs, mode.rich(), prev))
+            (key, g, (t, px), (thumbs, mode.rich(), prev))
         })
         .collect();
     jobs.sort_by_key(|j| j.0 != shown);
@@ -105,8 +111,9 @@ fn start(h: HWND, (lane, active): (usize, u64), jobs: Vec<(Key, Tab)>, why: Why)
     thread::spawn(move || {
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let n = jobs.len();
-        for (i, (key, g, t, how)) in jobs.into_iter().enumerate() {
-            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (key, g, read::load(&t, how, &faces)))).ok();
+        for (i, (key, g, (t, px), how)) in jobs.into_iter().enumerate() {
+            let read = || (key, g, read::load(&t, px, how, &faces));
+            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).ok();
             crate::mail::post(HWND(hwnd as _), WM_LOADED, Batch { loaded, lane, began, last: i + 1 == n });
         }
         if com {
@@ -127,10 +134,7 @@ pub(super) fn retry(h: HWND) {
 }
 
 pub(super) fn discard(h: HWND) {
-    let mut m = MSG::default();
-    while unsafe { PeekMessageW(&mut m, Some(h), WM_LOADED, WM_LOADED, PM_REMOVE) }.as_bool() {
-        drop(crate::mail::take::<Batch>(m.lParam));
-    }
+    crate::mail::drain::<Batch>(h, WM_LOADED);
 }
 
 pub(super) fn receive(h: HWND, lp: LPARAM) {

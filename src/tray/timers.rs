@@ -15,6 +15,13 @@ pub const WALLS: usize = 17;
 pub const TRIM: usize = 18;
 pub const UPDATE: usize = 19;
 pub const LEFT: usize = 20;
+pub const FILMS: usize = 21;
+pub const SHOWN: usize = 22;
+pub const PAPER: usize = 23;
+pub const LASSO: usize = 24;
+pub const CLEAR: usize = 25;
+pub const TASKBAR: usize = 26;
+pub const LIVE: usize = 27;
 const REST_MS: u32 = 10_000;
 
 pub fn trim_soon() {
@@ -23,6 +30,7 @@ pub fn trim_soon() {
 
 pub fn trim() {
     set(TRIM, None);
+    crate::fence::prune_media();
     crate::win::trim();
 }
 

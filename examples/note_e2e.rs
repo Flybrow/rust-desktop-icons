@@ -105,14 +105,15 @@ fn main() {
         sleep(300);
         (opened, entries)
     };
-    let (add_ok, add) = sub("Add");
+    let (add_ok, add) = sub("New tab");
     let any = |e: &[String], t: &str| e.iter().any(|x| x.to_lowercase().starts_with(t));
     check(
         add_ok
             && any(&add, "new tab")
+            && any(&add, "slideshow of a folder")
             && any(&add, "customize")
             && any(&add, "lock position")
-            && !["system icons", "empty space", "lock icons", "filter the icons"].iter().any(|t| any(&add, t)),
+            && !["add", "system icons", "empty space", "lock icons", "filter the icons"].iter().any(|t| any(&add, t)),
         &format!("a fence of notes offers no icon actions ({add:?})"),
     );
     right_click(body(memo));
@@ -126,7 +127,7 @@ fn main() {
     check(saves(1, "Courses\nPain\n**Gras**\n[ ] Lait ok"), "Edit note writes at the end of the note");
 
     right_click(body(plain));
-    check(menu::open() && menu::pick(&["Add", "New note tab"]), "Add → New note tab");
+    check(menu::open() && menu::pick(&["New tab", "Note"]), "New tab → Note");
     sleep(300);
     type_text("Second");
     chord(&[VK_ESCAPE]);
@@ -138,7 +139,7 @@ fn main() {
 
     point(((w.left + w.right) / 2, (w.top + w.bottom) / 2));
     support::tray(pid, WM_RBUTTONUP);
-    check(menu::open() && menu::pick(&["New note"]), "tray → New note");
+    check(menu::open() && menu::pick(&["New fence", "Note"]), "tray → New fence → Note");
     sleep(500);
     type_text("Hi");
     chord(&[VK_ESCAPE]);

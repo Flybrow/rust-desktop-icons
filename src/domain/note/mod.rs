@@ -27,7 +27,7 @@ pub fn max_scroll(content: i32, view: i32) -> i32 {
 
 impl Tab {
     pub fn files(&self) -> bool {
-        self.portal.is_none() && self.note.is_none()
+        self.portal.is_none() && self.items()
     }
 
     pub fn note(id: u64, title: &str) -> Tab {
@@ -40,7 +40,7 @@ impl Config {
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {
             t.note = t.note.take().filter(|_| t.portal.is_none()).map(|n| clean(&n));
             if t.note.is_some() {
-                (t.kinds, t.pins, t.system, t.expire) = (vec![], vec![], vec![], None);
+                t.emptied();
             }
         }
     }

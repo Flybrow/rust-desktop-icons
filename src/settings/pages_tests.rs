@@ -11,7 +11,18 @@ fn app() -> App {
     a.tabs.push(Tab { id: 5, title: "Web".into(), portal: Some("/w".into()), ..Tab::default() });
     let fences = vec![a, Fence::new(2, "Archive", (0, 0, 100, 100), Look::default())];
     let name_rules = vec![NameRule { pattern: "invoice*".into(), fence: 2, tab: 2 }];
-    App::new(Config { lang: Some("en".into()), fences, name_rules, ..Config::default() }, 0)
+    let look = Look { picture: Some(r"C:\trip\sea.jpg".into()), ..Look::default() };
+    App::new(Config { lang: Some("en".into()), fences, name_rules, look, ..Config::default() }, 0)
+}
+
+#[test]
+fn the_opacity_of_the_picture_shows_once_there_is_a_picture() {
+    let mut a = app();
+    let rows = |a: &App| build(a, LOOK).into_iter().filter(|r| matches!(r.act, Some(Act::Picture | Act::PictureAlpha))).collect::<Vec<_>>();
+    let all = rows(&a);
+    assert_eq!((all.len(), all[0].ctl.clone(), all[1].ctl.clone()), (2, Ctl::Value("sea.jpg".into()), Ctl::Value("40%".into())));
+    a.cfg.look.picture = None;
+    assert_eq!((rows(&a).len(), rows(&a)[0].ctl.clone()), (1, Ctl::Value("None".into())));
 }
 
 #[test]
@@ -35,6 +46,8 @@ fn every_option_is_on_one_page_with_an_explanation() {
         Act::Thumbs,
         Act::List,
         Act::Wallpaper,
+        Act::Picture,
+        Act::PictureAlpha,
         Act::Glass,
         Act::TitleAlign,
         Act::TitleSize,
@@ -48,6 +61,7 @@ fn every_option_is_on_one_page_with_an_explanation() {
         Act::Speed,
         Act::Motions,
         Act::KeepOnDesktop,
+        Act::Lasso,
         Act::Screens,
         Act::DblClick,
         Act::HideDesktop,
@@ -63,6 +77,8 @@ fn every_option_is_on_one_page_with_an_explanation() {
         Act::Lang,
         Act::Theme,
         Act::Autostart,
+        Act::ClickMenus,
+        Act::HideTray,
         Act::AutoUpdate,
         Act::Check,
         Act::Export,
@@ -86,15 +102,21 @@ fn every_option_is_on_one_page_with_an_explanation() {
 #[test]
 fn the_animations_page_shows_one_switch_per_animation() {
     let mut a = app();
-    let state = |a: &App| -> Vec<(Option<Act>, Ctl)> {
-        build(a, 4).into_iter().filter(|r| r.act != Some(Act::Speed)).map(|r| (r.act, r.ctl)).collect()
+    let on = |a: &App, windows: bool| -> Vec<Act> {
+        motion_page(a, windows).into_iter().filter(|r| r.ctl == Ctl::Toggle(true)).filter_map(|r| r.act).collect()
     };
-    let on = |a: &App, x: Act| state(a).contains(&(Some(x), Ctl::Toggle(true)));
-    assert!(Motion::all().all(|m| on(&a, Act::Motion(m))) && on(&a, Act::Motions));
-    a.cfg.toggle_motion(Motion::Tabs);
-    assert!(Motion::all().all(|m| on(&a, Act::Motion(m)) != (m == Motion::Tabs)) && on(&a, Act::Motions));
+    let told = |a: &App, windows: bool| motion_page(a, windows).iter().any(|r| r.label == a.t(T::MotionsOff));
+    assert_eq!(on(&a, true).len(), 1 + Motion::all().count());
+    a.cfg.toggle_motion(Motion::Tabs, true);
+    let left = on(&a, true);
+    assert!(left.len() == Motion::all().count() - 1 && !left.contains(&Act::Motion(Motion::Tabs)) && !left.contains(&Act::Motions));
     a.cfg.still = Motion::all().collect();
-    assert!(!Motion::all().any(|m| on(&a, Act::Motion(m))) && !on(&a, Act::Motions));
+    assert_eq!(on(&a, true), []);
+    a.cfg.still.clear();
+    assert_eq!(on(&a, false), [Motion::Roll, Motion::Size, Motion::Fade].map(Act::Motion), "a switch never says on for what stays still");
+    a.cfg.toggle_motions(false);
+    assert_eq!(on(&a, false).len(), 1 + Motion::all().count());
+    assert!(told(&a, false) && !told(&a, true));
 }
 
 #[test]

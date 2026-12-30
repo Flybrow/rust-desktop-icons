@@ -1,4 +1,4 @@
-use super::{group, guides, items, layout, metrics, read, view};
+use super::{group, guides, items, layout, media, metrics, read, view};
 use crate::{
     app::with,
     domain::{Fence, snap},
@@ -33,13 +33,17 @@ fn area(r: snap::Rect) -> snap::Rect {
 }
 
 fn others(h: HWND) -> Vec<snap::Rect> {
-    let mates = group::mates(h);
+    let (mates, up) = (group::mates(h), media::afloat(h));
     items::windows()
         .into_iter()
-        .filter(|w| *w != h && !mates.contains(w) && crate::win::visible(*w))
+        .filter(|w| !up && *w != h && !media::afloat(*w) && !mates.contains(w) && crate::win::visible(*w))
         .map(window_rect)
         .map(|r| [r.left, r.top, r.right, r.bottom])
         .collect()
+}
+
+pub(super) fn fixed(h: HWND) -> bool {
+    media::filled(h) || with(|a| a.fence_of(h).map(|f| f.id).map(|id| a.cfg.immovable(id))).flatten() == Some(true)
 }
 
 fn free() -> bool {
@@ -103,7 +107,8 @@ pub(super) fn moving(h: HWND, lp: LPARAM) {
 }
 
 fn grid(h: HWND, r: snap::Rect, sides: [bool; 4], a: snap::Rect) -> (Option<i32>, Option<i32>) {
-    let Some((vertical, auto, list)) = read(h, |f| (f.vertical, f.auto_height(), f.mode() != crate::domain::columns::Mode::Icons)) else {
+    let shape = |f: &Fence| (f.vertical, f.auto_height(), f.mode() != crate::domain::columns::Mode::Icons);
+    let Some((vertical, auto, list)) = read(h, |f| f.active().media.is_none().then(|| shape(f))).flatten() else {
         return (None, None);
     };
     let (cell, open) = (metrics(h).0, view(h, |v| v.unroll >= 1.) == Some(true));
@@ -117,6 +122,11 @@ fn grid(h: HWND, r: snap::Rect, sides: [bool; 4], a: snap::Rect) -> (Option<i32>
         })
     };
     if vertical { (across(0), along(1)) } else { (along(0), across(1)) }
+}
+
+fn shaped(h: HWND, r: snap::Rect, sides: [bool; 4]) -> Option<snap::Rect> {
+    let (w, ht) = media::shape(h, (r[2] - r[0], r[3] - r[1]), sides[0] || sides[2])?;
+    Some(snap::resize(r, [sides[0], sides[1], !sides[0], !sides[1]], (Some(w), Some(ht))))
 }
 
 pub(super) fn sizing(h: HWND, wp: WPARAM, lp: LPARAM) {
@@ -134,6 +144,7 @@ pub(super) fn sizing(h: HWND, wp: WPARAM, lp: LPARAM) {
     let a = area(get(lp));
     let r = snap::sizing(get(lp), a, scale(h, DIST), sides);
     let r = snap::resize(r, sides, grid(h, r, sides, a));
+    let r = shaped(h, r, sides).unwrap_or(r);
     set(lp, r);
     guides::show(h, &snap::guides(r, &others(h), scale(h, GAP)));
 }

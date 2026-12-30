@@ -87,7 +87,7 @@ pub(super) fn toggle(h: HWND) {
 pub(super) fn on_loupe(h: HWND, screen: (i32, i32)) -> bool {
     let g = layout::geo_now(h);
     let single = super::browse::current(h).is_some();
-    let end = super::read(h, |f| f.active().portal.is_some().then(|| super::header::loupe_end(g.length(), f, single))).flatten();
+    let end = super::read(h, |f| f.active().portal.is_some().then(|| super::header::tail_end(g.length(), f, single))).flatten();
     let folded = view(h, |v| v.unroll) == Some(0.);
     let end = if active(h) { Some(g.length()) } else { end.filter(|_| !folded) };
     end.is_some_and(|e| g.along_bar(to_client(h, screen)).is_some_and(|a| (e - g.bar..e).contains(&a)))
@@ -102,9 +102,7 @@ pub(super) fn bar_click(h: HWND, screen: (i32, i32)) -> bool {
 }
 
 fn starts(h: HWND, c: char) -> bool {
-    !c.is_whitespace()
-        && crate::app::with(|a| a.cfg.type_filter) == Some(true)
-        && super::read(h, |f| f.active().note.is_none()) == Some(true)
+    !c.is_whitespace() && crate::app::with(|a| a.cfg.type_filter) == Some(true) && super::read(h, |f| f.active().items()) == Some(true)
 }
 
 pub(super) fn typed(h: HWND, wp: WPARAM) -> bool {

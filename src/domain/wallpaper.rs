@@ -1,3 +1,5 @@
+use super::part::overlap;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fit {
     Center,
@@ -55,13 +57,23 @@ pub fn beyond(area: Rect, screens: &[Rect]) -> bool {
 }
 
 pub fn source(cached: &[u8]) -> Option<String> {
-    let text: Vec<u16> = cached.get(24..)?.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).take_while(|c| *c != 0).collect();
+    let text: Vec<u16> = super::text::utf16(cached.get(24..)?).take_while(|c| *c != 0).collect();
     String::from_utf16(&text).ok().filter(|s| !s.is_empty())
 }
 
-pub fn overlap(a: Rect, b: Rect) -> Option<Rect> {
-    let r = (a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3));
-    (r.0 < r.2 && r.1 < r.3).then_some(r)
+pub fn past_edges(px: &mut [u32], area: Rect, screens: &[Rect]) {
+    let seen: Vec<Rect> = screens.iter().filter_map(|s| overlap(area, *s)).collect();
+    let size = |r: &Rect| (r.2 - r.0) * (r.3 - r.1);
+    let bare = seen.iter().map(size).sum::<i32>() < size(&area);
+    let Some(home) = seen.iter().copied().max_by_key(size).filter(|_| bare) else { return };
+    let at = |x: i32, y: i32| ((y - area.1) * (area.2 - area.0) + x - area.0) as usize;
+    for y in area.1..area.3 {
+        for x in area.0..area.2 {
+            if !seen.iter().any(|r| (r.0..r.2).contains(&x) && (r.1..r.3).contains(&y)) {
+                px[at(x, y)] = px[at(x.clamp(home.0, home.2 - 1), y.clamp(home.1, home.3 - 1))];
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +111,27 @@ mod tests {
         let (main, right) = ((0, 0, 1920, 1080), (1920, 0, 3840, 1080));
         assert!(!beyond((-44, -44, 400, 300), &[main, right]), "nothing is drawn past an edge without a screen");
         assert!(beyond((1800, 0, 1950, 300), &[main, right]) && beyond((-44, 0, 400, 300), &[LEFT, main]));
+    }
+
+    #[test]
+    fn past_the_edge_of_the_screens_the_wallpaper_goes_on() {
+        let area = (-3, -2, 5, 6);
+        let points = || (area.1..area.3).flat_map(|y| (area.0..area.2).map(move |x| (x, y)));
+        let color = |(x, y): (i32, i32)| (100 + 10 * y + x) as u32;
+        let painted = |screens: &[Rect]| {
+            let on = |(x, y)| screens.iter().any(|s| overlap((x, y, x + 1, y + 1), *s).is_some());
+            let mut px: Vec<u32> = points().map(|p| if on(p) { color(p) } else { 0 }).collect();
+            past_edges(&mut px, area, screens);
+            points().zip(px).collect::<Vec<_>>()
+        };
+        let main = (0, 0, 1920, 1080);
+        assert!(painted(&[main]).into_iter().all(|((x, y), c)| c == color((x.max(0), y.max(0)))), "no black beside a fence in a corner");
+        let two = painted(&[main, (-1920, 0, 0, 1080)]);
+        assert!(
+            two.iter().all(|&((x, y), c)| if y >= 0 { c == color((x, y)) } else { c == color((x.max(0), 0)) }),
+            "the other screen keeps its own"
+        );
+        assert!(painted(&[]).iter().all(|(_, c)| *c == 0) && painted(&[(-9, -9, 9, 9)]).iter().all(|(p, c)| *c == color(*p)));
     }
 
     #[test]

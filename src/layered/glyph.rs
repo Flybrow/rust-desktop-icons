@@ -11,7 +11,6 @@ pub const ROLL: char = '\u{E70E}';
 pub const TAB: char = '\u{E78B}';
 pub const PORTAL: char = '\u{E71B}';
 pub const CLOSE: char = '\u{E711}';
-pub const FOLDER: char = '\u{E8B7}';
 pub const DELETE: char = '\u{E74D}';
 pub const ADD: char = '\u{E710}';
 pub const SETTINGS: char = '\u{E713}';
@@ -51,9 +50,36 @@ pub const STAR: char = '\u{E735}';
 pub const BOLT: char = '\u{E945}';
 pub const REPAIR: char = '\u{E90F}';
 pub const FULL: char = '\u{E740}';
+pub const SHRINK: char = '\u{E73F}';
+pub const PLAY: char = '\u{E768}';
+pub const PAUSE: char = '\u{E769}';
+pub const SOUND: char = '\u{E767}';
+pub const SOUND_LOW: char = '\u{E993}';
+pub const MUTE: char = '\u{E74F}';
+pub const PIN: char = '\u{E718}';
+pub const UNPIN: char = '\u{E77A}';
+pub const REPEAT: char = '\u{E8EE}';
+pub const VIDEO: char = '\u{E714}';
+pub const SLIDES: char = '\u{E786}';
 pub const MOUSE: char = '\u{E962}';
 pub const CUT: char = '\u{E8C6}';
 pub const COPY: char = '\u{E8C8}';
 pub const MORE: char = '\u{E712}';
 pub const OPEN: char = '\u{E8E5}';
 pub const OPEN_WITH: char = '\u{E7AC}';
+
+pub fn folder() -> char {
+    if crate::win::windows_11() { '\u{F12B}' } else { '\u{E8B7}' }
+}
+
+#[cfg(test)]
+#[test]
+fn windows_draws_every_glyph() {
+    let hex = |s: &str| u16::from_str_radix(s.split('}').next()?, 16).ok();
+    let font = crate::app::res_font("Segoe MDL2 Assets", 20, 400, 0);
+    let all: Vec<u16> =
+        include_str!("glyph.rs").split("\\u{").filter_map(hex).filter(|g| *g != 0xF12B || crate::win::windows_11()).collect();
+    let missing: Vec<String> = all.iter().filter(|g| !super::has_glyphs(font, &[**g])).map(|g| format!("{g:X}")).collect();
+    let _ = unsafe { windows::Win32::Graphics::Gdi::DeleteObject(font.into()) };
+    assert!(all.len() > 60 && missing.is_empty(), "missing {missing:?}");
+}

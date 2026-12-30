@@ -1,7 +1,7 @@
 use super::{TABS, WM_CHANGED, actions, fence_of, layout, loader, read, reload, to_client, update, update_tab, view, window};
 use crate::{
     app::with,
-    domain::{Tab, grid, system::Sys},
+    domain::{Tab, grid, media::Source, start::Start, system::Sys},
     i18n::T,
     keep, report, shell, store,
 };
@@ -29,6 +29,12 @@ pub(super) fn rewatch(h: HWND) {
     let (mut watches, mut blind, mut roots) = (vec![], vec![], vec![]);
     for (i, t) in tabs.iter().enumerate().take(TABS).filter(|(_, t)| t.note.is_none()) {
         let msg = WM_CHANGED + i as u32;
+        if let Some(m) = &t.media {
+            let (near, far) = super::media::dirs(m);
+            watches.extend(near.iter().filter_map(|d| shell::Watch::new(h, d, msg)));
+            blind.extend(far.then_some(i));
+            continue;
+        }
         let dir = store::tab_dir(t);
         let remote = shell::remote(&dir.to_string_lossy());
         if remote {
@@ -109,7 +115,7 @@ pub(super) fn select(h: HWND, i: usize) {
     let left = with(|a| {
         let f = a.fence_of(h).filter(|f| f.tab != i && i < f.tabs.len())?;
         let (old, was) = (f.active().id, std::mem::replace(&mut f.tab, i));
-        Some((old, a.view(h)?.fx.tab_at(was, crate::win::now_ms())))
+        Some((old, a.view(h)?.fx.tab_at(was, super::pacer::now())))
     })
     .flatten();
     let Some((old, was)) = left else { return };
@@ -122,6 +128,8 @@ pub(super) fn select(h: HWND, i: usize) {
     }
     if browsed {
         bind(h)
+    } else if super::media::active(h) {
+        loader::fill(h)
     } else if hit {
         loader::thumbs(h);
         super::roots::probe(h);
@@ -132,8 +140,9 @@ pub(super) fn select(h: HWND, i: usize) {
 
 fn swap(h: HWND, old: u64) -> Option<(bool, bool)> {
     with(|a| {
-        let new = a.fence_of(h)?.active().id;
+        let (new, media) = a.fence_of(h).map(|f| (f.active().id, f.active().media.is_some()))?;
         let v = a.view(h)?;
+        (v.fade, v.arrow) = (None, (false, 0));
         let browsed = !std::mem::take(&mut v.browse).is_empty();
         super::filter::clear(v);
         let items = std::mem::take(&mut v.items);
@@ -144,7 +153,7 @@ fn swap(h: HWND, old: u64) -> Option<(bool, bool)> {
         (v.scroll, v.floor, v.missing, v.hover, v.frame) = (0, 0, false, None, None);
         v.fx.clear();
         let found = v.cache.iter().position(|(id, _)| *id == new).map(|k| v.cache.remove(k).1);
-        let hit = found.is_some();
+        let hit = found.is_some() || media;
         v.shown = hit.then_some((new, None));
         v.items = found.unwrap_or_default();
         Some((hit, browsed))
@@ -152,44 +161,48 @@ fn swap(h: HWND, old: u64) -> Option<(bool, bool)> {
     .flatten()
 }
 
-fn add(h: HWND, portal: Option<PathBuf>, note: bool) {
+fn add(h: HWND, (title, name): (Option<String>, T), make: impl FnOnce(u64, &str) -> Tab) -> bool {
     super::note::finish(h);
-    let Some((old, full)) = read(h, |f| (f.active().id, f.tabs.len() >= TABS)) else { return };
+    let Some((old, full)) = read(h, |f| (f.active().id, f.tabs.len() >= TABS)) else { return false };
     if full {
-        return report::tell(T::TooManyTabs, "");
+        report::tell(T::TooManyTabs, "");
+        return false;
     }
-    let title = portal.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
     let Some(dir) = crate::app::edit(|a| {
-        let (id, name) = (a.cfg.next_id(&store::dir_ids()), a.t(if note { T::Note } else { T::NewTab }));
-        let title = title.unwrap_or_else(|| name.into());
-        let tab = if note { Tab::note(id, &title) } else { Tab { id, title, portal, ..Tab::default() } };
+        let title = title.unwrap_or_else(|| a.t(name).into());
+        let tab = make(a.cfg.next_id(&store::dir_ids()), &title);
         let f = a.fence_of(h)?;
         f.add_tab(tab).then(|| f.active().files().then(|| store::tab_dir(f.active())))
     })
     .flatten() else {
-        return;
+        return false;
     };
     report::failures(T::ErrSave, &store::ensure(&dir.into_iter().collect::<Vec<_>>()));
     swap(h, old);
     update(h, |_| {});
     bind(h);
-    if note {
-        super::note::begin(h);
+    true
+}
+
+pub(super) fn start(h: HWND, s: Start) {
+    match s {
+        Start::Icons => _ = add(h, (None, T::NewTab), |id, title| Tab { id, title: title.into(), ..Tab::default() }),
+        Start::Folder => {
+            if let Some((dir, title)) = shell::pick::named_folder(h) {
+                add(h, (title, T::NewTab), |id, title| Tab { id, title: title.into(), portal: Some(dir), ..Tab::default() });
+            }
+        }
+        Start::Note => {
+            if add(h, (None, T::Note), Tab::note) {
+                super::note::begin(h);
+            }
+        }
+        Start::Photos | Start::Slides | Start::Live => super::media::new_tab(h, s),
     }
 }
 
-pub(super) fn new_tab(h: HWND) {
-    add(h, None, false);
-}
-
-pub(super) fn new_note(h: HWND) {
-    add(h, None, true);
-}
-
-pub(super) fn new_portal(h: HWND) {
-    if let Some(dir) = shell::pick::folder(h) {
-        add(h, Some(dir), false);
-    }
+pub(super) fn add_media(h: HWND, title: Option<String>, from: Vec<Source>) {
+    add(h, (title, T::MediaList), |id, title| Tab::media(id, title, from));
 }
 
 pub(super) fn filter(h: HWND) {
@@ -227,7 +240,7 @@ pub(super) fn remove(h: HWND) {
     super::note::finish(h);
     let ask = |t: &Tab| match &t.note {
         Some(n) => (!n.is_empty()).then_some(T::ConfirmDeleteNote),
-        None => t.portal.is_none().then_some(T::ConfirmDeleteTab),
+        None => t.files().then_some(T::ConfirmDeleteTab),
     };
     let Some((fence, id, ask)) = read(h, |f| (f.tabs.len() > 1).then(|| (f.id, f.active().id, ask(f.active())))).flatten() else {
         return;

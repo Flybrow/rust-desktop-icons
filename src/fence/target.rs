@@ -132,7 +132,9 @@ impl IDropTarget_Impl for Target_Impl {
             let ours = |p: &PathBuf| store::in_fences(p) || pins.contains(&crate::domain::pins::key(p));
             let internal = !files.is_empty() && files.iter().all(ours);
             let sys = with(|a| !a.sys_drag.is_empty()) == Some(true) || !shell::system::in_data(d).is_empty();
-            self.usable.set(!files.is_empty() || sys);
+            let shown = super::media::active(self.h());
+            let films = || files.iter().any(|p| super::media::takes(p)) || super::media::dragged(d).is_some();
+            self.usable.set(if shown { films() } else { !files.is_empty() || sys });
             let moves = internal && drop::reorders(self.h(), &files);
             self.papers.set(!sys && !moves && !files.is_empty() && files.iter().all(|p| shell::document(p)));
             if moves {
@@ -209,6 +211,11 @@ impl Target_Impl {
             return Ok(());
         }
         unsafe { *effect = DROPEFFECT_NONE };
+        let link = data.as_ref().filter(|d| super::media::active(self.h()) && shell::files(d).is_empty()).and_then(super::media::dragged);
+        if let Some(link) = link {
+            super::media::join(self.h(), link);
+            return Ok(());
+        }
         let mixed = !system::dragged().is_empty() && data.as_ref().is_some_and(|d| shell::system::in_data(d).is_empty());
         if !system::dropped(self.h(), data.as_ref(), at) || mixed {
             drop::files(self.h(), data.as_ref().map(shell::files).unwrap_or_default(), at, on_bin);

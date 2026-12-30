@@ -1,4 +1,4 @@
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.fr.svg" alt="Rust Desktop Icons pour Windows 10 et 11 : icônes du bureau rangées dans des zones, thème Glass, onglets, portails de dossier, notes, aperçu et recherche (ouvre la page de téléchargement)"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/header.fr.svg" alt="Rust Desktop Icons pour Windows 10 et 11 : icônes du bureau rangées dans des zones, thème Glass, onglets, portails de dossier, notes, photos et vidéos, aperçu et recherche (ouvre la page de téléchargement)"></a>
 
 <p align="center">
 <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="docs/readme/fr/download.svg" height="42" alt="Télécharger"></a>
@@ -56,8 +56,20 @@ Légère et rapide, sans compte, sans publicité et sans droits administrateur.
 <p></p>
 </td>
 <td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#zones"><img src="docs/readme/photo.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Photos et vidéos</h3>
+<p>Une photo dans son <b>cadre</b>, un diaporama, une vidéo, une caméra ou un direct, à même le bureau.</p>
+<p></p>
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
 <h3><a href="docs/features.fr.md#retrouver-et-masquer"><img src="docs/readme/peek.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Aperçu et recherche</h3>
 <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> met vos zones <b>devant les fenêtres</b>. Tapez un nom, il est trouvé.</p>
+<p></p>
+</td>
+<td width="50%" valign="top">
+<h3><a href="docs/features.fr.md#zones"><img src="docs/readme/lasso.svg" width="35" align="absmiddle" alt="En savoir plus"></a> Un carré, une zone</h3>
+<p>Tracez un carré autour de vos icônes avec le clic droit&nbsp;: <b>un clic</b> en fait une zone.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -98,7 +110,7 @@ Et aussi : un menu clic droit court, les icônes système, les bureaux virtuels,
 </td>
 <td width="33%" valign="top">
 <h3><a href="#installation"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Ranger</h3>
-<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle zone</b>. Glissez-y ensuite vos icônes.</p>
+<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle zone</b>, puis <b>Icônes et fichiers</b>. Glissez-y vos icônes.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -115,17 +127,17 @@ Vous ne voyez pas l'icône ? Elle est derrière la flèche <kbd>^</kbd> à côt�
 
 <table>
 <tbody>
-<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Créer une zone</b></td><td width="1000">Clic droit sur le bureau → <b>Créer une zone RDI</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/new.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Créer une zone</b></td><td width="1000">Clic droit sur le bureau → <b>Rust Desktop Icons</b>, puis ce qu'elle contient</td></tr>
 <tr><td width="38%"><img src="docs/icons/drag.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Remplir une zone</b></td><td width="1000">Glissez-y des icônes depuis le bureau, le menu Démarrer ou l'Explorateur</td></tr>
 <tr><td width="38%"><img src="docs/icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer son style</b></td><td width="1000">Clic droit dessus → <b>Personnaliser…</b></td></tr>
 <tr><td width="38%"><img src="docs/icons/fences.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Changer toutes les zones</b></td><td width="1000">Clic droit sur l'icône près de l'horloge → <b>Paramètres…</b></td></tr>
-<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Ajouter un onglet ou une note</b></td><td width="1000">Clic droit dans une zone → <b>Ajouter</b></td></tr>
+<tr><td width="38%"><img src="docs/icons/tabs.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Ajouter un onglet</b></td><td width="1000">Clic droit dans une zone → <b>Nouvel onglet</b> : icônes, dossier, note, photos, caméra</td></tr>
 <tr><td width="38%"><img src="docs/icons/rollup.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Replier une zone</b></td><td width="1000">Double-clic sur son titre</td></tr>
 <tr><td width="38%"><img src="docs/icons/peek.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Trouver un fichier</b></td><td width="1000"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Espace</kbd> puis tapez son nom</td></tr>
 </tbody>
 </table>
 
-Sous Windows 11, **Créer une zone RDI** se trouve dans **Afficher plus d'options**. Tout le reste est dans le [guide d'utilisation](docs/guide.md) (en anglais).
+Sous Windows 11, **Rust Desktop Icons** se trouve dans **Afficher plus d'options**, et **Nouveau** → **Zone Rust Desktop Icons** ouvre la même liste. Tout le reste est dans le [guide d'utilisation](docs/guide.md) (en anglais).
 
 <br>
 
@@ -165,7 +177,9 @@ Rien à faire : vos fichiers restent sur le Bureau, donc OneDrive continue de le
 <summary><b>Et ma vie privée ?</b></summary>
 <p></p>
 
-Pas de compte, pas de télémétrie, pas de publicité. La seule connexion est la recherche de mises à jour sur GitHub. Elles sont téléchargées en HTTPS depuis ce dépôt uniquement, et vérifiées par leur empreinte SHA-256 avant l'installation.
+Pas de compte, pas de télémétrie, pas de publicité. D'elle-même, l'application ne contacte que GitHub, pour chercher les mises à jour. Elles sont téléchargées en HTTPS depuis ce dépôt uniquement, et vérifiées par leur empreinte SHA-256 avant l'installation.
+
+Sinon, elle ne se connecte qu'à ce que vous lui demandez d'afficher : un dossier réseau, une caméra, un direct, YouTube ou Twitch.
 
 </details>
 
@@ -173,7 +187,7 @@ Pas de compte, pas de télémétrie, pas de publicité. La seule connexion est l
 <summary><b>Est-ce que ça ralentit mon PC ?</b></summary>
 <p></p>
 
-Non. L'application est écrite en Rust et s'appuie directement sur Windows, sans navigateur intégré ni composant à ajouter. Elle ne fait rien tant que vous ne l'utilisez pas.
+Non. L'application est écrite en Rust et s'appuie directement sur Windows, sans rien d'autre à installer. Elle ne fait rien tant que vous ne l'utilisez pas. Une vidéo se lit dans un lecteur à part, qui rend toute sa mémoire quand elle se ferme.
 
 </details>
 
@@ -188,7 +202,7 @@ Depuis la liste des applications de Windows, comme n'importe quel programme. Tou
 <br>
 
 <p align="center">
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases">Nouveautés</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribuer</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Signaler un problème</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">Licence MIT</a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">Nouveautés</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribuer</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Signaler un problème</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">Licence GPL-3.0</a>
 </p>
 
 <p align="center"><sub>

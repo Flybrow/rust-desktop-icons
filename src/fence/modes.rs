@@ -24,15 +24,19 @@ pub(super) fn metrics(h: HWND) -> (i32, i32) {
 }
 
 pub(super) fn metrics_of(h: HWND, look: &Look, mode: Mode) -> (i32, i32) {
-    let s = |v| scale(h, v);
+    let (cell, icon) = cell_of(look, mode);
+    (scale(h, cell), scale(h, icon))
+}
+
+pub(super) fn cell_of(look: &Look, mode: Mode) -> (i32, i32) {
     let (row, icon) = match mode {
-        Mode::Icons => return (s(icons::cell(look.icon, look.labels.then_some(look.label_size), look.spacing)), s(look.icon)),
+        Mode::Icons => return (icons::cell(look.icon, look.labels.then_some(look.label_size), look.spacing), look.icon),
         Mode::List => (12, look.icon.min(32)),
         Mode::Details => (8, 16),
         Mode::Content => (16, 32),
         Mode::Tiles => (16, 48),
     };
-    (s(icon + row), s(icon))
+    (icon + row, icon)
 }
 
 pub(super) fn head(h: HWND) -> i32 {

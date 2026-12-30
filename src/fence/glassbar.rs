@@ -1,4 +1,4 @@
-use super::header::{room, segment, segment_at, strip, title_align as align};
+use super::header::{Tail, room, segment, segment_at, strip, title_align as align};
 use crate::{
     domain::{Fence, color, vertical},
     layered::Frame,
@@ -14,16 +14,9 @@ fn tabs(f: &Fence, len: i32) -> Vec<(i32, i32)> {
     if n > 1 { (0..n).map(|i| segment(len, n, i)).collect() } else { vec![] }
 }
 
-pub(super) fn text(
-    bar: &Frame,
-    font: HFONT,
-    (f, hint): (&Fence, Option<&str>),
-    loupe: Option<bool>,
-    upright: bool,
-    s: &impl Fn(i32) -> i32,
-) {
+pub(super) fn text(bar: &Frame, font: HFONT, (f, hint): (&Fence, Option<&str>), tail: Tail, upright: bool, s: &impl Fn(i32) -> i32) {
     let (len, t) = (bar.w, bar.h);
-    let room = room(len, t, f, loupe);
+    let room = room(len, t, f, tail);
     let segs = tabs(f, len);
     let whole = (s(16), room(len, len - s(16)));
     let lines: Vec<(HFONT, &str, (i32, i32), DRAW_TEXT_FORMAT)> = match hint {

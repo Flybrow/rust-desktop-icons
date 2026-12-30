@@ -4,10 +4,12 @@ use std::{
         Mutex, MutexGuard,
         atomic::{AtomicUsize, Ordering},
     },
+    thread,
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
-    UI::WindowsAndMessaging::PostMessageW,
+    System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+    UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, PostMessageW},
 };
 
 type Letter = (usize, Box<dyn Any + Send>);
@@ -27,6 +29,26 @@ pub fn post<T: Any + Send>(h: HWND, msg: u32, v: T) -> bool {
         drop(take::<T>(LPARAM(key as isize)));
     }
     sent
+}
+
+pub fn work<T: Any + Send>(h: HWND, msg: u32, f: impl FnOnce() -> Option<T> + Send + 'static) {
+    let h = h.0 as isize;
+    thread::spawn(move || {
+        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+        if let Some(v) = f() {
+            post(HWND(h as _), msg, v);
+        }
+        if com {
+            unsafe { CoUninitialize() };
+        }
+    });
+}
+
+pub fn drain<T: Any>(h: HWND, msg: u32) {
+    let mut m = MSG::default();
+    while unsafe { PeekMessageW(&mut m, Some(h), msg, msg, PM_REMOVE) }.as_bool() {
+        drop(take::<T>(m.lParam));
+    }
 }
 
 pub fn take<T: Any>(lp: LPARAM) -> Option<T> {

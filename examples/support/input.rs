@@ -12,9 +12,14 @@ fn key(vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, ..Default::default() } } }
 }
 
+fn off_the_pad(vk: VIRTUAL_KEY) -> KEYBD_EVENT_FLAGS {
+    let there = [VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_INSERT, VK_DELETE].contains(&vk);
+    if there { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) }
+}
+
 pub fn chord(keys: &[VIRTUAL_KEY]) {
-    let down: Vec<INPUT> = keys.iter().map(|k| key(*k, 0, KEYBD_EVENT_FLAGS(0))).collect();
-    let up: Vec<INPUT> = keys.iter().rev().map(|k| key(*k, 0, KEYEVENTF_KEYUP)).collect();
+    let down: Vec<INPUT> = keys.iter().map(|k| key(*k, 0, off_the_pad(*k))).collect();
+    let up: Vec<INPUT> = keys.iter().rev().map(|k| key(*k, 0, off_the_pad(*k) | KEYEVENTF_KEYUP)).collect();
     send(&down);
     send(&up);
     thread::sleep(Duration::from_millis(150));
@@ -116,13 +121,21 @@ pub fn glide(from: (i32, i32), to: (i32, i32)) {
     thread::sleep(Duration::from_millis(200));
 }
 
-pub fn drag(from: (i32, i32), to: (i32, i32)) {
+fn pull(with: impl Fn(bool), from: (i32, i32), to: (i32, i32)) {
     point(from);
     thread::sleep(Duration::from_millis(150));
-    press(true);
+    with(true);
     thread::sleep(Duration::from_millis(150));
     glide(from, to);
-    press(false);
+    with(false);
+}
+
+pub fn drag(from: (i32, i32), to: (i32, i32)) {
+    pull(press, from, to);
+}
+
+pub fn right_drag(from: (i32, i32), to: (i32, i32)) {
+    pull(right, from, to);
 }
 
 pub fn drag_with(key: VIRTUAL_KEY, from: (i32, i32), to: (i32, i32)) {
@@ -139,7 +152,10 @@ pub fn drag_with(key: VIRTUAL_KEY, from: (i32, i32), to: (i32, i32)) {
 }
 
 pub fn show_desktop() {
-    chord(&[VK_LWIN, VK_D]);
+    send(&[key(VK_LWIN, 0, KEYBD_EVENT_FLAGS(0))]);
+    thread::sleep(Duration::from_millis(60));
+    chord(&[VK_D]);
+    send(&[key(VK_LWIN, 0, KEYEVENTF_KEYUP)]);
     thread::sleep(Duration::from_millis(800));
 }
 

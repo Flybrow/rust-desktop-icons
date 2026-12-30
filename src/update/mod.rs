@@ -11,6 +11,7 @@ pub type Res<T> = Result<T, Box<dyn Error>>;
 
 const REPO: &str = "Flybrow/rust-desktop-icons";
 const MAX_MSI: u64 = 64 << 20;
+const MAX_PLAYER: u64 = 40 << 20;
 
 pub fn current() -> String {
     std::env::var("RDI_FAKE_VERSION").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())
@@ -52,8 +53,12 @@ pub fn source() -> PathBuf {
     crate::store::root().join("installer")
 }
 
+pub fn args() -> Vec<String> {
+    env::args_os().map(|a| a.to_string_lossy().into_owned()).collect()
+}
+
 pub fn clean() {
-    if cfg!(debug_assertions) || half_done(&env::args().collect::<Vec<_>>()) {
+    if cfg!(debug_assertions) || half_done(&args()) {
         return;
     }
     let current = current();
@@ -81,6 +86,15 @@ pub fn download(rel: &Release, progress: impl FnMut(u64, u64) -> bool) -> Res<(P
         return Err("checksum mismatch".into());
     }
     Ok((path, held))
+}
+
+pub fn player(progress: impl FnMut(u64, u64) -> bool) -> Res<Vec<u8>> {
+    let (url, sum) = release::PLAYER;
+    let zip = match env::var_os("RDI_PLAYER").filter(|_| cfg!(debug_assertions)) {
+        Some(p) => fs::read(p)?,
+        None => net::stream(url, MAX_PLAYER, progress)?,
+    };
+    release::verify(&zip, sum).then_some(zip).ok_or_else(|| "checksum mismatch".into())
 }
 
 #[cfg(test)]

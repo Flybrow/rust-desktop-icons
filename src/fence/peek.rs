@@ -11,13 +11,15 @@ pub(super) fn enter(h: HWND) {
     if view(h, |v| !std::mem::replace(&mut v.inside, true)) == Some(true) {
         anim::start(h);
         bar_hover(h);
-        super::items::warm(h);
+        if !anim::animating(h) {
+            super::items::warm(h);
+        }
         unsafe { SetTimer(Some(h), PEEK, 200, None) };
     }
 }
 
 fn bar_hover(h: HWND) {
-    let paints = read(h, |f| (f.look.bar_hover && !f.rolled) || f.active().portal.is_some()) == Some(true);
+    let paints = read(h, |f| (f.look.bar_hover && !f.rolled) || f.active().portal.is_some()) == Some(true) || super::media::page(h);
     let private = crate::app::with(|a| a.cfg.privacy.hover_paints()) == Some(true);
     if paints || private {
         super::render(h);
@@ -34,7 +36,11 @@ fn pulled(v: &mut crate::app::View) -> bool {
 
 pub(super) fn check(h: HWND) {
     let (x, y) = cursor_pos();
-    let inside = unsafe { PtInRect(&window_rect(h), POINT { x, y }) }.as_bool() && crate::win::root_at((x, y)) == h;
+    let on = crate::win::root_at((x, y));
+    let inside = unsafe { PtInRect(&window_rect(h), POINT { x, y }) }.as_bool() && (on == h || super::media::engine_at(h, on));
+    if inside && super::media::veiled(h) {
+        reveal(h, super::cursor(h));
+    }
     let held = |v: &mut crate::app::View| pulled(v) || v.edit.is_some() || v.note.is_some() || v.busy;
     if inside || view(h, held) != Some(false) {
         return;
@@ -43,9 +49,10 @@ pub(super) fn check(h: HWND) {
     super::press::cancel(h);
     let revealed = crate::app::with(|a| a.cfg.privacy.hover_paints()) == Some(true);
     let _ = unsafe { KillTimer(Some(h), REVEAL) };
+    let plain = !anim::cached(h);
     let ((shown, out), reach) = view(h, |v| {
         (v.inside, v.hold, v.bar_tab, v.labels, v.arm) = (false, false, None, None, false);
-        if revealed {
+        if revealed || plain {
             v.frame = None;
         }
         ((std::mem::take(&mut v.reveal), std::mem::take(&mut v.out)), std::mem::take(&mut v.reach))
@@ -74,7 +81,7 @@ pub(super) const REVEAL: usize = 11;
 const REVEAL_MS: u32 = 250;
 
 fn edge(h: HWND, p: (i32, i32)) -> Option<(bool, bool)> {
-    if !layout::borderless(h) || view(h, |v| v.edit.is_some()) != Some(false) {
+    if !layout::borderless(h) || super::media::decked(h) || view(h, |v| v.edit.is_some()) != Some(false) {
         return None;
     }
     let full = crate::domain::side::Geo { bar: layout::bar(h), ..layout::geo_now(h) };

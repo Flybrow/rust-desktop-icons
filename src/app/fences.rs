@@ -1,15 +1,27 @@
-use super::{View, with};
+use super::{App, View, with};
 use crate::{
-    domain::{Fence, layouts::Around},
+    domain::{Fence, layouts::Around, media::Media},
     fence,
     i18n::T,
     report, shell, store,
     win::*,
 };
-use windows::Win32::{
-    Foundation::{HWND, RECT},
-    UI::WindowsAndMessaging::*,
-};
+use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+
+impl App {
+    fn admit(&mut self, v: View) -> bool {
+        let wanted = self.cfg.fence(v.id).is_some() && self.views.iter().all(|w| w.id != v.id);
+        if wanted {
+            self.views.push(v);
+        }
+        wanted
+    }
+
+    pub fn release(&mut self, fence: u64) -> Option<HWND> {
+        let i = self.views.iter().position(|v| v.id == fence)?;
+        Some(self.views.remove(i).hwnd)
+    }
+}
 
 pub fn tidy(sound: bool) {
     let desks = shell::desktops().into_iter().filter(|_| crate::keep::live());
@@ -23,6 +35,10 @@ pub fn tidy(sound: bool) {
     }
     if sound {
         store::pins::prune(&with(|a| a.cfg.short.pins.clone()).unwrap_or_default());
+        with(|a| store::prune_stills(&a.cfg));
+        if with(|a| a.cfg.medias().any(Media::paged)) == Some(false) {
+            crate::player::forget_web();
+        }
     }
 }
 
@@ -40,61 +56,11 @@ pub fn recover() -> bool {
     true
 }
 
-pub fn register_verb() {
-    if let Some((fence, portal)) = with(|a| (a.t(T::DesktopVerb), a.t(T::DesktopPortalVerb))).filter(|_| !cfg!(debug_assertions))
-        && !shell::set_desktop_verbs(fence, portal)
-    {
-        report::log(r"cannot write the desktop menu entries (HKCU\Software\Classes\DesktopBackground\Shell\RustDesktopIcons)");
-    }
-}
-
-pub fn new_fence() {
-    create(None, false);
-}
-
-pub fn new_note() {
-    create(None, true);
-}
-
-pub fn new_portal(owner: HWND) {
-    if let Some(dir) = shell::pick::folder(owner) {
-        create(Some(dir), false);
-    }
-}
-
-fn create(portal: Option<std::path::PathBuf>, note: bool) {
-    crate::visibility::end_peek();
-    crate::visibility::reveal();
-    let (px, py) = cursor_pos();
-    let (s, w) = (|v| scale_at((px, py), v), work_area_at((px, py)));
-    let (fw, fh) = (s(360), s(240));
-    let x = (px - fw / 2).clamp(w.left, (w.right - fw).max(w.left));
-    let y = (py - fh / 2).clamp(w.top, (w.bottom - fh).max(w.top));
-    let Some(f) = super::edit(|a| {
-        let name = a.t(if note { T::Note } else { T::Fence }).to_string();
-        let title = portal.as_ref().and_then(|p| p.file_name()).map_or(name, |n| n.to_string_lossy().into_owned());
-        let mut f = Fence::new(a.cfg.next_id(&crate::store::dir_ids()), &title, (x, y, fw, fh), a.cfg.look.clone());
-        f.tabs[0].portal = portal.clone();
-        if note {
-            f.tabs[0] = crate::domain::Tab::note(f.tabs[0].id, &title);
-        }
-        a.cfg.fences.push(f.clone());
-        f
-    }) else {
-        return;
-    };
-    report::failures(T::ErrSave, &open(&f));
-    if note {
-        fence::edit_note(f.id);
-    }
-}
-
 pub fn duplicate(id: u64) {
     crate::visibility::end_peek();
-    let size = |r: RECT| [r.left, r.top, r.right - r.left, r.bottom - r.top];
     let Some((from, bar, margin)) = fence::around(id) else { return };
-    let (area, others) = (size(work_area(&from)), fence::footprints().into_iter().map(size).collect::<Vec<_>>());
-    let at = Around { area, from: size(from), others: &others, gap: margin, bar, margin };
+    let (area, others) = (sides(work_area(&from)), fence::footprints().into_iter().map(sides).collect::<Vec<_>>());
+    let at = Around { area, from: sides(from), others: &others, gap: margin, bar, margin };
     let Some(f) = super::edit(|a| a.cfg.duplicate(id, &at, &crate::store::dir_ids())).flatten() else {
         return;
     };
@@ -103,14 +69,24 @@ pub fn duplicate(id: u64) {
     report::failures(T::ErrSave, &errors);
 }
 
-fn open(f: &Fence) -> Vec<String> {
+pub fn close(h: HWND) {
+    unsafe { DestroyWindow(h).ok() };
+}
+
+pub(super) fn open(f: &Fence) -> Vec<String> {
     let dirs: Vec<_> = f.tabs.iter().filter(|t| t.files()).map(store::tab_dir).collect();
     let errors = store::ensure(&dirs);
     let Some(h) = fence::create(f) else {
         report::alert(T::ErrFenceWindow, &f.active().title);
         return errors;
     };
-    with(|a| a.views.push(View::new(h, f)));
+    if with(|a| a.admit(View::new(h, f))) != Some(true) {
+        close(h);
+        return errors;
+    }
+    if f.away.is_some() {
+        fence::raise(h, true);
+    }
     fence::bind(h);
     errors
 }
@@ -129,13 +105,27 @@ pub fn reopen() {
         return;
     };
     let held = old.iter().find(|v| v.hwnd == at).map(|v| v.id);
-    for v in old {
-        unsafe { DestroyWindow(v.hwnd).ok() };
-    }
+    old.into_iter().for_each(|v| close(v.hwnd));
     let errors: Vec<String> = fences.iter().flat_map(open).collect();
     crate::fence::bind_owner();
+    crate::lasso::sync();
     crate::visibility::desks::sync();
     crate::visibility::rehide();
     held.and_then(fence::window).filter(|h| visible(*h)).into_iter().for_each(activate);
     report::failures(T::ErrSave, &errors);
+}
+
+#[cfg(test)]
+#[test]
+fn a_fence_never_has_two_windows() {
+    use crate::domain::{Config, Look};
+    let f = |id| Fence::new(id, "A", (0, 0, 300, 200), Look::default());
+    let at = |h: isize| HWND(h as _);
+    let mut a = App::new(Config { fences: vec![f(1), f(2)], ..Config::default() }, 0);
+    let mut shown = |id, h| a.admit(View::new(at(h), &f(id)));
+    assert!(shown(1, 10) && shown(2, 20));
+    assert!(!shown(1, 11), "opened again while it was opening");
+    assert!(!shown(3, 30), "deleted while it was opening");
+    assert_eq!((a.release(1), a.release(1)), (Some(at(10)), None));
+    assert_eq!(a.views.iter().map(|v| v.hwnd).collect::<Vec<_>>(), [at(20)]);
 }

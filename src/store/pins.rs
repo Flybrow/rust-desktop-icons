@@ -1,5 +1,6 @@
+use super::briefs::sweep;
 use crate::{domain::short::Command, win::bitmap::Pixels};
-use std::{collections::HashSet, fs, io, path::PathBuf};
+use std::{fs, io, path::PathBuf};
 
 fn dir() -> PathBuf {
     super::root().join("pins")
@@ -7,10 +8,6 @@ fn dir() -> PathBuf {
 
 fn file(c: &Command) -> PathBuf {
     dir().join(format!("{}.px", c.key()))
-}
-
-pub(super) fn ours(name: &str) -> bool {
-    name.strip_suffix(".px").is_some_and(|k| k.len() == 16 && k.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 fn encode(p: &Pixels) -> Vec<u8> {
@@ -34,24 +31,12 @@ pub fn icon(c: &Command) -> Option<Pixels> {
 }
 
 pub fn prune(pins: &[Command]) {
-    let keep: HashSet<PathBuf> = pins.iter().map(file).collect();
-    for p in fs::read_dir(dir()).into_iter().flatten().flatten().map(|e| e.path()) {
-        if ours(&super::name(&p)) && !keep.contains(&p) {
-            let _ = fs::remove_file(p);
-        }
-    }
+    sweep(&dir(), &pins.iter().map(file).collect());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_our_own_icon_files_are_deleted() {
-        let c = Command::new("open", &["Open".into()]).unwrap();
-        assert!(ours(&crate::store::name(&file(&c))));
-        assert!(!["photo.px", "0123456789abcdeg.px", "0123456789abcdef.png"].iter().any(|n| ours(n)));
-    }
 
     #[test]
     fn a_kept_icon_reads_back_and_damage_is_refused() {

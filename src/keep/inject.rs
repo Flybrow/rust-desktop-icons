@@ -3,7 +3,7 @@ use crate::{
     report,
     shell::hide::listview,
     store, tray,
-    win::now_ms,
+    win::{elevated, elevated_pid, now_ms, process_of},
 };
 use rdi_hook::{
     exit::{Watch, watch},
@@ -75,9 +75,7 @@ unsafe extern "system" fn gone(_: *mut c_void, _: bool) {
 }
 
 fn explorer(view: HWND) -> Option<(u32, u32)> {
-    let (mut pid, mut shell) = (0, 0);
-    let tid = unsafe { GetWindowThreadProcessId(view, Some(&mut pid)) };
-    unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut shell)) };
+    let ((pid, tid), (shell, _)) = (process_of(view), process_of(unsafe { GetShellWindow() }));
     (tid != 0 && pid != 0 && pid == shell).then_some((tid, pid))
 }
 
@@ -171,10 +169,8 @@ fn hookable(elevated: bool, explorer_elevated: bool, forced_off: bool) -> bool {
 pub fn push(paths: &[PathBuf]) -> Push {
     let off = cfg!(debug_assertions) && std::env::var_os("RDI_NO_HOOK").is_some();
     let Some(view) = defview() else { return Push::Absent };
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(view, Some(&mut pid)) };
-    let explorer = !crate::win::elevated() || crate::win::elevated_pid(pid).unwrap_or(false);
-    if !hookable(crate::win::elevated(), explorer, off) {
+    let explorer = !elevated() || elevated_pid(process_of(view).0).unwrap_or(false);
+    if !hookable(elevated(), explorer, off) {
         if !off && !SAID.replace(true) {
             report::log("running as administrator while Explorer is not: Explorer cannot reach the hook, pinned icons are stacked instead");
         }

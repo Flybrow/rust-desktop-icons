@@ -32,8 +32,28 @@ impl Dib {
         Some(Self { bmp, ptr: bits.cast(), len: w as usize * h as usize })
     }
 
+    pub fn painted((w, h): (i32, i32), draw: impl FnOnce(HDC) -> bool) -> Option<Self> {
+        let dib = Self::new(w, h)?;
+        let drawn = unsafe {
+            let dc = CreateCompatibleDC(None);
+            let old = SelectObject(dc, dib.bmp.into());
+            let drawn = draw(dc);
+            let _ = GdiFlush();
+            SelectObject(dc, old);
+            let _ = DeleteDC(dc);
+            drawn
+        };
+        drawn.then_some(dib)
+    }
+
     pub fn px(&mut self) -> &mut [u32] {
         unsafe { slice::from_raw_parts_mut(self.ptr, self.len) }
+    }
+
+    pub fn rows(&mut self, w: i32, (y0, y1): (i32, i32)) -> &mut [u32] {
+        let at = |y: i32| ((y.max(0) * w) as usize).min(self.len);
+        let (a, b) = (at(y0), at(y1));
+        &mut self.px()[a..b.max(a)]
     }
 
     #[cfg(debug_assertions)]

@@ -1,3 +1,5 @@
+use crate::domain::part::Area;
+
 pub fn rotate_cw(src: &[u32], w: i32, h: i32) -> Vec<u32> {
     let (w, h) = (w as usize, h as usize);
     let mut out = vec![0; w * h];
@@ -50,20 +52,50 @@ pub fn blit(dst: &mut [u32], dw: i32, src: &[u32], sw: i32, (dx, dy): (i32, i32)
     }
 }
 
+pub fn reveal(dst: &mut [u32], src: &[u32], w: i32, area: Area, part: Area) {
+    for y in area.1..area.3 {
+        let shown =
+            if (part.1..part.3).contains(&y) { (part.0.clamp(area.0, area.2), part.2.clamp(area.0, area.2)) } else { (area.0, area.0) };
+        let [x0, a, b, x1] = [area.0, shown.0, shown.1, area.2].map(|x| (y * w + x) as usize);
+        dst[x0..a].fill(0);
+        dst[a..b].copy_from_slice(&src[a..b]);
+        dst[b..x1].fill(0);
+    }
+}
+
 pub fn blend(dst: &mut [u32], dw: i32, src: &[u32], sw: i32, (dx, dy): (i32, i32)) {
     let (dh, sh) = (dst.len() as i32 / dw.max(1), src.len() as i32 / sw.max(1));
     let (x0, x1) = (dx.max(0), (dx + sw).min(dw));
-    for y in dy.max(0)..(dy + sh).min(dh) {
-        for x in x0..x1 {
-            let d = (y * dw + x) as usize;
-            dst[d] = super::over(dst[d], src[((y - dy) * sw + x - dx) as usize]);
-        }
+    for y in (dy.max(0)..(dy + sh).min(dh)).filter(|_| x0 < x1) {
+        let (d, s) = (y * dw, (y - dy) * sw - dx);
+        super::row::lay(&mut dst[(d + x0) as usize..(d + x1) as usize], &src[(s + x0) as usize..(s + x1) as usize]);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_revealed_row_by_row_and_hidden_again() {
+        let src: Vec<u32> = (1..=48).collect();
+        let shown = |part: Area| (0..48).map(|i| if inside(part, i) { src[i as usize] } else { 0 }).collect::<Vec<u32>>();
+        fn inside(p: Area, i: i32) -> bool {
+            (p.0..p.2).contains(&(i % 8)) && (p.1..p.3).contains(&(i / 8))
+        }
+        let mut dst = vec![0; 48];
+        let mut was = (0, 0, 8, 1);
+        reveal(&mut dst, &src, 8, (0, 0, 8, 6), was);
+        for part in [(0, 0, 8, 3), (0, 0, 8, 6), (0, 0, 8, 2), (0, 0, 5, 2), (0, 0, 3, 2)] {
+            reveal(&mut dst, &src, 8, crate::domain::part::strip(was, part).unwrap(), part);
+            assert_eq!(dst, shown(part), "{part:?}");
+            was = part;
+        }
+        reveal(&mut dst, &src, 8, (0, 0, 8, 6), (4, 2, 7, 5));
+        assert_eq!(dst, shown((4, 2, 7, 5)), "anywhere in the picture");
+        reveal(&mut dst, &src, 8, (0, 0, 0, 0), (0, 0, 8, 6));
+        assert_eq!(dst, shown((4, 2, 7, 5)), "an empty area changes nothing");
+    }
 
     #[test]
     fn thumbnails_fit_their_box() {

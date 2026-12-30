@@ -18,10 +18,14 @@ pub struct Config {
     pub lang: Option<String>,
     pub auto_update: bool,
     pub autostart: bool,
+    pub windows_menus: bool,
+    pub hide_tray: bool,
     pub auto_sort: bool,
     pub roll_ms: u32,
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
     pub still: Vec<super::motions::Motion>,
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "compat::known")]
+    pub lively: Vec<super::motions::Motion>,
     pub look: Look,
     pub fences: Vec<Fence>,
     pub version: Option<String>,
@@ -34,6 +38,7 @@ pub struct Config {
     #[serde(deserialize_with = "compat::or_default")]
     pub screen_adapt: Adapt,
     pub dblclick_hide: bool,
+    pub lasso: bool,
     pub hide_desktop: bool,
     #[serde(deserialize_with = "compat::or_default")]
     pub theme: super::theme::Theme,
@@ -63,9 +68,12 @@ impl Default for Config {
             lang: None,
             auto_update: true,
             autostart: true,
+            windows_menus: true,
+            hide_tray: false,
             auto_sort: true,
             roll_ms: anim::DEFAULT_MS,
             still: vec![],
+            lively: vec![],
             look: Look::default(),
             fences: vec![],
             version: None,
@@ -75,6 +83,7 @@ impl Default for Config {
             desk_icons: vec![],
             screen_adapt: Adapt::default(),
             dblclick_hide: false,
+            lasso: true,
             hide_desktop: true,
             theme: super::theme::Theme::Dark,
             privacy: super::privacy::Privacy::default(),
@@ -152,9 +161,10 @@ impl Config {
         self.sanitize_ids();
         self.sanitize_places();
         self.sanitize_notes();
+        self.sanitize_media();
         let mut seen = HashSet::new();
         for t in self.fences.iter_mut().flat_map(|f| f.tabs.iter_mut()) {
-            if std::mem::take(&mut t.recycle) && t.note.is_none() {
+            if std::mem::take(&mut t.recycle) && t.items() {
                 t.system.insert(0, Sys::RecycleBin);
             }
             t.system.retain(|s| seen.insert(*s));
@@ -210,12 +220,13 @@ mod tests {
             .sanitized();
         let f = &c.fences[0];
         assert!(c.auto_update && c.autostart && c.auto_sort && f.look.auto_height && f.look.labels && !c.keep_on_desktop);
+        assert!(c.windows_menus && !c.hide_tray, "shown in the menus of Windows and near the clock until the user says otherwise");
         assert!(!c.dblclick_hide && c.peek_key == Some(Hotkey::PEEK));
         let set: Config = serde_json::from_str(r#"{"peek_key":null,"dblclick_hide":true}"#).unwrap();
         assert!(set.dblclick_hide && set.peek_key.is_none() && set.hide_desktop && Config::default().hide_desktop);
         assert!(Config::default().keep_on_desktop && !set.keep_on_desktop);
         let off: Config = serde_json::from_str(r#"{"hide_desktop":false}"#).unwrap();
-        assert!(!off.hide_desktop);
+        assert!(!off.hide_desktop && off.lasso, "a box drawn on the desktop offers a fence until the user says otherwise");
         let bom = Config::parse("\u{feff}{\"dblclick_hide\":true}".as_bytes()).unwrap();
         assert!(bom.dblclick_hide && Config::parse(b"{\"dblclick_hide\":true}").unwrap().dblclick_hide);
         assert_eq!((f.w, f.look.color, f.look.icon, f.tabs.len(), f.active().title.as_str()), (360, 255, 48, 1, "Jeux"));

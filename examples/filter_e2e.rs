@@ -140,7 +140,7 @@ fn main() {
     type_text("zzz");
     sleep(300);
     let hidden = shown(other).is_empty();
-    let added = tabs(&["Add", "New tab"]);
+    let added = tabs(&["New tab", "Icons and files"]);
     sleep(600);
     let removed = tabs(&["Delete tab"]) && support::answer(pid, &[windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN]);
     sleep(800);

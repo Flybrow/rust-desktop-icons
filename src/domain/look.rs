@@ -80,6 +80,9 @@ pub struct Look {
     pub borderless: bool,
     #[serde(deserialize_with = "compat::or_default")]
     pub click: Click,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<std::path::PathBuf>,
+    pub picture_alpha: u8,
 }
 
 impl Default for Look {
@@ -110,6 +113,8 @@ impl Default for Look {
             glass: false,
             borderless: false,
             click: Click::System,
+            picture: None,
+            picture_alpha: Self::alpha_for(40),
         }
     }
 }
@@ -119,11 +124,19 @@ impl Look {
         self.bar_color.unwrap_or(self.color)
     }
 
+    pub fn bar_px(&self) -> i32 {
+        if self.glass { 40 } else { 34 }
+    }
+
     pub const PERCENTS: [u32; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     pub const MIN: u8 = 25;
 
     pub fn percent(&self) -> u32 {
-        (self.alpha as u32 * 100 + 127) / 255
+        Self::percent_of(self.alpha)
+    }
+
+    pub fn percent_of(alpha: u8) -> u32 {
+        (alpha as u32 * 100 + 127) / 255
     }
 
     pub fn label(pct: u32) -> String {
@@ -160,11 +173,27 @@ impl Look {
         (self.corner, self.corners) = if same { (all[0], None) } else { (self.corner, Some(all)) };
     }
 
+    pub fn recolor(&mut self, c: u32) {
+        (self.color, self.wallpaper) = (c, false);
+    }
+
+    pub fn flip_bar_hover(&mut self) {
+        self.bar_hover ^= true;
+        self.borderless &= !self.bar_hover;
+    }
+
+    pub fn flip_borderless(&mut self) {
+        self.borderless ^= true;
+        self.bar_hover &= !self.borderless;
+    }
+
     pub(super) fn sanitized(mut self) -> Self {
         if let Some(c) = self.corners.filter(|c| c.iter().all(|x| *x == c[0])) {
             (self.corner, self.corners) = (c[0], None);
         }
         self.alpha = self.alpha.max(Self::MIN);
+        self.picture_alpha = self.picture_alpha.max(Self::MIN);
+        self.picture = self.picture.filter(|p| !p.as_os_str().is_empty());
         self.color &= 0xFF_FFFF;
         self.icon = icons::nearest(self.icon);
         self.tint = self.tint.map(|t| t & 0xFF_FFFF);
@@ -175,64 +204,5 @@ impl Look {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opacity_steps() {
-        assert_eq!((Look::alpha_for(30), Look::alpha_for(100), Look::alpha_for(500)), (76, 255, 255));
-        assert_eq!(Look { alpha: Look::alpha_for(70), ..Look::default() }.percent(), 70);
-        assert_eq!((Look::alpha_for(10), Look { alpha: Look::MIN, ..Look::default() }.percent()), (Look::MIN, 10));
-        assert_eq!(Look::PERCENTS.map(|p| Look { alpha: Look::alpha_for(p), ..Look::default() }.percent()), Look::PERCENTS);
-    }
-
-    #[test]
-    fn low_opacity_is_kept_as_written() {
-        assert_eq!(
-            (Look { alpha: 50, ..Look::default() }.sanitized().alpha, Look { alpha: 3, ..Look::default() }.sanitized().alpha),
-            (50, 25)
-        );
-    }
-
-    #[test]
-    fn colors_lose_their_alpha_byte_and_labels_read_well() {
-        let l =
-            Look { label_color: Some(0xFF12_3456), bar_color: Some(0x8001_0203), tint: Some(0xFF00_0001), ..Look::default() }.sanitized();
-        assert_eq!((l.label_color, l.bar_color, l.tint), (Some(0x12_3456), Some(0x01_0203), Some(1)));
-        assert_eq!(Look::label(50), "50%");
-    }
-
-    #[test]
-    fn corners_default_to_the_old_radius_and_survive_unknown_values() {
-        assert_eq!(Corner::ALL.map(Corner::px), [0, 4, 6, 8, 12, 16]);
-        assert_eq!(Look::default().corner.px(), 8);
-        assert_eq!((Corner::Square.label("Square"), Corner::Medium.label("Square")), ("Square".into(), "6 px".into()));
-        let l: Look = serde_json::from_str(r#"{"corner": "Pill"}"#).unwrap();
-        assert_eq!(l.corner, Corner::Round);
-        let l: Look = serde_json::from_str(r#"{"corner": "Square"}"#).unwrap();
-        assert_eq!(l.corner, Corner::Square);
-    }
-
-    #[test]
-    fn each_corner_can_have_its_own_radius() {
-        let mut l = Look::default();
-        assert_eq!((l.radii(), l.uniform()), ([8; 4], Some(Corner::Round)));
-        l.set_corner(Some(Spot::BottomLeft), Corner::Square);
-        assert_eq!((l.radii(), l.uniform()), ([8, 8, 8, 0], None), "radii go top left, top right, bottom right, bottom left");
-        assert_eq!((l.corner_at(Spot::BottomLeft), l.corner_at(Spot::TopRight)), (Corner::Square, Corner::Round));
-        l.set_corner(Some(Spot::TopRight), Corner::Larger);
-        assert_eq!(l.radii(), [8, 16, 8, 0]);
-        let json = serde_json::to_string(&l).unwrap();
-        assert_eq!(serde_json::from_str::<Look>(&json).unwrap(), l);
-        l.set_corner(None, Corner::Small);
-        assert_eq!((l.radii(), l.uniform(), l.corners), ([4; 4], Some(Corner::Small), None), "one radius for all clears the others");
-        l.set_corner(Some(Spot::TopLeft), Corner::Large);
-        [Spot::TopRight, Spot::BottomRight, Spot::BottomLeft].into_iter().for_each(|s| l.set_corner(Some(s), Corner::Large));
-        assert_eq!((l.uniform(), l.corners), (Some(Corner::Large), None), "four equal corners become one radius again");
-        assert!(!serde_json::to_string(&Look::default()).unwrap().contains("corners"));
-        let odd: Look = serde_json::from_str(r#"{"corner": "Small", "corners": ["Square", "Pill", "Large", "Round"]}"#).unwrap();
-        assert_eq!((odd.corners, odd.corner), (None, Corner::Small), "an unknown radius keeps the shared one");
-        let same: Look = serde_json::from_str(r#"{"corners": ["Small", "Small", "Small", "Small"]}"#).unwrap();
-        assert_eq!((same.sanitized().uniform()), Some(Corner::Small));
-    }
-}
+#[path = "look_tests.rs"]
+mod tests;
