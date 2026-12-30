@@ -10,6 +10,7 @@
 <p align="center">
 <a href="https://github.com/Flybrow/rust-desktop-icons/releases/latest"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/version.svg" height="28" alt="Dernière version"></a>
 <a href="https://github.com/Flybrow/rust-desktop-icons/releases"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/downloads.svg" height="28" alt="Nombre de téléchargements"></a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/stargazers"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/stars.svg" height="28" alt="Nombre d'étoiles"></a>
 <a href="#installation"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/size.svg" height="28" alt="Taille de l'installateur"></a>
 <a href="#25-langues"><img src="https://raw.githubusercontent.com/Flybrow/rust-desktop-icons/badges/fr/languages.svg" height="28" alt="25 langues"></a>
 </p>
