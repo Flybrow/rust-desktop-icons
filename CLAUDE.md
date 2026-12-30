@@ -14,7 +14,7 @@ Open-source Fences 6 alternative for Windows 10/11: customizable desktop rectang
 
 ## Stack
 Rust 2024 (stable: 1.98 locally, CI follows the latest, 1.100 at the last fix), `windows` 0.62 (raw Win32/GDI), serde/serde_json, ureq 3 (rustls), sha2, unicode-bidi + unicode-segmentation (notes, emoji). MSI via WiX 5.0.2. The CRT is linked statically (`.cargo/config.toml`, `+crt-static`):
-the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; the MSI ships only the exe). `webview2-com` (YouTube, Twitch) is used by the player process only. The DLLs only media fences need
+the exe must never import `VCRUNTIME140.dll` (a clean Windows does not have it; the MSI ships only the exe): the workflows look for that name in capitals, as imports write it (`player/mpv/start.rs` holds it in lower case, to see whether mpv can start). `webview2-com` (YouTube, Twitch) is used by the player process only. The DLLs only media fences need
 are delay-loaded (`build.rs` `LATE`): `dumpbin /DEPENDENTS` of a release must list no other direct import than before, so a PC that never opens a media fence loads nothing more. A name that is a value in release and a reference in
 debug (`#[cfg(debug_assertions)] let x = &x[..]`) only breaks the release build: use `cfg!(debug_assertions)` in an expression.
 The release is built for size (`opt-level = "s"`): the compiler vectorizes no loop. Loops over the pixels of a fence go through `render/row.rs` (SSE2, always there on x64; its tests compare them with the plain ones).

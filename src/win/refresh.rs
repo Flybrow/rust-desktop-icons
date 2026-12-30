@@ -42,7 +42,7 @@ impl Refresh {
 
     pub fn beam(&self) -> Option<f64> {
         let mut at = self.line?;
-        unsafe { D3DKMTGetScanLine(&mut at) }.is_ok().then(|| at.ScanLine as f64 / self.lines)
+        unsafe { D3DKMTGetScanLine(&mut at) }.is_ok().then_some(at.ScanLine as f64 / self.lines)
     }
 }
 

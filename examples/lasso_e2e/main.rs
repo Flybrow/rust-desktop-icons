@@ -328,7 +328,7 @@ fn menus(f: &mut Fails) {
     shut();
     check(f, old && released() && d.quiet(), "with Shift held, it opens the full menu of Windows, as before");
     let icon = || desk::spots(&d.names).first().map(|p| (p.0 + scale(38), p.1 + scale(24)));
-    check(f, icon().is_some_and(&click_right), "and one on an icon");
+    check(f, icon().is_some_and(click_right), "and one on an icon");
     if let Some(from) = icon() {
         let before = tops();
         right_drag(from, (from.0 + scale(200), from.1 + scale(140)));
