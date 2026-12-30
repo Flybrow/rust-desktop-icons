@@ -11,7 +11,7 @@ def api(path):
         head["Authorization"] = f"Bearer {token}"
     for pause in (5, 30, 0):
         try:
-            with urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO}/{path}", headers=head), timeout=30) as answer:
+            with urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO}/{path}".rstrip("/"), headers=head), timeout=30) as answer:
                 return json.load(answer)
         except OSError:
             if not pause:
@@ -28,9 +28,10 @@ def facts():
     while found := api(f"releases?per_page=100&page={page}"):
         count, page = count + sum(a["download_count"] for r in found for a in installers(r)), page + 1
     version, size = latest["tag_name"].removeprefix("v"), f"{installers(latest)[0]['size'] / 2**20:.1f}"
+    stars = api("")["stargazers_count"]
     return {
-        "en": {"version": version, "downloads": f"{count:,}", "size": size},
-        "fr": {"version": version, "downloads": f"{count:,}".replace(",", " "), "size": size.replace(".", ",")},
+        "en": {"version": version, "downloads": f"{count:,}", "stars": f"{stars:,}", "size": size},
+        "fr": {"version": version, "downloads": f"{count:,}".replace(",", " "), "stars": f"{stars:,}".replace(",", " "), "size": size.replace(".", ",")},
     }
 
 
