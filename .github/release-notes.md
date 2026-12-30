@@ -1,4 +1,4 @@
-## What's new in Rust Desktop Icons 1.7.0
+## What's new in Rust Desktop Icons 1.7.1
 
 ### New
 
@@ -21,6 +21,7 @@
 
 ### Fixes
 
+- **Empty photo fence when the PC starts fixed (1.7.1):** a fence that shows a photo, a slideshow or a video could stay empty when the PC starts, when File Explorer restarts or when the screens change, until the app was started again. Your files were never touched.
 - **Duplicate fences when the PC starts fixed:** each fence could open two times, one copy exactly over the other, and a deleted fence then left a copy on the screen that could not be moved or clicked. Each fence now opens once.
 - **Show desktop (Win+D) fixed:** it works again after a click in a fence: the desktop shows even over a full-screen window, a second Win+D brings your windows back, and every fence comes with the desktop, not only the first one.
 - **Fences too dark at the edges of the screen fixed:** with the Glass theme, a fence against an edge is no longer darker.

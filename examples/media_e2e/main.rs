@@ -29,11 +29,12 @@ const DECK: &str = "RustDesktopIcons.Deck";
 const PANE: &str = "RustDesktopIcons.Pane";
 const FENCE: &str = "RustDesktopIcons.Fence";
 
-const SCENES: [Scene; 19] = [
+const SCENES: [Scene; 20] = [
     ("photos", photos::browse),
     ("frames", photos::frames),
     ("slides", photos::slides),
     ("gone", photos::gone),
+    ("early", photos::early),
     ("back", photos::back),
     ("given", given::dropped),
     ("shown", given::shown),

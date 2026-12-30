@@ -92,6 +92,32 @@ pub fn gone(f: &mut Fails) {
     check(f, wait(14, || !is(h, BLUE)), "a photo that goes away says so");
 }
 
+pub fn early(f: &mut Fails) {
+    let film = json!([media(2, "Film", json!([file("film.mp4")]), quiet())]);
+    let fences = json!([
+        fence(1, (120, 120), (400, 300), json!([three("None", 0)]), bare()),
+        fence(2, (560, 120), (400, 300), film, bare()),
+        fence(3, (1000, 120), (240, 200), json!([{"id": 3, "title": "Files"}]), json!({}))
+    ]);
+    let seen = |h: HWND, all: &[u32]| all.iter().any(|c| is(h, *c));
+    for (slow, when) in [("0", "are shown"), ("4000", "are still read")] {
+        let mut r = start("early", fences.clone(), &[("RDI_SLOW_MEDIA", slow)]);
+        let all = |r: &Run| [r.hwnd(1), r.hwnd(2)];
+        let was = all(&r);
+        let ready = if slow == "0" { turns(was[0], RED, 6) && wait(9, || seen(was[1], &[RED, GREEN, BLUE])) } else { !is(was[0], RED) };
+        support::explorer_restarted(r.pid());
+        let now = all(&r);
+        check(
+            f,
+            ready && now.iter().all(|h| !was.contains(h)),
+            &format!("the taskbar comes once the pictures {when}: every fence opens again"),
+        );
+        check(f, turns(now[0], RED, 9), &format!("the photo is there all the same ({:?})", color(now[0])));
+        check(f, wait(9, || seen(now[1], &[RED, GREEN, BLUE])), &format!("and the film too ({:?})", color(now[1])));
+        r.quit();
+    }
+}
+
 pub fn back(f: &mut Fails) {
     let own = ["AutoHeight", "Picture", "PictureAlpha", "Color", "Alpha", "Glass"];
     let look = |alpha: u8, glass: bool| json!({"picture": files().join("a-red.jpg"), "picture_alpha": alpha, "color": 0, "alpha": 255, "glass": glass, "custom": own});

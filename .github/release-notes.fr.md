@@ -1,4 +1,4 @@
-## Nouveautés de Rust Desktop Icons 1.7.0
+## Nouveautés de Rust Desktop Icons 1.7.1
 
 ### Nouveautés
 
@@ -21,6 +21,7 @@
 
 ### Corrections
 
+- **Zone photo vide à l'allumage du PC corrigée (1.7.1) :** une zone qui affiche une photo, un diaporama ou une vidéo pouvait rester vide à l'allumage du PC, au redémarrage de l'Explorateur ou quand les écrans changent, jusqu'à ce que le programme soit relancé. Vos fichiers n'ont jamais été touchés.
 - **Zones en double à l'allumage du PC corrigées :** chaque zone pouvait s'ouvrir deux fois, une copie exactement sur l'autre, et une zone supprimée laissait alors à l'écran une copie impossible à déplacer ou à cliquer. Chaque zone ne s'ouvre plus qu'une fois.
 - **Affichage du Bureau (Win+D) corrigé :** il fonctionne de nouveau après un clic dans une zone : le Bureau s'affiche même par-dessus une fenêtre en plein écran, un second Win+D ramène vos fenêtres, et toutes les zones reviennent avec le Bureau, plus seulement la première.
 - **Zones trop sombres au bord de l'écran corrigées :** avec le thème Glass, une zone contre un bord n'est plus assombrie.

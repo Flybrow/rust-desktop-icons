@@ -12,6 +12,8 @@ use std::{
     sync::{Arc, atomic::AtomicU64},
 };
 
+const STUCK_MS: f64 = 30_000.;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
@@ -25,7 +27,7 @@ pub enum State {
 pub struct Show {
     pub(super) turn: Arc<AtomicU64>,
     pub(super) owed: i32,
-    pub(super) began: Option<f64>,
+    pub(super) began: Option<(isize, f64)>,
     pub(super) again: bool,
     pub(super) index: usize,
     pub count: usize,
@@ -40,6 +42,10 @@ pub struct Show {
 }
 
 impl Show {
+    pub(super) fn awaited(&self, by: isize, now: f64) -> bool {
+        self.began.is_some_and(|(h, at)| h == by && now - at < STUCK_MS)
+    }
+
     pub(super) fn link(&self) -> Option<&Link> {
         if let Some(Source::Link(l)) = &self.film { Some(l) } else { None }
     }
@@ -84,4 +90,18 @@ pub fn prune() {
         let live: std::collections::HashSet<u64> = a.cfg.fences.iter().flat_map(|f| &f.tabs).map(|t| t.id).collect();
         a.shows.retain(|id, _| live.contains(id));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_asked_by_a_window_that_closed_is_asked_again() {
+        let s = Show { began: Some((1, 1_000.)), ..Show::default() };
+        assert!(s.awaited(1, 2_000.), "the same window waits for its answer");
+        assert!(!s.awaited(2, 2_000.), "the answer goes to a window that is gone: the new one asks for itself");
+        assert!(!s.awaited(1, 1_000. + STUCK_MS), "a load that never ends is given up");
+        assert!(!Show::default().awaited(1, 0.));
+    }
 }

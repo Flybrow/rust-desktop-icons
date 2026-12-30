@@ -54,7 +54,6 @@ pub use show::{Show, Shows, State, prune};
 pub(super) use slides::{SLIDE, due, uncovered};
 
 pub(super) const WM_SHOWN: u32 = super::loader::WM_LOADED + 1;
-const STUCK_MS: f64 = 30_000.;
 
 pub(super) fn tab(h: HWND) -> Option<(u64, Media)> {
     read(h, |f| Some((f.active().id, f.shown_media()?))).flatten()
@@ -96,7 +95,7 @@ fn opening(h: HWND) -> Option<Area> {
 
 pub(super) fn refresh(h: HWND) {
     let busy = show(h, |s| {
-        let busy = s.began.is_some_and(|t| now_ms() - t < STUCK_MS);
+        let busy = s.awaited(h.0 as isize, now_ms());
         s.again |= busy;
         busy
     });
@@ -112,7 +111,7 @@ pub(super) fn ask(h: HWND, by: i32) {
     let Some(ask) = with(|a| {
         let s = a.shows.entry(tab).or_default();
         s.owed += by;
-        (s.began, s.again) = (Some(now_ms()), false);
+        (s.began, s.again) = (Some((h.0 as isize, now_ms())), false);
         let fits = |p: &&Shot| p.fits(area) && p.fill == media.fill;
         let still = s.state == State::Shown && s.film.is_none();
         let known = s.pic.as_ref().filter(fits).filter(|_| still).map(|p| (p.key.clone(), p.stamp));
@@ -134,7 +133,7 @@ pub(super) fn discard(h: HWND) {
     crate::mail::drain::<Got>(h, WM_SHOWN);
 }
 
-fn accept(h: HWND, got: Got) -> Option<bool> {
+fn accept(h: HWND, got: Got, here: bool) -> Option<bool> {
     with(|a| {
         let s = a.shows.get_mut(&got.tab)?;
         let was = (s.state, s.count > 1);
@@ -168,10 +167,12 @@ fn accept(h: HWND, got: Got) -> Option<bool> {
             }
         }
         let v = a.view(h)?;
-        if fresh || was != (now, got.count > 1) {
+        let first = here && v.shown.replace((got.tab, None)) != Some((got.tab, None));
+        let changed = first || fresh || was != (now, got.count > 1);
+        if changed {
             v.frame = None;
         }
-        Some(fresh || was != (now, got.count > 1))
+        Some(changed)
     })
     .flatten()
 }
@@ -185,7 +186,7 @@ pub(super) fn receive(h: HWND, lp: LPARAM) {
     let (here, was, bar) = (tab(h).is_some_and(|t| t.0 == id), show(h, |s| s.state), page(h));
     let turns = matches!(&got.found, Found::Photo(p) if show(h, |s| s.pic.as_ref().is_none_or(|o| (&o.key, o.stamp) != (&p.key, p.stamp))) == Some(true));
     let from = if here && turns { fade::still(h, Motion::Photos) } else { None };
-    let changed = accept(h, got) == Some(true);
+    let changed = accept(h, got, here) == Some(true);
     if !here {
         return;
     }
