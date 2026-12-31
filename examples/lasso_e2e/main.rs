@@ -127,6 +127,16 @@ fn empty(f: &mut Fails) {
         let made = wait(3, || fences(d.pid).iter().any(|x| same(x, &r)));
         check(f, made && wait(2, || d.pills().is_empty()), "a click creates the fence where the box was drawn, with its size");
         check(f, undone(&d), "it has the keyboard: Ctrl+Z takes it away at once");
+        d.draw((a, b)).into_iter().for_each(|h| click(part(h, true)));
+        let asked = wait(3, || windows(d.pid, "Edit").len() == 1);
+        type_text("Work");
+        chord(&[VK_CONTROL, VK_Z]);
+        sleep(600);
+        check(f, asked && fences(d.pid).len() == 2, "once something is typed, Ctrl+Z only takes the letters back");
+        type_text("Work");
+        chord(&[VK_RETURN]);
+        check(f, wait(4, || d.made()["tabs"][0]["title"] == "Work"), "the name of the new fence is typed at once");
+        check(f, undone(&d) || undone(&d), "and undone with it");
     }
     let w = work();
     let whole = |p: RECT| p.left >= w.left && p.top >= w.top && p.right <= w.right && p.bottom <= w.bottom;

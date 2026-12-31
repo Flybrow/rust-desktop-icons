@@ -1,4 +1,4 @@
-## What's new in Rust Desktop Icons 1.7.1
+## What's new in Rust Desktop Icons 1.7.2
 
 ### New
 
@@ -14,6 +14,7 @@
 
 ### Improvements
 
+- **Name a new fence right away (1.7.2):** the title of an icon fence is selected as soon as it is created, so you only have to type. Enter keeps the name, Esc leaves the default one.
 - **Smoother fences:** a rolled-up fence opens without a hitch, whatever the tab, and stays much steadier while the PC is busy. Under the mouse, only what changes is drawn again, at least five times faster than before.
 - **Clearer tray menu:** each kind of fence has its icon and one line that says what it is for, and the menu only keeps what you use every day.
 - **Animations even if those of Windows are off:** the settings tell you that Windows turned them off, and any animation of the fences can still be turned on by itself.
@@ -21,6 +22,7 @@
 
 ### Fixes
 
+- **Light menu in dark mode fixed (1.7.2):** the Windows menu of an icon is now dark when the app is dark, and light when it is light.
 - **Empty photo fence when the PC starts fixed (1.7.1):** a fence that shows a photo, a slideshow or a video could stay empty when the PC starts, when File Explorer restarts or when the screens change, until the app was started again. Your files were never touched.
 - **Duplicate fences when the PC starts fixed:** each fence could open two times, one copy exactly over the other, and a deleted fence then left a copy on the screen that could not be moved or clicked. Each fence now opens once.
 - **Show desktop (Win+D) fixed:** it works again after a click in a fence: the desktop shows even over a full-screen window, a second Win+D brings your windows back, and every fence comes with the desktop, not only the first one.

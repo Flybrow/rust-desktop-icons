@@ -49,6 +49,12 @@ pub fn machine() -> Option<String> {
     crate::domain::text::utf16z(&b).map(|g| crate::domain::backup::machine_id(&g))
 }
 
+pub(super) fn build() -> u32 {
+    let at = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let b = reg_bytes_in(HKEY_LOCAL_MACHINE, at, "CurrentBuildNumber", RRF_RT_REG_SZ);
+    b.and_then(|b| crate::domain::text::utf16z(&b)).and_then(|n| n.trim().parse().ok()).unwrap_or(0)
+}
+
 pub(super) fn reg_dword(key: &str, name: &str) -> Option<u32> {
     reg_bytes(key, name, RRF_RT_REG_DWORD)?.try_into().ok().map(u32::from_le_bytes)
 }

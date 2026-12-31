@@ -110,7 +110,7 @@ Also: a short right-click menu, system icons, virtual desktops, a privacy mode, 
 </td>
 <td width="33%" valign="top">
 <h3><a href="#install"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Tidy up</h3>
-<p>Right-click its icon near the clock: <b>New fence</b>, then <b>Icons and files</b>. Drag your icons into it.</p>
+<p>Right-click its icon near the clock: <b>New fence</b>, then <b>Icons and files</b>. Type its name, then drag your icons into it.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -181,6 +181,8 @@ No account, no telemetry, no ads. On its own, the app only contacts GitHub, to l
 
 Otherwise, it only connects to what you ask it to show: a network folder, a camera, a live stream, YouTube or Twitch.
 
+All the details: [Privacy policy](PRIVACY.md).
+
 </details>
 
 <details>
@@ -202,7 +204,7 @@ From the list of apps in Windows, like any other program. Every file in your fen
 <br>
 
 <p align="center">
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases">What's new</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Report a problem</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">GPL-3.0 license</a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">What's new</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Report a problem</a>&nbsp;&nbsp;·&nbsp; <a href="PRIVACY.md">Privacy</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">GPL-3.0 license</a>
 </p>
 
 <p align="center"><sub>

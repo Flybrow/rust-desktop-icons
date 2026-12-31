@@ -28,7 +28,7 @@
 <table>
 <tbody>
 <tr><td width="38%"><img src="icons/glass.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Thème Glass</b></td><td width="1000">Fond d'écran flouté, même animé, noms toujours lisibles</td></tr>
-<tr><td width="38%"><img src="icons/mode.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Sombre, clair ou automatique</b></td><td width="1000">Ou tout simplement comme Windows</td></tr>
+<tr><td width="38%"><img src="icons/mode.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Sombre, clair ou automatique</b></td><td width="1000">Menus compris, ou tout simplement comme Windows</td></tr>
 <tr><td width="38%"><img src="icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>À votre goût</b></td><td width="1000">Couleurs, tailles, espacement, par zone ou pour toutes, espaces vides et séparateurs</td></tr>
 <tr><td width="38%"><img src="icons/picture.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Image de fond</b></td><td width="1000">Votre photo derrière les icônes, aussi discrète que vous voulez</td></tr>
 <tr><td width="38%"><img src="icons/views.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Vues de l'Explorateur</b></td><td width="1000">Icônes, liste, détails, mosaïques, contenu</td></tr>

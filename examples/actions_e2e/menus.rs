@@ -73,6 +73,13 @@ pub fn run(t: &mut Run, main: HWND, other: HWND) {
     let n = support::fences(t.pid).len();
     fence_menu(main, &["New fence", "Icons and files"]);
     t.check(wait(3, || support::fences(t.pid).len() == n + 1), "New fence → Icons and files creates a fence");
+    let field = || windows(t.pid, "Edit").len();
+    let asked = wait(2, || field() == 1);
+    support::type_text("Never");
+    chord(&[VK_ESCAPE]);
+    let named = || saved(&t.data)["fences"].as_array().and_then(|a| Some(a.last()?["tabs"][0]["title"].clone())).unwrap_or_default();
+    let kept = wait(2, || field() == 0) && named() == "Fence";
+    t.check(asked && kept, &format!("its name is asked at once, Escape keeps the default one ({asked}, {})", named()));
     thread::sleep(Duration::from_millis(600));
     let fresh = windows(t.pid, "RustDesktopIcons.Fence").into_iter().find(|h| ![main, other].contains(h) && t.hwnd("Fence") == Some(*h));
     if let Some(h) = fresh {

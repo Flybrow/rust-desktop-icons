@@ -93,6 +93,12 @@ fn main() {
     let written = |text: &'static str| move |t: &Value| t["note"] == json!(text);
     tray_menu(pid, &["New fence", "Icons and files"]);
     check(wait(3, || fences(pid).len() == 2), "New fence → Icons and files creates a fence");
+    let named = |name: &'static str| move |t: &Value| t["title"] == name;
+    let field = || windows(pid, "Edit").len();
+    let asked = wait(2, || field() == 1);
+    type_text("Games");
+    chord(&[VK_RETURN]);
+    check(asked && wait(4, || tabs(&named("Games")) == 1 && field() == 0), "its name is ready to be typed at once, Enter keeps it");
     tray_menu(pid, &["New fence", "Folder contents"]);
     check(wait(3, || tabs(&shows) == 1 && fences(pid).len() == 3), "New fence → Folder contents… shows the picked folder");
     tray_menu(pid, &["New fence", "Note"]);

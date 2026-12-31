@@ -1,4 +1,4 @@
-## Nouveautés de Rust Desktop Icons 1.7.1
+## Nouveautés de Rust Desktop Icons 1.7.2
 
 ### Nouveautés
 
@@ -14,6 +14,7 @@
 
 ### Améliorations
 
+- **Nommer une nouvelle zone tout de suite (1.7.2) :** le titre d'une zone d'icônes est sélectionné dès sa création, il n'y a plus qu'à taper. Entrée valide le nom, Échap garde celui par défaut.
 - **Zones plus fluides :** une zone enroulée s'ouvre sans à-coup, quel que soit l'onglet, et reste bien plus régulière quand le PC est occupé. Au passage de la souris, seul ce qui change est redessiné, au moins cinq fois plus vite qu'avant.
 - **Menu de la barre système plus clair :** chaque type de zone a son icône et une ligne qui dit à quoi il sert, et le menu ne garde que ce qui sert tous les jours.
 - **Animations même si celles de Windows sont coupées :** les paramètres signalent que Windows les a désactivées, et chaque animation des zones peut quand même être activée séparément.
@@ -21,6 +22,7 @@
 
 ### Corrections
 
+- **Menu clair en mode sombre corrigé (1.7.2) :** le menu Windows d'une icône est maintenant sombre quand le programme est en mode sombre, et clair quand il est en mode clair.
 - **Zone photo vide à l'allumage du PC corrigée (1.7.1) :** une zone qui affiche une photo, un diaporama ou une vidéo pouvait rester vide à l'allumage du PC, au redémarrage de l'Explorateur ou quand les écrans changent, jusqu'à ce que le programme soit relancé. Vos fichiers n'ont jamais été touchés.
 - **Zones en double à l'allumage du PC corrigées :** chaque zone pouvait s'ouvrir deux fois, une copie exactement sur l'autre, et une zone supprimée laissait alors à l'écran une copie impossible à déplacer ou à cliquer. Chaque zone ne s'ouvre plus qu'une fois.
 - **Affichage du Bureau (Win+D) corrigé :** il fonctionne de nouveau après un clic dans une zone : le Bureau s'affiche même par-dessus une fenêtre en plein écran, un second Win+D ramène vos fenêtres, et toutes les zones reviennent avec le Bureau, plus seulement la première.

@@ -13,7 +13,7 @@ use windows::{
             Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
         },
         UI::{
-            Controls::{Dialogs::*, EM_LIMITTEXT, EM_SETSEL},
+            Controls::{Dialogs::*, EM_GETMODIFY, EM_LIMITTEXT, EM_SETSEL},
             Input::KeyboardAndMouse::{
                 DragDetect, GetAsyncKeyState, GetKeyState, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS,
                 TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,

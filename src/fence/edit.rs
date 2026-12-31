@@ -1,7 +1,7 @@
 use super::{cell, label_font, layout, metrics, reload, title_font, update_tab, view};
 use crate::domain::side::Side;
 use crate::{
-    app::{Rename, with},
+    app::{Rename, View, with},
     domain::names,
     i18n::T,
     report, shell, store,
@@ -20,13 +20,20 @@ use windows::Win32::{
 pub fn key(msg: &MSG) -> bool {
     let k = msg.wParam.0 as u16;
     let closes = msg.message == WM_SYSKEYDOWN && k == VK_F4.0;
-    if !closes && (msg.message != WM_KEYDOWN || (k != VK_RETURN.0 && k != VK_ESCAPE.0)) {
+    let undoes = msg.message == WM_KEYDOWN && crate::undo::shortcut(k);
+    if !closes && !undoes && (msg.message != WM_KEYDOWN || (k != VK_RETURN.0 && k != VK_ESCAPE.0)) {
         return false;
     }
-    let found = with(|a| a.views.iter().find(|v| v.edit.as_ref().is_some_and(|e| e.0 == msg.hwnd)).map(|v| v.hwnd));
-    let Some(parent) = found.flatten() else { return false };
+    let of = |v: &View| v.edit.as_ref().filter(|e| e.0 == msg.hwnd).map(|e| (v.hwnd, matches!(e.1, Rename::Title(_, true))));
+    let Some((parent, new)) = with(|a| a.views.iter().find_map(of)).flatten() else { return false };
+    if undoes && !(new && untouched(msg.hwnd)) {
+        return false;
+    }
     finish(parent, k == VK_RETURN.0);
     crate::message::front();
+    if undoes {
+        crate::undo::undo();
+    }
     true
 }
 
@@ -43,7 +50,20 @@ fn open(h: HWND, r: RECT, text: &str, font: HFONT, target: Rename) {
     }
 }
 
+pub fn name_new(fence: u64) {
+    super::window(fence).filter(|h| in_sight(*h)).into_iter().for_each(|h| name(h, true));
+}
+
+fn in_sight(h: HWND) -> bool {
+    let r = window_rect(h);
+    ours(root_at(((r.left + r.right) / 2, (r.top + r.bottom) / 2)))
+}
+
 pub(super) fn title(h: HWND) {
+    name(h, false);
+}
+
+fn name(h: HWND, new: bool) {
     if super::mask(h).is_some_and(|m| m.titles) {
         return;
     }
@@ -65,7 +85,7 @@ pub(super) fn title(h: HWND) {
         Side::Right => (x1 - wide, x1 - pad),
         _ => (x0 + pad, x1 - pad),
     };
-    open(h, RECT { left, top: y0 + pad, right, bottom: y0 + g.bar - pad }, &text, font, Rename::Title(tab));
+    open(h, RECT { left, top: y0 + pad, right, bottom: y0 + g.bar - pad }, &text, font, Rename::Title(tab, new));
 }
 
 pub(super) fn label(h: HWND, path: &PathBuf) -> Option<(RECT, String)> {
@@ -120,7 +140,7 @@ fn commit_edit(h: HWND, commit: bool) {
         return;
     }
     match target {
-        Rename::Title(tab) if !text.trim().is_empty() => {
+        Rename::Title(tab, _) if !text.trim().is_empty() => {
             update_tab(h, tab, |t| t.title = text.trim().chars().filter(|c| !c.is_control()).take(64).collect())
         }
         Rename::Item(path, shown) => {
@@ -147,6 +167,6 @@ fn commit_edit(h: HWND, commit: bool) {
                 }
             }
         }
-        Rename::Title(_) => {}
+        Rename::Title(..) => {}
     }
 }

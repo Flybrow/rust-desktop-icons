@@ -20,6 +20,7 @@ pub mod picture;
 mod reg;
 pub mod regwatch;
 pub mod seal;
+mod shade;
 pub mod system;
 mod task;
 pub mod thumb;
@@ -42,6 +43,7 @@ pub use link::{bring_all, bring_into, document, folder_target, holds_files, laun
 pub use offer::{MEDIA_VERB, SHOW_ARG, offer, withdraw};
 pub use ops::{delete, recycle, transfer, transfer_to};
 pub use reg::{ASKS, RELAUNCH_ARG, UNINSTALL_ARG, cloud_roots, games, light_theme, machine};
+pub use shade::dark_menus;
 use std::path::{Path, PathBuf};
 pub use verbs::{LOCATE_VERB, WITH_VERB, face, locate, pick_icon, properties};
 pub use watch::{Watch, notify_moved, touched_only};

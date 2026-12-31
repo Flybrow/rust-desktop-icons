@@ -73,7 +73,7 @@ use windows::{
 pub use actions::evacuate;
 pub use alive::{Eye, eye, relight};
 pub use backdrop::Backdrop;
-pub use edit::{key, renaming};
+pub use edit::{key, name_new, renaming};
 pub use fade::Fade;
 pub use items::{reload, reload_all, windows as hwnds};
 pub use layout::grid_of;

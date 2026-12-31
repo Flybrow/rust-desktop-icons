@@ -29,6 +29,10 @@ pub fn edit_popup(owner: HWND, r: RECT, text: &str, font: HFONT) -> Option<HWND>
     }
 }
 
+pub fn untouched(e: HWND) -> bool {
+    unsafe { SendMessageW(e, EM_GETMODIFY, None, None) }.0 == 0
+}
+
 pub fn take_text(e: HWND) -> String {
     let mut buf = vec![0u16; unsafe { GetWindowTextLengthW(e) }.max(0) as usize + 1];
     let n = unsafe { GetWindowTextW(e, &mut buf) } as usize;

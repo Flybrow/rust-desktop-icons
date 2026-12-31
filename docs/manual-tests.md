@@ -40,6 +40,9 @@ The E2E examples are DPI aware (`support::aware`, `support::scale`); the suites 
 ## Mode Automatic
 - [ ] Switch Windows between light and dark mode (Settings → Personalization → Colors): the settings window, menus and
       fences that use the default color follow at once, without restarting the app.
+- [ ] In dark mode, right-click an icon: the Windows menu and its submenus are dark (an entry drawn by another program may stay light). Light again in light mode.
+- [ ] Windows 10 VM: the same. With a contrast theme, the menu keeps the colors of Windows.
+- [ ] In dark mode, Settings → General → Export the configuration…: the file window of Windows is dark too.
 
 ## A box drawn on the desktop, with two screens (the Sandbox has a single one)
 - [ ] On a second screen, on the left and with another scaling: "Create a fence" shows beside the mouse, the fence comes where the box was, with its icons.

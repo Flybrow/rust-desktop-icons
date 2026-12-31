@@ -49,7 +49,7 @@ pub(super) fn outside(h: HWND) -> i32 {
 
 pub(super) fn geo(h: HWND, size: (i32, i32)) -> Geo {
     let over = bare(h) && outside(h) == 0;
-    let title = |v: &crate::app::View| v.edit.as_ref().is_some_and(|e| matches!(e.1, crate::app::Rename::Title(_)));
+    let title = |v: &crate::app::View| v.edit.as_ref().is_some_and(|e| matches!(e.1, crate::app::Rename::Title(..)));
     let shown = !over || view(h, |v| v.reveal || title(v)) == Some(true);
     Geo { side: side(h), size, bar: if shown { bar(h) } else { 0 }, gap: scale(h, GAP), head: super::modes::head(h), over }
 }

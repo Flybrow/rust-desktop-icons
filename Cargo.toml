@@ -1,6 +1,6 @@
 [package]
 name = "rust-desktop-icons"
-version = "1.7.1"
+version = "1.7.2"
 edition = "2024"
 description = "Rust Desktop Icons - An Alternative To Fences 6"
 license = "GPL-3.0-only"

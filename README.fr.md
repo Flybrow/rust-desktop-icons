@@ -110,7 +110,7 @@ Et aussi : un menu clic droit court, les icônes système, les bureaux virtuels,
 </td>
 <td width="33%" valign="top">
 <h3><a href="#installation"><img src="docs/readme/3.svg" width="35" align="absmiddle" alt="3."></a> Ranger</h3>
-<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle zone</b>, puis <b>Icônes et fichiers</b>. Glissez-y vos icônes.</p>
+<p>Clic droit sur son icône, près de l'horloge&nbsp;: <b>Nouvelle zone</b>, puis <b>Icônes et fichiers</b>. Tapez son nom, puis glissez-y vos icônes.</p>
 <p></p>
 </td>
 </tr></tbody>
@@ -181,6 +181,8 @@ Pas de compte, pas de télémétrie, pas de publicité. D'elle-même, l'applicat
 
 Sinon, elle ne se connecte qu'à ce que vous lui demandez d'afficher : un dossier réseau, une caméra, un direct, YouTube ou Twitch.
 
+Tous les détails : [Politique de confidentialité](PRIVACY.fr.md).
+
 </details>
 
 <details>
@@ -202,7 +204,7 @@ Depuis la liste des applications de Windows, comme n'importe quel programme. Tou
 <br>
 
 <p align="center">
-<a href="https://github.com/Flybrow/rust-desktop-icons/releases">Nouveautés</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribuer</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Signaler un problème</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">Licence GPL-3.0</a>
+<a href="https://github.com/Flybrow/rust-desktop-icons/releases">Nouveautés</a>&nbsp;&nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribuer</a>&nbsp;&nbsp;·&nbsp; <a href="https://github.com/Flybrow/rust-desktop-icons/issues">Signaler un problème</a>&nbsp;&nbsp;·&nbsp; <a href="PRIVACY.fr.md">Confidentialité</a>&nbsp;&nbsp;·&nbsp; <a href="LICENSE">Licence GPL-3.0</a>
 </p>
 
 <p align="center"><sub>

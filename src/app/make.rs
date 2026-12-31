@@ -52,7 +52,7 @@ pub fn choose(owner: HWND) {
 pub fn make(owner: HWND, s: Start, place: impl Into<Place>) {
     let place = place.into();
     match s {
-        Start::Icons => _ = create((None, T::Fence), (place, PLAIN), |_| {}),
+        Start::Icons => create((None, T::Fence), (place, PLAIN), |_| {}).into_iter().for_each(fence::name_new),
         Start::Folder => {
             if let Some((dir, title)) = shell::pick::named_folder(owner) {
                 create((title, T::Fence), (place, PLAIN), |f| f.tabs[0].portal = Some(dir));
@@ -69,6 +69,7 @@ pub fn make(owner: HWND, s: Start, place: impl Into<Place>) {
 pub fn gather(around: Rect, icons: Vec<PathBuf>) {
     if let Some(id) = create((None, T::Fence), (Place::In(around), PLAIN), |_| {}) {
         fence::gather(id, icons);
+        fence::name_new(id);
     }
 }
 

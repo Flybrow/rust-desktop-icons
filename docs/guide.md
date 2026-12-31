@@ -21,6 +21,8 @@ Five ways, with the same six choices:
 - right-click the desktop or a folder → **New** → **Rust Desktop Icons fence**;
 - right-click a fence → **New fence**, or **New tab** to add it to that fence.
 
+An empty fence is ready to be named: type its name, then **Enter** (**Esc** keeps the default one).
+
 | Choice | What you get |
 | --- | --- |
 | **Icons and files** | An empty fence: drag your shortcuts and files onto it |
@@ -90,7 +92,7 @@ The files stay where they are, nothing is copied.
 | Action | How |
 | --- | --- |
 | Theme | Settings → Appearance → Fences → **Theme**: Default or **Glass** (frosted glass); per fence: right-click → **Customize…** |
-| Dark / light | Settings → Appearance → Fences → **Mode**: Dark, Light or Automatic (follows Windows) |
+| Dark / light | Settings → Appearance → Fences → **Mode**: Dark, Light or Automatic (follows Windows); the menus follow too |
 | Animated wallpaper (Wallpaper Engine and the like) | Nothing to do: the Glass theme and **Color from the wallpaper** follow it softly, about once a second while you see it (every 10 seconds for a rolled-up fence or a color), not at all under a window. Settings → Appearance → Animations → **Animated wallpaper** slows this to once a minute |
 | Color, opacity (10 to 100 %), corners (all four, or each one on its own) | Settings → Appearance → Fences, or right-click → **Customize…**; **Color from the wallpaper** picks it for you |
 | Background picture | Settings → Appearance → Fences → **Background picture**, or right-click → **Customize…**: a photo behind the icons, as faint as you like |

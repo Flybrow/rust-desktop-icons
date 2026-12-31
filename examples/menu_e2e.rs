@@ -46,7 +46,7 @@ fn main() {
     let data = root.join("RustDesktopIcons");
     fs::create_dir_all(data.join("fences").join("1")).unwrap();
     fs::write(data.join("fences").join("1").join("note.txt"), "x").unwrap();
-    let cfg = json!({"auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"),
+    let cfg = json!({"lang": "en", "auto_update": false, "auto_sort": false, "version": env!("CARGO_PKG_VERSION"),
         "fences": [{"id": 1, "x": w.left + 100, "y": w.top + 100, "w": 300, "h": 300, "auto_height": false, "tabs": [{"id": 1, "title": "Menu"}]}]});
     fs::write(data.join("config.json"), serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
     let mut app = app(&root, &[], &[]);
@@ -110,6 +110,21 @@ fn main() {
     let entries = shell.map_or(0, |m| unsafe { GetMenuItemCount(Some(HMENU(SendMessageW(m, MN_GETHMENU, None, None).0 as _))) });
     check(entries > 3, &format!("the Windows menu of an item opens ({entries} entries)"));
     check(shell.is_some_and(on_top), "the Windows menu of an item is drawn above the other windows");
+    thread::sleep(Duration::from_millis(500));
+    let light = shell.map_or(255, support::brightness);
+    check(light < 110, &format!("and it is dark like the fences ({light} of 255)"));
+    chord(&[VK_ESCAPE]);
+    wait(3, || windows(0, "#32768").is_empty());
+    windows(std::process::id(), "Static").into_iter().for_each(support::close);
+    right_click((f.right - 20, f.top + 200));
+    let asked = support::menu::open() && support::menu::pick(&["Settings"]);
+    let themed = asked && support::settings::set(pid, &data, ("Fences", "Mode"), Some("Light"));
+    thread::sleep(Duration::from_millis(600));
+    right_click((f.left + 60, f.top + 80));
+    let shell = wait(3, || windows(0, "#32768").len() == 1).then(|| windows(0, "#32768")[0]);
+    thread::sleep(Duration::from_millis(500));
+    let light = shell.map_or(0, support::brightness);
+    check(themed && light > 180, &format!("the light mode gives a light menu at once ({themed}, {light} of 255)"));
     chord(&[VK_ESCAPE]);
     quit(&mut app);
     if fails.is_empty() {

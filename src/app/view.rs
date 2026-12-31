@@ -23,7 +23,7 @@ pub struct Filter {
 }
 
 pub enum Rename {
-    Title(u64),
+    Title(u64, bool),
     Item(PathBuf, String),
 }
 

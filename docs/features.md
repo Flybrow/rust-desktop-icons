@@ -28,7 +28,7 @@
 <table>
 <tbody>
 <tr><td width="38%"><img src="icons/glass.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Glass theme</b></td><td width="1000">Blurred wallpaper, even an animated one, names always readable</td></tr>
-<tr><td width="38%"><img src="icons/mode.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Dark, light or automatic</b></td><td width="1000">Or simply follow Windows</td></tr>
+<tr><td width="38%"><img src="icons/mode.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Dark, light or automatic</b></td><td width="1000">Menus included, or simply follow Windows</td></tr>
 <tr><td width="38%"><img src="icons/custom.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Make it yours</b></td><td width="1000">Colors, sizes, spacing, per fence or all, empty spaces and separators</td></tr>
 <tr><td width="38%"><img src="icons/picture.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>Background picture</b></td><td width="1000">Your photo behind the icons, as faint as you like</td></tr>
 <tr><td width="38%"><img src="icons/views.svg" width="22" height="22" alt="" align="absmiddle">&nbsp; <b>File Explorer views</b></td><td width="1000">Icons, list, details, tiles, content</td></tr>

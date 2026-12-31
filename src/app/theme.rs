@@ -11,6 +11,7 @@ pub fn apply(repaint: bool) {
     let light = theme.light(shell::light_theme());
     let was = chrome::palette().bg;
     chrome::set_light(light);
+    shell::dark_menus(!light);
     if with(|a| a.cfg.retheme(light)) == Some(true) {
         edit(|_| ());
         fence::restyle_all();
